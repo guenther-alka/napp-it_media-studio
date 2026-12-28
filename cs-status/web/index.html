@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Status</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div id="lamp" class="lamp big l0" role="img"></div>
+  <div class="who"><h1 id="host">&nbsp;</h1><p id="verdict" aria-live="polite">&nbsp;</p></div>
+  <div class="facts"><p id="model"></p><p id="uptime"></p></div>
+  <button id="awake" type="button" aria-pressed="false"></button>
+  <button id="lang" type="button" title="Deutsch / English">DE</button>
+</header>
+<section id="gauges" class="gauges"></section>
+<section id="services" class="services"></section>
+<main>
+  <div class="col">
+    <section><h2 data-t="msgs"></h2><ul id="msgs"></ul></section>
+    <section><h2 data-t="pools"></h2><div id="pools"></div></section>
+  </div>
+  <section><h2 data-t="disks"></h2><div class="scroll"><table id="disks"></table></div></section>
+</main>
+<footer id="foot"></footer>
+<script src="app.js"></script>
+</body>
+</html>

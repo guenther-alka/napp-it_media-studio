@@ -1,0 +1,232 @@
+#!/usr/bin/python3
+"""goose-config: settings of the AI assistant Goose (github.com/aaif-goose/goose, Apache-2.0) for the desktop user
+  goose-config          menu: model or API, safety rules, ArtCraft apps, own MCP servers
+  goose-config start    desktop icon: start Goose with the safety rules
+  goose-config setup    first settings, local model of Ollama if there is one (keeps everything the user has chosen)
+  goose-config test     one short question to the model"""
+import json, os, pwd, re, shlex, shutil, subprocess, sys, urllib.error, urllib.request
+import yaml
+
+if os.getuid() == 0:   # called by mediastudio-config or the first start: the settings belong to the desktop user
+    try: U = pwd.getpwuid(1000)
+    except KeyError: sys.exit(0)
+    os.execvp('runuser', ['runuser', '-u', U.pw_name, '--', 'env', 'HOME=' + U.pw_dir, 'USER=' + U.pw_name] + ['%s=%s' % (k, os.environ[k]) for k in ('LANG', 'TERM', 'DISPLAY') if k in os.environ] + [os.path.realpath(__file__)] + sys.argv[1:])
+
+HOME = os.path.expanduser('~'); D = HOME + '/.config/goose'; CFG = D + '/config.yaml'; SEC = D + '/secrets.yaml'
+APP = '/usr/lib/goose/Goose'; CLI = '/usr/lib/goose/resources/bin/goose'; RULES = '/usr/share/cs-iso/ai-help.md'
+WORK = HOME + '/Goose'               # folder in which the assistant and the apps may write
+ROOT = '/var/lib/cs-iso/goose-root'  # exists: administrator rights allowed. Owned by root, Goose cannot make it itself
+OLLAMA = 'http://localhost:11434'
+os.environ['GOOSE_DISABLE_KEYRING'] = '1'   # keys in secrets.yaml, only readable for the user
+lang = os.environ.get('LANG', '') or subprocess.run("grep -hs '^LANG=' /etc/default/locale | tail -1 | cut -d= -f2 | tr -d '\"'", shell=True, capture_output=True, text=True).stdout
+DE = lang.startswith('de')
+def t(de, en): return de if DE else en
+def ask(q):
+    try: return input(q).strip()
+    except EOFError: return ''
+def yes(q): return ask(q + t(' [j/N] ', ' [y/N] ')).lower()[:1] in ('j', 'y')
+def onoff(b): return t('an', 'on') if b else t('aus', 'off')
+
+ART = {   # ArtCraft apps with an MCP server: arguments, text
+    'filmcraft': (['mcp'], t('Video schneiden, exportieren (kann keine Ordnergrenze)', 'cut and export video (has no folder limit)')),
+    'effectcraft': (['mcp', '--headless'], t('Titel und Animation (kann keine Ordnergrenze)', 'titles and animation (has no folder limit)')),
+    'photocraft': (['mcp', '--headless', '--automation-read-root', '/', '--automation-write-root', WORK], t('Fotos bearbeiten', 'edit photos')),
+    'gridcraft': (['mcp'], t('Tabellen: XLSX, CSV (kann keine Ordnergrenze)', 'tables: XLSX, CSV (has no folder limit)')),
+    'wordcraft': (['mcp', '--headless', '--automation-read-root', '/', '--automation-write-root', WORK], t('Texte: DOCX, ODT, PDF', 'texts: DOCX, ODT, PDF')),
+    'pdfcraft': (['mcp'], t('PDF lesen, zusammenfuegen, Texterkennung (kann keine Ordnergrenze)', 'read and combine PDF, text recognition (has no folder limit)')),
+    'deckcraft': (['mcp', '--headless', '--automation-read-root', '/', '--automation-write-root', WORK], t('Praesentationen', 'presentations'))}
+# PdfCraft has more than 200 tools, too many for every model: only these
+PDF = '''doc_open doc_list doc_info doc_close doc_save doc_create doc_combine doc_split doc_export_text text_extract text_find text_replace page_render page_rotate
+ page_delete page_move page_extract page_insert_file form_fields form_fill ocr_recognize ocr_status'''.split()
+LARGE = 'DeepSeek 4, Claude 5 (Anthropic), Mistral Large 4'
+NEED = t('Damit die KI die ArtCraft-Apps bedienen kann, muss eine grosse LLM benutzt werden, zum Beispiel\n' + LARGE + ', direkt beim Anbieter oder ueber OpenRouter (API-Schluessel).\nLokale Modelle: eher ab 24 GB Grafikspeicher und weniger zuverlaessig.', 'To let the AI work with the ArtCraft apps a large LLM is necessary, for example\n' + LARGE + ', directly at the provider or over OpenRouter (API key).\nLocal models: rather from 24 GB of graphics memory and less reliable.')
+API = {   # provider in Goose, name, key, address of the list of models; with a base address: OpenAI compatible
+    '1': ('anthropic', 'Anthropic (Claude 5)', 'ANTHROPIC_API_KEY', 'https://api.anthropic.com/v1/models?limit=100'),
+    '2': ('openai', 'DeepSeek (DeepSeek 4)', 'OPENAI_API_KEY', 'https://api.deepseek.com/v1'),
+    '3': ('openai', 'Mistral (Mistral Large 4)', 'OPENAI_API_KEY', 'https://api.mistral.ai/v1'),
+    '4': ('openai', 'OpenAI (GPT)', 'OPENAI_API_KEY', 'https://api.openai.com/v1/models'),
+    '5': ('google', 'Google (Gemini)', 'GOOGLE_API_KEY', 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200'),
+    '6': ('openrouter', t('OpenRouter (viele Modelle, ein Schluessel)', 'OpenRouter (many models, one key)'), 'OPENROUTER_API_KEY', 'https://openrouter.ai/api/v1/models')}
+
+def load(p):
+    try: return yaml.safe_load(open(p, encoding='utf-8')) or {}
+    except FileNotFoundError: return {}
+def save(p, d):
+    os.makedirs(D, mode=0o700, exist_ok=True)
+    with open(os.open(p + '.new', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w', encoding='utf-8') as f: yaml.safe_dump(d, f, sort_keys=False, allow_unicode=True)
+    os.replace(p + '.new', p)
+
+def is_own(k, v): return k not in ART and v.get('type') in ('stdio', 'streamable_http')
+
+def models():
+    try: return [m['name'] for m in json.load(urllib.request.urlopen(OLLAMA + '/api/tags', timeout=5))['models']]
+    except Exception: return []
+
+def context():   # as set for Ollama by mediastudio-config: more with a large NVIDIA card
+    try: return int(re.search(r'OLLAMA_CONTEXT_LENGTH=(\d+)', open('/etc/systemd/system/ollama.service').read())[1])
+    except Exception: return 16384
+
+def use(c, prov, model):
+    c['active_provider'] = prov; c.setdefault('providers', {})[prov] = {'enabled': True, 'model': model, 'configured': True}
+    if prov == 'ollama': c['GOOSE_INPUT_LIMIT'] = context(); c['OLLAMA_HOST'] = OLLAMA
+    else: c.pop('GOOSE_INPUT_LIMIT', None)
+
+def current(c):
+    p = c.get('active_provider') or ''; return p, (c.get('providers', {}).get(p) or {}).get('model') or ''
+
+def setup(new=None):
+    c = load(CFG); first = not c
+    os.makedirs(WORK, exist_ok=True)
+    if first:
+        c = {'GOOSE_MODE': 'approve', 'GOOSE_TELEMETRY_ENABLED': False}
+        off = 'apps todo extensionmanager chatrecall scheduler summon summarize code_execution tom analyze'.split()   # fewer tools: small models get along better
+        c['extensions'] = {'developer': {'enabled': True, 'type': 'builtin', 'name': 'developer', 'description': 'Write and edit files, and execute shell commands', 'display_name': 'Developer', 'timeout': 300, 'bundled': True}}
+        for n in off: c['extensions'][n] = {'enabled': False, 'type': 'platform', 'name': 'Extension Manager' if n == 'extensionmanager' else n, 'description': n, 'bundled': True}
+    p, m = current(c); have = models()
+    if p in ('', 'ollama') and have: use(c, 'ollama', new if new in have else m if m in have else have[0])   # just loaded, selected before or newest
+    save(CFG, c)
+    if os.path.exists(RULES): shutil.copyfile(RULES, D + '/.goosehints')   # knowledge about this system and the rules, new with every update
+
+def start():
+    if not os.path.exists(APP): sys.exit(1)
+    setup(); p, m = current(load(CFG))
+    if not m or p == 'ollama' and m not in models():
+        subprocess.run(['zenity', '--info', '--width=460', '--title=Goose', '--text=' + t('Goose braucht noch ein Modell. Im naechsten Fenster eine grosse LLM mit API-Schluessel eintragen (empfohlen) oder ein lokales Modell waehlen.', 'Goose needs a model. Enter a large LLM with an API key in the next window (recommended) or select a local model.')], stderr=subprocess.DEVNULL)
+        os.execvp('xfce4-terminal', ['xfce4-terminal', '--geometry=112x34', '--title=goose-config', '-x', '/usr/sbin/goose-config'])
+    os.chdir(WORK)
+    os.execvp(*(lambda a: (a[0], a))(([] if os.path.exists(ROOT) else ['setpriv', '--no-new-privs']) + [APP]))
+
+def test():
+    p, m = current(load(CFG)); print(t('Frage an ', 'Question to ') + '%s/%s ...' % (p, m), flush=True)
+    r = subprocess.run([CLI, 'run', '--no-session', '-q', '-t', 'Reply only with the word OK.'], env=dict(os.environ, GOOSE_MODE='chat'), capture_output=True, text=True, timeout=600, cwd=WORK)
+    out = (r.stdout + r.stderr).strip(); ok = r.returncode == 0 and re.search(r'\bOK\b', out)
+    print(t('Verbindung ist in Ordnung.', 'The connection works.') if ok else t('Fehler: ', 'Error: ') + out[-500:]); return bool(ok)
+
+# --- menu
+def local():
+    h = models()
+    for i, m in enumerate(h, 1): print('  %d) %s' % (i, m))
+    a = ask(t('Nummer = dieses Modell benutzen, n = anderes laden oder loeschen: ', 'Number = use this model, n = load another one or delete: ')) if h else 'n'
+    if a == 'n':   # same menu as mediastudio-config, item 16: it loads Ollama and the model and enters it here
+        subprocess.run(['sudo', '/usr/sbin/mediastudio-config', '--ai']); c = load(CFG); new = [m for m in models() if m not in h]
+        if current(c)[0] != 'ollama' and new and yes(t('Goose auf das lokale Modell umstellen: ', 'Switch Goose to the local model: ') + new[0] + '?'): use(c, 'ollama', new[0]); save(CFG, c)
+    elif a.isdigit() and 0 < int(a) <= len(h): c = load(CFG); use(c, 'ollama', h[int(a) - 1]); save(CFG, c); print(t('Gespeichert.', 'Saved.'))
+
+def api():
+    import getpass
+    print(t('Die Texte und Dateiinhalte, mit denen Goose arbeitet, gehen dann an diesen Anbieter. Er rechnet nach Verbrauch ab.', 'The texts and file contents Goose works with are then sent to this provider. It charges by usage.'))
+    for k, v in API.items(): print('  %s) %s' % (k, v[1]))
+    print(t('  7) eigener Server (OpenAI-kompatibel)', '  7) own server (OpenAI compatible)')); a = ask(t('Anbieter: ', 'Provider: '))
+    c, s, base = load(CFG), load(SEC), None
+    if a in API:
+        prov, _, key, url = API[a]
+        if not url.split('?')[0].endswith('models'): base = url; url += '/models'
+    elif a == '7':
+        base = ask(t('Adresse, z. B. http://192.168.1.10:8000/v1: ', 'Address, e.g. http://192.168.1.10:8000/v1: ')).rstrip('/')
+        if not re.match(r'https?://[^\s/]+', base): return
+        prov, key, url = 'openai', 'OPENAI_API_KEY', base + '/models'
+    else: return
+    old = s.get(key, '') if (c.get('OPENAI_HOST') or '') == (re.match(r'https?://[^/]+', base)[0] if base else '') or prov != 'openai' else ''   # never send the key of one provider to another one
+    k = getpass.getpass(t('API-Schluessel (Enter = vorhandenen behalten): ', 'API key (Enter = keep the present one): ')).strip() or old
+    if not k and a != '7': return
+    h = {'anthropic': {'x-api-key': k, 'anthropic-version': '2023-06-01'}, 'google': {'x-goog-api-key': k}}.get(prov, {'Authorization': 'Bearer ' + (k or 'none')})
+    try: j = json.load(urllib.request.urlopen(urllib.request.Request(url, headers=dict(h, **{'User-Agent': 'goose-config'})), timeout=20))
+    except urllib.error.HTTPError as e: print(t('Der Anbieter lehnt ab: ', 'The provider refuses: ') + str(e.code) + (t(' (Schluessel falsch?)', ' (wrong key?)') if e.code in (400, 401, 403) else '')); return
+    except Exception as e: print(t('Keine Verbindung: ', 'No connection: ') + str(e)); return
+    ids = [str(m.get('id') or m.get('name', '')).replace('models/', '') for m in j.get('data') or j.get('models') or []]
+    if prov == 'openai' and not base: ids = sorted((i for i in ids if re.match(r'(gpt|o\d)', i) and not re.search(r'audio|realtime|image|tts|transcribe|search|embed', i)), reverse=True)
+    while True:
+        f = ask(t('%d Modelle. Suchwort oder Enter fuer alle: ', '%d models. Search word or Enter for all: ') % len(ids)).lower(); l = [i for i in ids if f in i.lower()][:40]
+        for i, m in enumerate(l, 1): print('  %2d) %s' % (i, m))
+        n = ask(t('Nummer (Enter = neu suchen, 0 = zurueck): ', 'Number (Enter = search again, 0 = back): '))
+        if n == '0': return
+        if n.isdigit() and int(n) <= len(l): break
+    use(c, prov, l[int(n) - 1])
+    if base: u = re.match(r'(https?://[^/]+)(/.*)?$', base); c['OPENAI_HOST'] = u[1]; c['OPENAI_BASE_PATH'] = (u[2] or '/v1').strip('/') + '/chat/completions'
+    elif prov == 'openai': c.pop('OPENAI_HOST', None); c.pop('OPENAI_BASE_PATH', None)
+    s[key] = k or 'none'; save(SEC, s); save(CFG, c); test()
+
+def rules():
+    c = load(CFG); m = c.get('GOOSE_MODE', 'approve'); r = os.path.exists(ROOT)
+    for k, n, x in (('1', 'approve', t('vor jeder Aktion fragen (empfohlen)', 'ask before every action (recommended)')), ('2', 'smart_approve', t('nur bei riskanten Aktionen fragen, das Modell entscheidet selbst, was riskant ist', 'ask only for risky actions, the model itself decides what is risky')), ('3', 'chat', t('nur reden, nichts ausfuehren', 'only talk, run nothing'))): print(' %s %s) %s' % ('>' if m == n else ' ', k, x))
+    print(t('   4) Administratorrechte (root): ', '   4) administrator rights (root): ') + onoff(r)); a = ask(t('Auswahl: ', 'Selection: '))
+    if a in ('1', '2', '3'): c['GOOSE_MODE'] = ('approve', 'smart_approve', 'chat')[int(a) - 1]; save(CFG, c)
+    elif a == '4':
+        if not r:
+            print(t('Goose kann dann nach deiner Zustimmung auch Pools, Platten, Netzwerk und Programme veraendern. Jeden Befehl vorher lesen, Platten mit Modell und Seriennummer pruefen. Danach wieder ausschalten.', 'After your consent Goose can then also change pools, disks, network and programs. Read every command first, check disks with model and serial number. Switch it off again afterwards.'))
+            if c.get('GOOSE_MODE') == 'smart_approve': c['GOOSE_MODE'] = 'approve'; save(CFG, c); print(t('Es wird wieder vor jeder Aktion gefragt.', 'It asks before every action again.'))
+            if not yes(t('Einschalten?', 'Switch on?')): return
+        subprocess.run(['sudo', 'rm', '-f', ROOT] if r else ['sudo', 'touch', ROOT])
+    if a in ('1', '2', '3', '4'): print(t('Gilt ab dem naechsten Start von Goose.', 'Used from the next start of Goose.'))
+
+def artcraft():
+    c = load(CFG); e = c.setdefault('extensions', {}); n = list(ART)
+    print(NEED + ('\n' + t('Jetzt ist ein lokales Modell eingestellt, bitte zuerst Punkt 2.', 'A local model is selected now, please use item 2 first.') if current(c)[0] == 'ollama' else '') + '\n')
+    for i, a in enumerate(n, 1): print('  %d) %-12s %-4s %s%s' % (i, a, onoff(e.get(a, {}).get('enabled')), ART[a][1], '' if shutil.which(a + '-cli') else t(' - wird geladen', ' - will be loaded')))
+    print(t('Nur die Apps einschalten, die gerade gebraucht werden. Ergebnisse gehoeren in den Ordner ', 'Switch on only the apps you need now. Results belong into the folder ') + WORK)
+    a = ask(t('Umschalten (Nummer): ', 'Switch (number): '))
+    if not a.isdigit() or not 0 < int(a) <= len(n): return
+    a = n[int(a) - 1]
+    if e.get(a, {}).get('enabled'): e[a]['enabled'] = False
+    else:
+        if not shutil.which(a + '-cli') and subprocess.run(['sudo', '/usr/sbin/cs-craft', 'install', a]).returncode: return
+        e[a] = {'enabled': True, 'type': 'stdio', 'name': a, 'display_name': a, 'description': 'ArtCraft ' + a, 'cmd': '/usr/bin/%s-cli' % a, 'args': ART[a][0], 'timeout': 600}
+        if a == 'pdfcraft': e[a]['available_tools'] = PDF
+    save(CFG, c); print('%s: %s' % (a, onoff(e[a]['enabled'])))
+
+def own():
+    c = load(CFG); e = c.setdefault('extensions', {}); l = [k for k, v in e.items() if is_own(k, v)]
+    for i, k in enumerate(l, 1): print('  %d) %s: %s' % (i, k, e[k].get('uri') or shlex.join([e[k]['cmd']] + e[k]['args'])))
+    print(t('Ein MCP-Server gibt Goose neue Werkzeuge. Nur Server verwenden, denen du vertraust: Sie laufen mit deinen Rechten.', 'An MCP server gives Goose new tools. Only use servers you trust: they run with your rights.'))
+    a = ask(t('n = neuer Server, Nummer = loeschen, Enter = zurueck: ', 'n = new server, number = delete, Enter = back: '))
+    if a.isdigit() and 0 < int(a) <= len(l): del e[l[int(a) - 1]]
+    elif a == 'n':
+        k = re.sub(r'[^a-z0-9_-]', '', ask('Name: ').lower()); x = ask(t('Befehl mit Argumenten oder https-Adresse: ', 'Command with arguments or https address: '))
+        if not k or not x or k in e: return
+        d = {'enabled': True, 'name': k, 'display_name': k, 'description': k, 'timeout': 300}
+        if re.match('https?://', x): d.update(type='streamable_http', uri=x)
+        else:
+            x = shlex.split(x); cmd = shutil.which(x[0]) or shutil.which(x[0], path='/usr/lib/goose/resources/bin')   # uvx and npx come with Goose
+            if not cmd: print(t('Programm nicht gefunden: ', 'Program not found: ') + x[0]); return
+            d.update(type='stdio', cmd=cmd, args=x[1:])
+        e[k] = d
+    else: return
+    save(CFG, c); print(t('Gespeichert.', 'Saved.'))
+
+def reset():
+    if yes(t('Modell, Schluessel, Leitplanken und MCP-Server auf Anfang? Die Chats bleiben.', 'Reset model, keys, safety rules and MCP servers? The chats stay.')):
+        for f in (CFG, SEC):
+            if os.path.exists(f): os.remove(f)
+        if os.path.exists(ROOT): subprocess.run(['sudo', 'rm', '-f', ROOT])
+        setup(); print(t('Fertig.', 'Done.'))
+
+def menu():
+    if not os.path.exists(APP): print(t('Goose ist nicht geladen: mediastudio-config, Punkt 16.', 'Goose is not loaded: mediastudio-config, item 16.')); return
+    setup()
+    while True:
+        c = load(CFG); p, m = current(c); e = c.get('extensions', {}); mode = c.get('GOOSE_MODE', 'approve')
+        subprocess.run(['clear']); print('\033[1mgoose-config\033[0m   ' + t('KI-Assistent Goose', 'AI assistant Goose') + '\n')
+        print(t('  Modell       ', '  Model        ') + ((re.sub('https?://(api[.])?', '', c['OPENAI_HOST']) if p == 'openai' and c.get('OPENAI_HOST') else p) + ' / ' + m if m else t('noch keines', 'none yet')) + (t('   (lokal)', '   (local)') if p == 'ollama' else ''))
+        print(t('  Leitplanken  ', '  Safety       ') + {'approve': t('fragt vor jeder Aktion', 'asks before every action'), 'smart_approve': t('fragt bei riskanten Aktionen', 'asks for risky actions'), 'chat': t('redet nur', 'only talks'), 'auto': t('FRAGT NICHT', 'DOES NOT ASK')}.get(mode, mode) + ', root ' + onoff(os.path.exists(ROOT)))
+        print('  MCP          ' + (', '.join(k for k, v in e.items() if v.get('enabled') and (k in ART or is_own(k, v))) or '-') + '\n')
+        if p == 'ollama' or not m: print('  ' + NEED.replace('\n', '\n  ') + '\n')
+        for x in (t('1) Lokales Modell (Ollama): waehlen, laden, loeschen', '1) local model (Ollama): choose, load, delete'), t('2) Grosse LLM mit API-Schluessel (empfohlen)', '2) large LLM with API key (recommended)'), t('3) Leitplanken: nachfragen, Administratorrechte', '3) safety rules: questions, administrator rights'), t('4) ArtCraft-Apps anbinden: Video, Fotos, Tabellen, Texte, PDF', '4) connect ArtCraft apps: video, photos, tables, texts, PDF'),
+                  t('5) Eigene MCP-Server', '5) own MCP servers'), t('6) Verbindung testen', '6) test the connection'), t('7) Auf Anfang zuruecksetzen', '7) reset'), t('0) Ende', '0) quit')): print('  ' + x)
+        a = ask(t('\nAuswahl: ', '\nSelection: ')); print()
+        if a in ('0', 'q', ''): return
+        f = {'1': local, '2': api, '3': rules, '4': artcraft, '5': own, '6': test, '7': reset}.get(a)
+        if f:
+            try: f()
+            except KeyboardInterrupt: print()
+            except subprocess.TimeoutExpired: print(t('Keine Antwort nach 10 Minuten.', 'No answer after 10 minutes.'))
+            ask(t('\nWeiter mit Enter ', '\nPress Enter to continue '))
+
+if __name__ == '__main__':
+    a = sys.argv[1] if len(sys.argv) > 1 else ''
+    if a == 'setup': setup(*sys.argv[2:3])
+    elif a == 'start': start()
+    elif a == 'test': sys.exit(0 if test() else 1)
+    elif a: print(__doc__)
+    else:
+        try: menu()
+        except KeyboardInterrupt: print()

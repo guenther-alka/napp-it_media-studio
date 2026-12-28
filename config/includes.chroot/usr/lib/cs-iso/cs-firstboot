@@ -1,0 +1,37 @@
+#!/bin/sh
+# cs-firstboot: cs-team settings for the napp-it menu System > Services > cs-team, one random start password per installation
+PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH; umask 077
+B=/opt/csweb-gui; C=$B/_cfg; T=$C/team; D=/opt/cs-team-data; I=/var/lib/cs-iso
+i=0; while [ ! -s $C/cs-proxy-cert.pem ] && [ $i -lt 120 ]; do sleep 1; i=$((i+1)); done
+[ -s $C/cs-proxy-cert.pem ] || { echo "no certificate of cs-proxy"; exit 1; }
+mkdir -p $T $D $I; chmod 755 $I
+P=$(cat $I/start.pw 2>/dev/null); [ -n "$P" ] || P=$(tr -dc 'a-km-zA-HJ-NP-Z2-9' < /dev/urandom | head -c 14); rm -f $I/start.pw
+cat > $T/team.par <<EOF
+storage=dir
+dir=$D
+listen=9004
+admin_user=admin
+admin_pass=$P
+tls_cert=$C/cs-proxy-cert.pem
+tls_key=$C/cs-proxy-key.pem
+autostart=yes
+smbauto=yes
+smbdirect=yes
+osacct=no
+EOF
+cat > $T/team.cfg <<EOF
+CS_LISTEN=:9004
+CS_DIR=$D
+CS_ADMIN_USER=admin
+CS_ADMIN_PASS=$P
+CS_TLS_CERT=$C/cs-proxy-cert.pem
+CS_TLS_KEY=$C/cs-proxy-key.pem
+CS_SMB_AUTO=1
+EOF
+# AI Helpdesk and cs-team: a model that is already there is used (clone after reset)
+M=; if systemctl -q is-enabled ollama 2>/dev/null; then i=0; while [ -z "$M" ] && [ $i -lt 15 ]; do M=$(HOME=/root /usr/local/bin/ollama list 2>/dev/null | awk 'NR==2{print $1}'); [ -n "$M" ] || sleep 1; i=$((i+1)); done; fi
+/usr/lib/cs-iso/cs-ai-use "$M"
+# the user of the desktop (group sudo) may read the start password
+printf 'napp-it cs  https://localhost/\ncs-team     https://localhost:9004/\n\nBenutzer / user:      admin\nStartpasswort / start password:  %s\n\nBeim ersten Anmelden aendern. Please change it at the first sign-in.\n' "$P" > $I/cs-team-login.txt
+chgrp sudo $I/cs-team-login.txt; chmod 640 $I/cs-team-login.txt
+[ -f $C/cs-proxy-ca.pem ] && install -m 644 $C/cs-proxy-ca.pem $I/ca.pem

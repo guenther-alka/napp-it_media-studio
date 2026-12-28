@@ -1,0 +1,18 @@
+[Unit]
+Description=cs-team (start at boot if autostart=yes in napp-it cs, System > Services > cs-team)
+After=napp-it_cs.service cs-firstboot.service cs-zfs-setup.service zfs-mount.service
+ConditionPathExists=/opt/csweb-gui/_cfg/team/team.par
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# server.pl runs its boot tasks only after the first sign-in to the web GUI (member.log), so the same function is called here
+Environment=PERL5LIB=/opt/csweb-gui/data/cs_server/CGI
+ExecStartPre=/usr/lib/cs-iso/cs-team-check
+ExecStart=/usr/bin/perl -e 'our $$wpath="/opt/csweb-gui"; require "$$wpath/data/menues/_lib/windows/cstlib.pl"; cst_boot_autostart();'
+ExecStartPost=-/usr/lib/cs-iso/cs-team-guest
+# AI Helpdesk of napp-it cs, does nothing if it runs already
+ExecStartPost=-/opt/csweb-gui/_my/tools/cs-aihelp/linux.amd64/cs-aihelp start
+
+[Install]
+WantedBy=multi-user.target

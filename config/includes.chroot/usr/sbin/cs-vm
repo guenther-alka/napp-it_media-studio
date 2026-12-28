@@ -1,0 +1,419 @@
+#!/usr/bin/python3
+# cs-vm: runs virtual machines of a Proxmox server from a napp-it replication (snap with include=/etc/pve) on napp-it @PROJECT@
+#   cs-vm                         menu            cs-vm list | status
+#   cs-vm import [FS@SNAP ID]     disks are clones of the snap (or full copies), the replication and the original are never changed
+#   cs-vm start ID [moved|copied|test]            cs-vm stop|kill|view|show|auto ID        cs-vm destroy ID   only imported VMs, only clones/copies
+#   cs-vm promote ID              final takeover of an imported clone: it no longer needs the replication
+#   cs-vm setup                   installs QEMU, UEFI, TPM and the viewer (about 40 MB)
+# Files on the pool: <pool>/vm/<id>.conf (as on Proxmox, without its snapshots), <id>.json (disks, network mode), iso/ (ISO files)
+import glob, json, os, random, re, shutil, socket, subprocess, sys, time, uuid
+
+if os.geteuid() != 0: os.execvp('sudo', ['sudo', '--preserve-env=LANG', sys.argv[0]] + sys.argv[1:])
+os.environ['PATH'] = '/usr/sbin:/usr/bin:/sbin:/bin'
+DE = os.environ.get('LANG', '').startswith('de'); RUN = '/run/cs-vm'; os.makedirs(RUN, exist_ok=True); QEMU = '/usr/bin/qemu-system-x86_64'
+def t(d, e): return d if DE else e
+def out(*a): return subprocess.run(a, capture_output=True, text=True).stdout
+def sh(*a):
+    r = subprocess.run(a, capture_output=True, text=True)
+    if r.returncode: raise Stop(' '.join(a[:6]) + ': ' + (r.stderr or r.stdout).strip()[:300])
+    return r.stdout
+class Stop(Exception): pass
+def ask(q, d=''):
+    try: return input(q).strip() or d
+    except EOFError: return d
+
+# ------------------------------------------------------------ Proxmox files
+DISK = re.compile(r'^(ide|sata|scsi|virtio|efidisk|tpmstate)(\d+)$')
+def conf_read(text):   # only the present state, not the [snapshot] sections
+    c = {}
+    for l in text.split('\n'):
+        if l.startswith('['): break
+        m = re.match(r'^([a-z0-9_]+):\s*(.*)$', l)
+        if m: c[m[1]] = m[2].strip()
+    return c
+def opts(v):   # 'nvme:vm-102-disk-1,cache=none,size=64G' -> ('nvme:vm-102-disk-1', {...})
+    p = v.split(','); o = dict(x.split('=', 1) for x in p if '=' in x); return ('' if '=' in p[0] else p[0]), o
+def storages(text):
+    s = {}; cur = None
+    for l in text.split('\n'):
+        m = re.match(r'^(\w+):\s*(\S+)', l)
+        if m: cur = s.setdefault(m[2], {'type': m[1]})
+        elif cur is not None and l.strip(): k, _, v = l.strip().partition(' '); cur[k] = v.strip()
+    return s
+
+# ------------------------------------------------------------ replication snaps with /etc/pve
+def snaps():
+    fs = set(out('zfs', 'list', '-H', '-o', 'name', '-t', 'filesystem').split()); by = {}
+    for l in out('zfs', 'list', '-H', '-p', '-o', 'name,creation', '-t', 'snapshot').splitlines():
+        n, c = l.split('\t'); d, s = n.split('@'); by.setdefault(d, []).append((int(c), s))
+    r = []
+    for d in fs & set(by):
+        live = os.path.isdir(out('zfs', 'get', '-H', '-o', 'value', 'mountpoint', d).strip() + '/_include/_etc_pve')
+        r += [(c, d + '@' + s) for c, s in by[d] if live or 'i_' in s]
+    return sorted(r, reverse=True)
+def pve(snap):   # reads /etc/pve out of the snap, also if the file system is not mounted
+    m = RUN + '/snap'; os.makedirs(m, exist_ok=True)
+    if subprocess.run(['mount', '-t', 'zfs', '-o', 'ro', snap, m], capture_output=True).returncode: return None
+    try:
+        b = m + '/_include/_etc_pve'
+        if not os.path.isdir(b + '/qemu-server'): return None
+        rd = lambda f: open(f, encoding='utf-8', errors='replace').read() if os.path.exists(f) else ''
+        return {'storage': storages(rd(b + '/storage.cfg')), 'vms': {int(os.path.basename(f)[:-5]): rd(f) for f in glob.glob(b + '/qemu-server/[0-9]*.conf')}}
+    finally: subprocess.run(['umount', m], capture_output=True)
+def vm_disks(snap, p, text):   # -> disks {key: dataset@snap}, missing disks, files (ISO)
+    d, s = snap.split('@'); c = conf_read(text); have = {}; miss = []; files = []
+    vols = [x[:-len(s) - 1] for x in out('zfs', 'list', '-H', '-o', 'name', '-t', 'snapshot').split() if x.endswith('@' + s)]
+    for k, v in c.items():
+        if not DISK.match(k): continue
+        n, o = opts(v)
+        if n in ('none', 'cdrom', ''): continue
+        st, _, vol = n.partition(':'); sc = p['storage'].get(st, {})
+        if vol.startswith('iso/'): files.append((k, vol[4:], o.get('media') != 'cdrom')); continue
+        src = sc.get('pool', '') + '/' + vol; cand = [x for x in vols if x.endswith('/' + vol)]
+        def score(x):   # same path as on Proxmox and same tree as the snap first
+            a, b = x.split('/')[::-1], src.split('/')[::-1]; i = 0
+            while i < min(len(a), len(b)) and a[i] == b[i]: i += 1
+            return (i, os.path.commonprefix([x, d]).count('/'))
+        if cand: have[k] = max(cand, key=score) + '@' + s
+        else: miss.append(k + ' ' + n)
+    return have, miss, files
+
+# ------------------------------------------------------------ imported VMs
+def vms():
+    r = {}
+    for l in out('zfs', 'list', '-H', '-o', 'name,mountpoint', '-d', '1', '-t', 'filesystem').splitlines():
+        n, m = l.split('\t')
+        if n.count('/') == 1 and n.endswith('/vm'):
+            for f in glob.glob(m + '/[0-9]*.json'): j = json.load(open(f)); j['dir'] = m; j['base'] = n; r[j['id']] = j
+    return r
+def get(i):
+    v = vms().get(int(i))
+    if not v: raise Stop(t('VM nicht gefunden: ', 'VM not found: ') + str(i))
+    v['conf'] = conf_read(open('%s/%d.conf' % (v['dir'], v['id'])).read()); return v
+def save(v): f = '%s/%d.json' % (v['dir'], v['id']); open(f, 'w').write(json.dumps({k: x for k, x in v.items() if k not in ('dir', 'base', 'conf')}, indent=1) + '\n')
+def running(i): return subprocess.run(['systemctl', '-q', 'is-active', 'cs-vm@%d' % i]).returncode == 0
+MODES = {'moved': ('verschoben', 'moved'), 'copied': ('kopiert', 'copied'), 'test': ('Test', 'test'), '': ('-', '-')}
+def lst():
+    v = vms()
+    if not v: print(t('Noch keine VM importiert.', 'No VM imported yet.'))
+    for i in sorted(v):
+        x = v[i]; c = conf_read(open('%s/%d.conf' % (x['dir'], i)).read()); print('  %5d  %-24s %6s MB  %-10s %-8s %s' % (i, x['name'], c.get('memory', '512').replace('current=', ''), t(*MODES[x.get('mode', '')]), t('laeuft', 'running') if running(i) else t('aus', 'off'), x['snap'].split('@')[0]))
+
+def status():   # one line for mediastudio-config
+    v = vms(); print(', '.join('%d %s (%s)' % (i, v[i]['name'], t('laeuft', 'running') + ', ' + t(*MODES[v[i].get('mode', '')]) if running(i) else t('aus', 'off')) for i in sorted(v)))
+
+def imp(snap='', i=''):
+    if not snap:
+        l = []; print(t('Snaps mit /etc/pve werden gesucht ...', 'Looking for snaps with /etc/pve ...')); seen = {}
+        for c, s in snaps():
+            d = s.split('@')[0]; seen[d] = seen.get(d, 0) + 1
+            if seen[d] <= 12 and len(l) < 40 and pve(s): l.append(s); print('  %2d) %s  %s' % (len(l), time.strftime('%Y-%m-%d %H:%M', time.localtime(c)), s))
+        if not l: raise Stop(t('Kein Snap mit /etc/pve gefunden. In napp-it cs die Replikation rekursiv und mit "Include regular folders" = /etc/pve anlegen.', 'No snap with /etc/pve found. Create the replication in napp-it cs recursively and with "Include regular folders" = /etc/pve.'))
+        a = ask('Snap [1]: ', '1')
+        if not a.isdigit() or not 1 <= int(a) <= len(l): return
+        snap = l[int(a) - 1]
+    p = pve(snap)
+    if not p: raise Stop(t('/etc/pve fehlt in diesem Snap', '/etc/pve is missing in this snap'))
+    if not i:
+        for n in sorted(p['vms']):
+            c = conf_read(p['vms'][n]); h, m, f = vm_disks(snap, p, p['vms'][n])
+            print('  %5d  %-24s %6s MB  %s' % (n, c.get('name', ''), c.get('memory', '512').replace('current=', ''), t('unvollstaendig, %d Platten fehlen im Snap', 'incomplete, %d disks missing in the snap') % len(m) if m else '%d %s' % (len(h), t('Platten', 'disks'))))
+        i = ask(t('VM-Nummer: ', 'VM number: '))
+    if not str(i).isdigit() or int(i) not in p['vms']: raise Stop(t('VM nicht gefunden', 'VM not found'))
+    i = int(i); text = p['vms'][i]; c = conf_read(text); have, miss, files = vm_disks(snap, p, text)
+    if miss: raise Stop(t('Diese Platten fehlen im Snap: ', 'These disks are missing in the snap: ') + ', '.join(miss))
+    if i in vms(): raise Stop(t('VM %d ist schon importiert. Vorher loeschen: cs-vm destroy %d', 'VM %d is already imported. Delete it first: cs-vm destroy %d') % (i, i))
+    pools = {x.split('/')[0] for x in have.values()}
+    if not pools: raise Stop(t('VM ohne ZFS-Platten', 'VM without ZFS disks'))
+    full = ask(t('1) Klon: sofort da, braucht den Snap der Replikation  2) eigene Kopie: dauert, unabhaengig [1]: ', '1) clone: at once, needs the snap of the replication  2) own copy: takes time, independent [1]: '), '1') == '2'
+    to = ''
+    if full:   # an own copy may go to any pool, for example from the backup pool to NVMe
+        al = [x.split('\t') for x in out('zpool', 'list', '-H', '-o', 'name,free,health').splitlines()]; print('  ' + '  '.join('%s (%s %s)' % (x[0], x[1], t('frei', 'free')) for x in al))
+        to = ask(t('Ziel-Pool', 'Target pool') + ' [%s]: ' % sorted(pools)[0], sorted(pools)[0])
+        if to not in [x[0] for x in al]: raise Stop(t('Pool nicht gefunden: ', 'Pool not found: ') + to)
+        need = sum(int(out('zfs', 'get', '-Hp', '-o', 'value', 'referenced', x).strip() or 0) for x in have.values()); free = int(out('zfs', 'get', '-Hp', '-o', 'value', 'available', to).strip())
+        if need * 1.1 > free: raise Stop(t('Zu wenig Platz auf %s: noetig %d GB, frei %d GB', 'Not enough space on %s: needed %d GB, free %d GB') % (to, need / 2**30 + 1, free / 2**30))
+        pools = {to}
+    base = sorted(pools)[0] + '/vm'; made = []
+    for q in pools:
+        if not out('zfs', 'list', '-H', '-o', 'name', q + '/vm'): sh('zfs', 'create', '-o', 'mountpoint=/%s/vm' % q, '-o', 'sharesmb=off', q + '/vm'); os.chmod('/%s/vm' % q, 0o700)
+    mp = out('zfs', 'get', '-H', '-o', 'value', 'mountpoint', base).strip(); os.makedirs(mp + '/iso', exist_ok=True); disks = {}
+    try:
+        for k, s in have.items():
+            n = '%s/vm/%s' % (to or s.split('/')[0], s.split('@')[0].split('/')[-1]); print('  %-10s %s' % (k, n))
+            if full:
+                a = subprocess.Popen(['zfs', 'send', s], stdout=subprocess.PIPE); b = subprocess.run(['zfs', 'receive', n], stdin=a.stdout, capture_output=True, text=True)
+                if a.wait() or b.returncode: raise Stop('zfs send ' + s + ': ' + b.stderr.strip())
+            else: sh('zfs', 'clone', s, n)
+            made.append(n); disks[k] = n
+    except Stop:
+        for n in made: subprocess.run(['zfs', 'destroy', '-r', n])
+        raise
+    head = []
+    for l in text.split('\n'):
+        if l.startswith('['): break
+        head.append(l)
+    open('%s/%d.conf' % (mp, i), 'w').write('\n'.join(head).rstrip() + '\n')
+    # the state comes from a snap: always a new generation ID (Windows domain controllers and others notice the jump back in time)
+    v = {'id': i, 'name': c.get('name', 'vm%d' % i), 'snap': snap, 'disks': disks, 'mode': '', 'macs': {}, 'uuid': str(uuid.uuid4()), 'genid': str(uuid.uuid4()), 'dir': mp, 'base': base}; save(v)
+    print(t('Importiert: ', 'Imported: ') + '%d %s' % (i, v['name']))
+    for k, f, need in files:
+        if not os.path.exists(mp + '/iso/' + f): print('  %s: %s %s  (%s/iso/%s)' % (k, t('Datei fehlt, bitte kopieren:', 'file missing, please copy:') if need else t('CD wird weggelassen, ausser die Datei wird kopiert:', 'CD is left out unless the file is copied:'), f, mp, f))
+    for k in c:
+        if re.match(r'^(hostpci|usb)\d', k): print('  %s: %s' % (k, t('durchgereichte Geraete werden nicht uebernommen', 'passed-through devices are not taken over')))
+    return i
+
+def promote(i):   # the snaps up to the imported one move from the replication target to the VM
+    v = get(i); todo = [(x, o) for x in v['disks'].values() for o in [out('zfs', 'get', '-H', '-o', 'value', 'origin', x).strip()] if '@' in o]
+    if not todo: print(t('Die VM ist schon unabhaengig von der Replikation.', 'The VM does not depend on the replication any more.')); return
+    last = [o for x, o in todo if out('zfs', 'list', '-H', '-o', 'name', '-t', 'snapshot', '-s', 'creation', '-d', '1', o.split('@')[0]).split()[-1:] == [o]]
+    print(t('Die VM wird endgueltig uebernommen. Sie haengt danach nicht mehr am Replikationsziel, das Ziel darf spaeter geloescht werden.', 'The VM is taken over for good. It then does not depend on the replication target any more, which may be deleted later.'))
+    if last: print(t('ACHTUNG: Der importierte Snap ist der neueste am Ziel. Eine weitere inkrementelle Replikation dieser VM ist danach nicht mehr moeglich, der Job muesste voll neu beginnen.', 'NOTE: the imported snap is the newest one on the target. Further incremental replication of this VM is not possible afterwards, the job would have to start again in full.'))
+    if ask(t('Fortfahren? [j/N] ', 'Continue? [y/N] ')).lower() not in ('j', 'y'): return
+    for x, o in todo: sh('zfs', 'promote', x)
+    print(t('Fertig, die VM ist unabhaengig.', 'Done, the VM is independent.'))
+
+def destroy(i):
+    v = get(i); i = v['id']
+    if running(i): raise Stop(t('Die VM laeuft, bitte zuerst stoppen.', 'The VM is running, please stop it first.'))
+    print('%d %s' % (i, v['name'])); d = [x for x in v['disks'].values() if re.match(r'^[^/@]+/vm/(vm|base)-\d+-[A-Za-z0-9-]+$', x)]
+    for x in d: print('  ' + x)
+    print(t('Geloescht werden nur diese importierten Platten und die VM-Datei. Replikation, Snaps und das Original auf Proxmox bleiben.', 'Only these imported disks and the VM file are deleted. Replication, snaps and the original on Proxmox stay.'))
+    if ask(t('Zum Bestaetigen die VM-Nummer eingeben: ', 'Type the VM number to confirm: ')) != str(i): print(t('Abgebrochen.', 'Cancelled.')); return
+    subprocess.run(['systemctl', 'disable', 'cs-vm@%d' % i], capture_output=True)
+    for x in d:   # after a promote the replication target hangs on our disk: give it its snaps back first
+        for c in out('zfs', 'list', '-H', '-o', 'clones', '-t', 'snapshot', '-d', '1', x).replace(',', '\n').split():
+            if '/' in c: sh('zfs', 'promote', c)
+        sh('zfs', 'destroy', '-r', x)
+    for f in glob.glob('%s/%d.conf' % (v['dir'], i)) + glob.glob('%s/%d.json' % (v['dir'], i)) + glob.glob('%s/%d.efivars' % (v['dir'], i)): os.remove(f)
+    print(t('Geloescht.', 'Deleted.'))
+
+# ------------------------------------------------------------ start
+def lan():   # bridge of the VM if it exists here, otherwise the card with the default route
+    m = re.search(r'default .*?dev (\S+)', out('ip', '-4', 'route')); return m[1] if m else ''
+def mac_seen(macs):   # does the original still run? one ping to every address of the own network, then the neighbour table
+    for l in out('ip', '-4', '-o', 'addr', 'show', 'scope', 'global').splitlines():
+        m = re.search(r'inet (\d+\.\d+\.\d+)\.\d+/(\d+)', l)
+        if m and int(m[2]) >= 24:
+            q = [subprocess.Popen(['ping', '-c1', '-W1', '-n', '-q', '%s.%d' % (m[1], x)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for x in range(1, 255)]
+            for x in q: x.wait()
+    n = out('ip', 'neigh').lower(); return [(a, l.split()[0]) for a in macs for l in n.splitlines() if a.lower() in l and 'failed' not in l]
+def nets(v): return {k: opts(x) for k, x in v['conf'].items() if re.match(r'^net\d+$', k)}
+def net_mac(o):
+    for m, a in o.items():
+        if re.match(r'^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$', a): return (o.get('model', m) if m == 'macaddr' else m), a
+    return 'virtio', ''
+
+def start(i, mode=''):
+    v = get(i); i = v['id']
+    if running(i): raise Stop(t('Die VM laeuft schon.', 'The VM is already running.'))
+    if not os.path.exists(QEMU): raise Stop(t('QEMU fehlt: cs-vm setup', 'QEMU is missing: cs-vm setup'))
+    if not os.path.exists('/dev/kvm'): raise Stop(t('Virtualisierung ist im BIOS/UEFI ausgeschaltet (VT-x oder AMD-V).', 'Virtualization is switched off in the BIOS/UEFI (VT-x or AMD-V).'))
+    if mode not in ('moved', 'copied', 'test'):
+        print(t('Wurde die VM verschoben oder kopiert?', 'Was the VM moved or copied?'))
+        print(t('  1) Test:       eigenes NAT-Netz mit Internet, kein Kontakt zum LAN, das Original darf laufen', '  1) test:    own NAT network with internet, no contact to the LAN, the original may run'))
+        print(t('  2) verschoben: gleiche MAC-Adresse und Kennung, damit gleiche IP. Das Original MUSS aus sein', '  2) moved:   same MAC address and ID, so the same IP. The original MUST be off'))
+        print(t('  3) kopiert:    neue MAC-Adresse und Kennung, neue IP per DHCP. Eine feste IP in der VM selbst aendern', '  3) copied:  new MAC address and ID, new IP by DHCP. Change a static IP inside the VM'))
+        d = {'': '1', 'test': '1', 'moved': '2', 'copied': '3'}[v['mode']]; mode = {'1': 'test', '2': 'moved', '3': 'copied'}.get(ask(t('Auswahl', 'Choice') + ' [%s]: ' % d, d))
+        if not mode: return
+    if mode == 'moved':
+        print(t('Pruefe, ob das Original noch laeuft ...', 'Checking whether the original is still running ...')); s = mac_seen([net_mac(o[1])[1] for o in nets(v).values() if net_mac(o[1])[1]])
+        if s: raise Stop(t('Das Original antwortet im Netz: ', 'The original answers in the network: ') + ', '.join('%s %s' % x for x in s) + t('. Bitte auf Proxmox herunterfahren oder "Test"/"kopiert" waehlen.', '. Please shut it down on Proxmox or choose "test"/"copied".'))
+    if mode == 'copied':
+        for k in nets(v): v['macs'].setdefault(k, 'BC:24:11:' + ':'.join('%02X' % random.randrange(256) for _ in range(3)))
+    v['mode'] = mode; save(v); mem = int(re.sub(r'\D', '', v['conf'].get('memory', '512')) or 512)
+    free = int(re.search(r'MemAvailable:\s+(\d+)', open('/proc/meminfo').read())[1]) // 1024
+    if free < mem + 256: raise Stop(t('Zu wenig freier Arbeitsspeicher: %d MB frei, die VM braucht %d MB. Aendern in %s/%d.conf, Zeile memory.', 'Not enough free memory: %d MB free, the VM needs %d MB. Change it in %s/%d.conf, line memory.') % (free, mem, v['dir'], i))
+    cmd, notes, _ = command(v)
+    for n in notes: print('  ' + n)
+    subprocess.run(['systemctl', 'reset-failed', 'cs-vm@%d' % i], capture_output=True)
+    subprocess.run(['systemctl', 'start', 'cs-vm@%d' % i]); time.sleep(3)
+    if not running(i): raise Stop(t('Start fehlgeschlagen:\n', 'Start failed:\n') + '\n'.join(out('journalctl', '-u', 'cs-vm@%d' % i, '-n', '12', '-o', 'cat', '--no-pager').splitlines()[-12:]))
+    print(t('VM %d laeuft. Bildschirm: cs-vm view %d', 'VM %d is running. Screen: cs-vm view %d') % (i, i))
+
+V2 = 'qemu64,+pni,+popcnt,+sse4.1,+sse4.2,+ssse3'
+CPU = {'x86-64-v2': V2, 'x86-64-v2-AES': V2 + ',+aes', 'x86-64-v3': V2 + ',+aes,+abm,+avx,+avx2,+bmi1,+bmi2,+f16c,+fma,+movbe,+xsave'}
+def command(v):   # QEMU command line with the same devices and PCI addresses as on Proxmox: Windows keeps its network settings
+    c = v['conf']; i = v['id']; notes = []; pre = []; fds = []; win = c.get('ostype', '').startswith(('w', 'win'))
+    m = c.get('machine', 'pc').split(',')[0]; m = re.sub(r'\+pve\d+$', '', opts(m)[1].get('type', m)); q35 = 'q35' in m
+    if m not in out(QEMU, '-machine', 'help').split(): notes.append('machine %s -> %s' % (m, 'q35' if q35 else 'pc')); m = 'q35' if q35 else 'pc'
+    a = [QEMU, '-name', '%s,debug-threads=on' % re.sub(r'[^\w.-]', '_', v['name']), '-nodefaults', '-no-user-config', '-qmp', 'unix:%s/%d.qmp,server=on,wait=off' % (RUN, i), '-vnc', '127.0.0.1:%d' % (i % 1000)]
+    mo = 'type=%s,accel=kvm' % m + ('' if c.get('ostype', 'other') in ('other', 'solaris') else ',hpet=off')
+    # CPU, memory, identity
+    n, o = opts(c.get('cpu', 'kvm64')); n = (n or o.get('cputype', 'kvm64')).replace('custom-', ''); s = CPU.get(n, n) + ',+kvm_pv_eoi,+kvm_pv_unhalt'
+    if n == 'kvm64': s += ',+lahf_lm,+sep'
+    if win and c.get('ostype') not in ('wxp', 'w2k', 'w2k3'): s += ',hv_ipi,hv_relaxed,hv_reset,hv_runtime,hv_spinlocks=0x1fff,hv_stimer,hv_synic,hv_time,hv_vapic,hv_vpindex'
+    s += ''.join(',' + f for f in o.get('flags', '').split(';') if f); so, co = int(c.get('sockets', 1)), int(c.get('cores', 1)); n = os.cpu_count()
+    if so * co > n: notes.append('CPU %d -> %d' % (so * co, n)); so, co = 1, n
+    mem = re.sub(r'\D', '', c.get('memory', '512')) or '512'; a += ['-cpu', s, '-smp', '%d,sockets=%d,cores=%d' % (so * co, so, co), '-m', mem, '-rtc', 'base=%s%s' % ('localtime' if win or c.get('localtime') == '1' else 'utc', ',driftfix=slew' if win else '')]
+    sm = dict(x.split('=', 1) for x in c.get('smbios1', '').split(',') if '=' in x)
+    if v['mode'] == 'copied' or 'uuid' not in sm: sm['uuid'] = v['uuid']
+    if sm.pop('base64', '') == '1':
+        import base64
+        sm = {k: x if k == 'uuid' else base64.b64decode(x).decode('utf-8', 'replace').replace(',', ',,') for k, x in sm.items()}
+    a += ['-smbios', 'type=1,' + ','.join('%s=%s' % x for x in sm.items())]
+    D = lambda s: a.extend(['-device', s])
+    if q35:   # same bridges and ports as pve-q35-4.0.cfg
+        for x, y in (('ehci', '1d'), ('ehci-2', '1a')): D('ich9-usb-ehci%d,id=%s,multifunction=on,bus=pcie.0,addr=0x%s.7' % (1 if x == 'ehci' else 2, x, y))
+        for k in range(6): D('ich9-usb-uhci%d,id=uhci-%d,multifunction=on,bus=pcie.0,addr=0x%s.%d,masterbus=%s.0,firstport=%d' % (k + 1, k + 1, '1d' if k < 3 else '1a', k % 3, 'ehci' if k < 3 else 'ehci-2', k % 3 * 2))
+        for k in range(4): D('pcie-root-port,id=ich9-pcie-port-%d,x-speed=16,x-width=32,multifunction=on,bus=pcie.0,addr=0x1c.%d,port=%d,chassis=%d' % (k + 1, k, k + 1, k + 1))
+        D('i82801b11-bridge,id=pcidmi,bus=pcie.0,addr=0x1e')
+        for k in range(4): D('pci-bridge,id=pci.%d,bus=pcidmi,addr=0x%d,chassis_nr=%d' % (k, k + 1, k + 1))
+        a += ['-global', 'ICH9-LPC.disable_s3=1', '-global', 'ICH9-LPC.disable_s4=1']; usb = 'ehci.0'
+    else:
+        D('pci-bridge,id=pci.1,chassis_nr=1,bus=pci.0,addr=0x1e'); D('pci-bridge,id=pci.2,chassis_nr=2,bus=pci.0,addr=0x1f')
+        if c.get('scsihw') == 'virtio-scsi-single': D('pci-bridge,id=pci.3,chassis_nr=3,bus=pci.0,addr=0x5')
+        D('piix3-usb-uhci,id=uhci,bus=pci.0,addr=0x1.0x2'); a += ['-global', 'PIIX4_PM.disable_s3=1', '-global', 'PIIX4_PM.disable_s4=1']; usb = 'uhci.0'
+    D('vmgenid,guid=' + v['genid'])
+    if c.get('tablet', '1') != '0': D('usb-tablet,id=tablet,bus=%s,port=1' % usb)
+    g = c.get('vga', 'std'); g = (opts(g)[0] or opts(g)[1].get('type', 'std')); D({'qxl': 'qxl-vga', 'cirrus': 'cirrus-vga', 'vmware': 'vmware-svga', 'virtio': 'virtio-vga', 'virtio-gl': 'virtio-vga'}.get(re.sub(r'\d$', '', g), 'VGA') + ',id=vga,' + ('bus=pcie.0,addr=0x1' if q35 else 'bus=pci.0,addr=0x2'))
+    if c.get('agent', '0')[:1] == '1' or 'enabled=1' in c.get('agent', ''): a += ['-chardev', 'socket,path=%s/%d.qga,server=on,wait=off,id=qga0' % (RUN, i)]; D('virtio-serial,id=qga0,bus=pci.0,addr=0x8'); D('virtserialport,chardev=qga0,name=org.qemu.guest_agent.0')
+    if c.get('balloon') != '0': D('virtio-balloon-pci,id=balloon0,bus=pci.0,addr=0x3')
+    if 'serial0' in c: a += ['-chardev', 'socket,id=serial0,path=%s/%d.serial0,server=on,wait=off' % (RUN, i)]; D('isa-serial,chardev=serial0')
+    order = opts(c.get('boot', ''))[1].get('order', '').split(';'); order = [x for x in order if x] or [x for x in (c.get('bootdisk', ''),) if x]
+    bi = lambda k: ',bootindex=%d' % (100 + order.index(k)) if k in order else ''
+    # UEFI and TPM
+    if c.get('bios') == 'ovmf':
+        n, o = opts(c.get('efidisk0', '')); four = o.get('efitype') == '4m'; sec = four and o.get('pre-enrolled-keys') == '1' and q35
+        code = '/usr/share/OVMF/OVMF_CODE_4M%s.fd' % ('.secboot' if sec else ''); z = v['disks'].get('efidisk0')
+        if four and z: var = 'file=/dev/zvol/%s,size=540672' % z
+        else:
+            f = '%s/%d.efivars' % (v['dir'], i); var = 'file=' + f; notes.append(t('EFI-Einstellungen in altem Format oder nicht vorhanden: neue leere benutzt', 'EFI settings in the old format or missing: new empty ones are used'))
+            if not os.path.exists(f): shutil.copy('/usr/share/OVMF/OVMF_VARS_4M.fd', f)
+        a += ['-drive', 'if=pflash,unit=0,format=raw,readonly=on,file=' + code, '-drive', 'if=pflash,unit=1,format=raw,' + var]
+    if 'tpmstate0' in v['disks']:
+        pre.append(['swtpm', 'socket', '--tpm2', '--tpmstate', 'backend-uri=file:///dev/zvol/%s,mode=0600' % v['disks']['tpmstate0'], '--ctrl', 'type=unixio,path=%s/%d.tpm,mode=0600' % (RUN, i), '--terminate', '--daemon'])
+        a += ['-chardev', 'socket,id=tpmchar,path=%s/%d.tpm' % (RUN, i), '-tpmdev', 'emulator,id=tpmdev,chardev=tpmchar']; D('tpm-tis,tpmdev=tpmdev')
+    # disks
+    hw = c.get('scsihw', 'lsi'); done = set()
+    for k, x in sorted(c.items(), key=lambda y: (re.sub(r'\d', '', y[0]), int(re.sub(r'\D', '', y[0]) or 0))):
+        d = DISK.match(k)
+        if not d or d[1] in ('efidisk', 'tpmstate'): continue
+        n, o = opts(x); cd = o.get('media') == 'cdrom'; nr = int(d[2])
+        if k in v['disks']: f = '/dev/zvol/' + v['disks'][k]
+        elif ':iso/' in n:
+            f = v['dir'] + '/iso/' + n.split(':iso/')[1]
+            if not os.path.exists(f):
+                if not cd: raise Stop('%s: %s %s' % (k, t('Datei fehlt:', 'file missing:'), f))
+                f = ''
+        elif cd: f = ''
+        else: continue
+        e = 'if=none,id=drive-%s,format=raw' % k + (',file=' + f if f else '') + (',readonly=on' if cd else ',cache=%s,aio=threads' % ('unsafe' if o.get('cache') == 'unsafe' else 'writeback' if o.get('cache') == 'writeback' else 'none') + (',discard=unmap,detect-zeroes=unmap' if o.get('discard') == 'on' else ''))
+        a += ['-drive', e if f else 'if=none,id=drive-%s,media=cdrom' % k]; ex = 'drive=drive-%s,id=%s' % (k, k) + bi(k) + (',serial=' + o['serial'] if 'serial' in o else '') + (',rotation_rate=1' if o.get('ssd') == '1' and not cd and d[1] != 'virtio' else '')
+        if d[1] == 'virtio': D('virtio-blk-pci,%s,bus=pci.0,addr=0x%x' % (ex, 10 + nr))
+        elif d[1] == 'ide': D('ide-%s,bus=ide.%d,unit=%d,%s' % ('cd' if cd else 'hd', nr // 2 + (2 if q35 and nr % 2 else 0), 0 if q35 else nr % 2, ex))
+        elif d[1] == 'sata':
+            if 'ahci' not in done: done.add('ahci'); D('ahci,id=ahci0,multifunction=on,bus=pci.0,addr=0x7')
+            D('ide-%s,bus=ahci0.%d,%s' % ('cd' if cd else 'hd', nr, ex))
+        elif hw == 'virtio-scsi-single': D('virtio-scsi-pci,id=virtioscsi%d,bus=pci.3,addr=0x%x' % (nr, nr + 1)); D('scsi-%s,bus=virtioscsi%d.0,channel=0,scsi-id=0,lun=%d,%s' % ('cd' if cd else 'hd', nr, nr, ex))
+        else:
+            if 'scsi' not in done: done.add('scsi'); D({'virtio-scsi-pci': 'virtio-scsi-pci', 'megasas': 'megasas', 'pvscsi': 'pvscsi', 'lsi53c810': 'lsi53c810'}.get(hw, 'lsi') + ',id=scsihw0,bus=pci.0,addr=0x5')
+            D('scsi-%s,bus=scsihw0.0,%s,%s' % ('cd' if cd else 'hd', 'channel=0,scsi-id=0,lun=%d' % nr if hw == 'virtio-scsi-pci' else 'scsi-id=%d' % nr, ex))
+    # network
+    for k, (n, o) in sorted(nets(v).items()):
+        nr = int(k[3:]); mod, mac = net_mac(o); mac = v['macs'].get(k, mac) if v['mode'] == 'copied' else mac; dv = 'csv%dn%d' % (i, nr)
+        if v['mode'] == 'test': a += ['-netdev', 'user,id=' + k]
+        else:
+            br = o.get('bridge', 'vmbr0')
+            if os.path.isdir('/sys/class/net/%s/bridge' % br): pre.append(['ip', 'tuntap', 'add', dv, 'mode', 'tap']); pre.append(['ip', 'link', 'set', dv, 'master', br, 'up']); a += ['-netdev', 'tap,id=%s,ifname=%s,script=no,downscript=no' % (k, dv)]
+            else:
+                p = lan()
+                if not p: raise Stop(t('Keine Netzwerkkarte mit Verbindung gefunden.', 'No network card with a link found.'))
+                if os.path.isdir('/sys/class/net/%s/wireless' % p): raise Stop(t('Ueber WLAN geht nur die Art "Test".', 'Over wireless only "test" is possible.'))
+                if nr == 0: notes.append(t('Netz: %s ueber %s. Die VM und dieser Rechner sehen sich dabei gegenseitig nicht. Abhilfe: cs-vm bridge', 'Network: %s over %s. The VM and this computer do not see each other. Remedy: cs-vm bridge') % (br, p))
+                pre.append(['ip', 'link', 'add', 'link', p, 'name', dv, 'address', mac, 'type', 'macvtap', 'mode', 'bridge']); pre.append(['ip', 'link', 'set', dv, 'up']); fds.append((30 + nr, dv)); a += ['-netdev', 'tap,id=%s,fd=%d' % (k, 30 + nr)]
+        D('%s,mac=%s,netdev=%s,bus=pci.0,addr=0x%x,id=%s%s' % ({'virtio': 'virtio-net-pci', 'e1000': 'e1000', 'e1000e': 'e1000e'}.get(mod, mod), mac or 'BC:24:11:00:00:%02X' % nr, k, 18 + nr, k, bi(k)))
+    a += ['-machine', mo]
+    if 'args' in c:
+        import shlex
+        a += shlex.split(c['args'])   # own QEMU options of the VM, last: they win
+    return a, notes, (pre, fds)
+
+def clean(i):
+    for l in os.listdir('/sys/class/net'):
+        if l.startswith('csv%dn' % i): subprocess.run(['ip', 'link', 'del', l], capture_output=True)
+    for f in glob.glob('%s/%d.*' % (RUN, i)): os.remove(f)
+def run(i):   # started by cs-vm@<id>.service
+    v = get(i); clean(v['id']); a, _, (pre, fds) = command(v)
+    for x in pre: sh(*x)
+    for n, dv in fds:
+        f = os.open('/dev/tap' + open('/sys/class/net/%s/ifindex' % dv).read().strip(), os.O_RDWR); os.dup2(f, n); os.set_inheritable(n, True)
+    os.execv(a[0], a)
+def qmp(i, cmd):
+    s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect('%s/%d.qmp' % (RUN, i)); f = s.makefile('rw'); f.readline()
+    for x in ('qmp_capabilities', cmd): f.write(json.dumps({'execute': x}) + '\n'); f.flush(); f.readline()
+def down(i, wait=90):
+    try: qmp(i, 'system_powerdown')
+    except OSError: return
+    for n in range(wait):
+        if n and n % 20 == 0:   # a system that is still booting ignores the first request
+            try: qmp(i, 'system_powerdown')
+            except OSError: pass
+        if subprocess.run(['pgrep', '-f', 'unix:%s/%d.qmp' % (RUN, i)], capture_output=True).returncode: return
+        time.sleep(1)
+def stop(i):
+    v = get(i); i = v['id']
+    if not running(i): print(t('Die VM ist aus.', 'The VM is off.')); return
+    print(t('Die VM wird heruntergefahren (bis 90 s) ...', 'The VM is shutting down (up to 90 s) ...')); down(i); time.sleep(1)
+    print(t('Die VM ist aus.', 'The VM is off.') if not running(i) else t('Die VM reagiert nicht. Hart ausschalten: cs-vm kill %d', 'The VM does not react. Switch it off hard: cs-vm kill %d') % i)
+def kill(i):
+    i = get(i)['id']
+    try: qmp(i, 'quit')
+    except OSError: pass
+    time.sleep(1); subprocess.run(['systemctl', 'kill', '-s', 'KILL', 'cs-vm@%d' % i], capture_output=True); print(t('Die VM ist aus.', 'The VM is off.'))
+def view(i):
+    i = get(i)['id']; u = os.environ.get('SUDO_USER') or out('id', '-nu', '1000').strip(); h = os.path.expanduser('~' + u)
+    if not running(i): raise Stop(t('Die VM ist aus.', 'The VM is off.'))
+    subprocess.Popen(['runuser', '-u', u, '--', 'env', 'DISPLAY=:0', 'XAUTHORITY=%s/.Xauthority' % h, 'xtigervncviewer', '-SecurityTypes', 'None', '-Shared', '127.0.0.1:%d' % (5900 + i % 1000)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+def auto(i):   # start together with the computer
+    v = get(i); u = 'cs-vm@%d' % v['id']; on = subprocess.run(['systemctl', '-q', 'is-enabled', u], capture_output=True).returncode == 0
+    if not on and not v['mode']: raise Stop(t('Bitte die VM zuerst einmal starten (Test, verschoben oder kopiert).', 'Please start the VM once first (test, moved or copied).'))
+    sh('systemctl', 'disable' if on else 'enable', u); print('%d: %s' % (v['id'], t('Start mit dem Rechner ', 'start with the computer ') + (t('aus', 'off') if on else t('an', 'on'))))
+def setup():
+    # QEMU from backports: knows the machine types of present Proxmox versions. TPM emulator (only this) from Debian 14: the version of Debian 13 cannot read the TPM state of Proxmox 9
+    open('/etc/apt/sources.list.d/cs-vm.list', 'w').write('deb http://deb.debian.org/debian forky main\n')
+    open('/etc/apt/preferences.d/cs-vm', 'w').write('Package: *\nPin: release n=forky\nPin-Priority: -10\n\nPackage: src:swtpm src:libtpms\nPin: release n=forky\nPin-Priority: 990\n')
+    subprocess.run(['apt-get', 'update'])
+    r = subprocess.run(['apt-get', 'install', '-y', '--no-install-recommends', '-t', 'trixie-backports', 'qemu-system-x86', 'ovmf', 'swtpm', 'tigervnc-viewer']).returncode
+    subprocess.run(['apt-get', 'clean']); print(t('Fertig.', 'Done.') if r == 0 else t('Fehler bei der Installation.', 'Installation failed.'))
+def bridge():
+    if os.path.isdir('/sys/class/net/vmbr0'): print(t('vmbr0 gibt es schon.', 'vmbr0 already exists.')); return
+    p = lan(); c = out('nmcli', '-g', 'GENERAL.CONNECTION', 'dev', 'show', p).strip()
+    if not p or not c: raise Stop(t('Keine Netzwerkkarte mit Verbindung gefunden.', 'No network card with a link found.'))
+    if os.path.isdir('/sys/class/net/%s/wireless' % p): raise Stop(t('Ueber WLAN geht keine Bruecke.', 'No bridge over wireless.'))
+    print(t('Es entsteht die Bruecke vmbr0 mit %s. Sie uebernimmt die IP-Einstellungen, das Netz ist einige Sekunden unterbrochen.', 'Bridge vmbr0 with %s is created. It takes over the IP settings, the network is interrupted for some seconds.') % p)
+    if ask(t('Fortfahren? [j/N] ', 'Continue? [y/N] ')).lower() not in ('j', 'y'): return
+    g = lambda k: out('nmcli', '-g', k, 'con', 'show', c).strip(); mac = open('/sys/class/net/%s/address' % p).read().strip(); x = ['ipv4.method', g('ipv4.method') or 'auto']
+    for k in ('ipv4.addresses', 'ipv4.gateway', 'ipv4.dns'):
+        if g(k): x += [k, g(k)]
+    sh('nmcli', 'con', 'add', 'type', 'bridge', 'ifname', 'vmbr0', 'con-name', 'vmbr0', 'bridge.stp', 'no', 'bridge.mac-address', mac, *x); sh('nmcli', 'con', 'add', 'type', 'ethernet', 'ifname', p, 'con-name', 'vmbr0-' + p, 'master', 'vmbr0')
+    sh('nmcli', 'con', 'mod', c, 'connection.autoconnect', 'no'); subprocess.run(['nmcli', 'con', 'up', 'vmbr0-' + p], capture_output=True); subprocess.run(['nmcli', 'con', 'up', 'vmbr0'], capture_output=True); time.sleep(4); print(out('ip', '-4', '-br', 'addr', 'show', 'vmbr0'))
+def menu():
+    while True:
+        print('\n' + t('Virtuelle Maschinen (von Proxmox uebernommen)', 'Virtual machines (taken over from Proxmox)')); lst(); print()
+        if not os.path.exists(QEMU): print(t('  QEMU ist noch nicht installiert: Punkt 7', '  QEMU is not installed yet: item 7'))
+        print(t('  1) aus Replikation importieren   4) Bildschirm             7) QEMU installieren (40 MB)', '  1) import from replication   4) screen                 7) install QEMU (40 MB)'))
+        print(t('  2) starten                       5) loeschen (destroy)     8) Netzwerkbruecke vmbr0 anlegen', '  2) start                     5) destroy                8) create network bridge vmbr0'))
+        print(t('  3) stoppen                       6) hart ausschalten       9) mit dem Rechner starten an/aus', '  3) stop                      6) switch off hard        9) start with the computer on/off'))
+        print(t(' 10) endgueltig uebernehmen (promote): VM von der Replikation loesen', ' 10) take over for good (promote): detach the VM from the replication'))
+        a = ask(t('Auswahl (Enter = zurueck): ', 'Choice (Enter = back): '))
+        if not a or a in '0q': return
+        f = {'1': imp, '2': start, '3': stop, '4': view, '5': destroy, '6': kill, '7': setup, '8': bridge, '9': auto, '10': promote}.get(a)
+        if not f: continue
+        try:
+            if a in ('2', '3', '4', '5', '6', '9', '10'):
+                v = vms(); n = str(list(v)[0]) if len(v) == 1 else ask(t('VM-Nummer: ', 'VM number: '))
+                if n: f(n)
+            else: f()
+        except Stop as e: print('! ' + str(e))
+
+def main():
+    a = sys.argv[1:]; c = a[0] if a else 'menu'
+    f = {'menu': menu, 'list': lst, 'status': status, 'import': imp, 'start': start, 'stop': stop, 'kill': kill, 'view': view, 'destroy': destroy, 'setup': setup, 'auto': auto, 'promote': promote, 'bridge': bridge, '_run': run, '_down': lambda i: down(int(i)), '_clean': lambda i: clean(int(i)),
+         'show': lambda i: print(' \\\n  '.join(command(get(i))[0]).replace(' \\\n  -', '\n-'))}.get(c)
+    if not f: print(''.join(open(sys.argv[0]).readlines()[1:8])); return 1
+    try: f(*a[1:])
+    except Stop as e: print('! ' + str(e)); return 1
+    except KeyboardInterrupt: print()
+sys.exit(main())

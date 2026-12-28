@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=goose-config
+Comment=Model, safety rules, ArtCraft apps and MCP of Goose
+Comment[de]=Modell, Leitplanken, ArtCraft-Apps und MCP von Goose
+Exec=xfce4-terminal --geometry=112x34 --title=goose-config -x /usr/sbin/goose-config
+Icon=/usr/share/cs-iso/icons/goose-config.svg
+Terminal=false
+Categories=Settings;

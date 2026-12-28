@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=EffectCraft
+Comment=Motion graphics and effects
+Comment[de]=Effekte und Animation
+Exec=/usr/sbin/cs-craft run effectcraft %F
+Icon=/usr/share/cs-iso/icons/effectcraft.svg
+Terminal=false
+StartupNotify=false
+Categories=AudioVideo;

@@ -1,0 +1,241 @@
+#!/bin/bash
+# cs-install: copies the running napp-it @PROJECT@ system (with programs, updates, settings) to another disk, called by mediastudio-config
+#   cs-install ext4     hard disk/SSD, ext4, starts with UEFI and BIOS (GRUB)
+#   cs-install zfs      hard disk/SSD or mirror, ZFS with boot environments, UEFI only (ZFSBootMenu)
+#   cs-install usb      other USB stick/USB disk, ZFS with boot environments, UEFI only (ZFSBootMenu), starts on every PC
+#   cs-install clone    this boot stick (live stick or ZFS stick) to a second one, same settings and passwords: spare stick
+#   cs-install be       boot environments: list and menu    cs-install be new|use|del NAME
+PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH
+if [ "$(id -u)" != 0 ]; then exec sudo --preserve-env=LANG "$0" "$@"; fi
+I=/var/lib/cs-iso; M=/run/cs-install; ZBM=$I/zfsbootmenu.EFI; L=/var/log/cs-install.log; K=$(uname -r)
+LIVE=0; [ -d /run/live/medium ] && LIVE=1
+[ -n "$LANG" ] || . /etc/default/locale 2>/dev/null
+case "$LANG" in de*) DE=1 ;; *) DE=0 ;; esac
+b=$(tput bold 2>/dev/null); n=$(tput sgr0 2>/dev/null)
+t() { if [ $DE = 1 ]; then echo "$1"; else echo "$2"; fi; }
+ask() { local a; read -r -p "$1" a || a=; echo "$a"; }
+yes_no() { local a; a=$(ask "$1 $(t '[j/N]' '[y/N]') "); case "$a" in [jJyY]*) return 0 ;; esac; return 1; }
+title() { echo; echo "${b}$1${n}"; }
+step() { title "$1"; echo "== $(date '+%F %T') $1" >> $L; }
+
+# ---------------------------------------------------------------- boot environments (only if / is on ZFS)
+be_cur() { [ "$(findmnt -no FSTYPE /)" = zfs ] && findmnt -no SOURCE /; }
+be_list() {
+    local c=$1 r=${1%/*} p=${1%%/*} f x u d
+    f=$(zpool get -H -o value bootfs $p); printf '  %-32s %-8s %-18s %s\n' Name "$(t 'Groesse' 'Size')" "$(t 'angelegt' 'created')" ""
+    zfs list -H -p -d 1 -o name,used,creation "$r" | tail -n +2 | sort -k3n | while read -r x u d; do
+        printf '  %-32s %-8s %-18s %s %s\n' "${x##*/}" "$(numfmt --to=iec "$u")" "$(date -d @"$d" '+%Y-%m-%d %H:%M')" "$([ "$x" = "$c" ] && t 'laeuft jetzt' 'running now')" "$([ "$x" = "$f" ] && t '(Start)' '(boot default)')"; done
+}
+be_new() { [[ $2 =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$ ]] || { t 'Bitte nur Buchstaben, Ziffern, . _ -' 'Please use only letters, digits, . _ -'; return 1; }
+    zfs snapshot "$1@$2" && zfs clone -o canmount=noauto -o mountpoint=/ "$1@$2" "${1%/*}/$2" && echo "$(t 'Boot Environment angelegt:' 'Boot environment created:') $2"; }
+be_use() { local x=${1%/*}/$2; zfs list "$x" >/dev/null 2>&1 || { t 'Nicht gefunden.' 'Not found.'; return 1; }
+    [ "$(zfs get -H -o value origin "$x")" = - ] || zfs promote "$x" || return 1
+    zpool set bootfs="$x" "${1%%/*}" && echo "$2: $(t 'wird ab dem naechsten Start benutzt.' 'is used from the next start.')"; }
+be_del() { local x=${1%/*}/$2 o c; zfs list "$x" >/dev/null 2>&1 || { t 'Nicht gefunden.' 'Not found.'; return 1; }
+    [ "$x" != "$1" ] && [ "$x" != "$(zpool get -H -o value bootfs "${1%%/*}")" ] || { t 'Das laufende und das Start-Environment koennen nicht geloescht werden.' 'The running and the boot default environment cannot be deleted.'; return 1; }
+    for c in $(zfs list -H -o clones -t snapshot -d 1 "$x" 2>/dev/null | tr , '\n' | grep -v '^-*$'); do zfs promote "$c"; done
+    o=$(zfs get -H -o value origin "$x"); zfs destroy -r "$x" || return 1
+    [ "$o" != - ] && [ -z "$(zfs get -H -o value clones "$o" | tr -d -- -)" ] && zfs destroy "$o"; echo "$2: $(t 'geloescht.' 'deleted.')"; }
+be() {
+    local c a x; c=$(be_cur) || { t 'Boot Environments gibt es nur, wenn das System auf ZFS installiert ist.' 'Boot environments exist only if the system is installed on ZFS.'; return 1; }
+    case $1 in list) be_list "$c"; return ;; new|use|del) be_$1 "$c" "$2"; return ;; esac
+    title 'Boot Environments'; be_list "$c"; echo
+    a=$(ask "$(t '1) anlegen   2) fuer den Start waehlen   3) loeschen   Enter = zurueck: ' '1) create   2) choose for booting   3) delete   Enter = back: ')")
+    case $a in 1) x=$(ask "Name [$(date +%Y%m%d-%H%M)]: "); be_new "$c" "${x:-$(date +%Y%m%d-%H%M)}" ;; 2) be_use "$c" "$(ask 'Name: ')" ;;
+        3) x=$(ask 'Name: '); [ -n "$x" ] && yes_no "$x $(t 'loeschen?' 'delete?')" && be_del "$c" "$x" ;; esac
+    t 'Auch beim Start waehlbar: im ZFSBootMenu eine Taste druecken.' 'Also selectable at the start: press a key in ZFSBootMenu.'
+}
+[ "$1" = be ] && { shift; be "$@"; exit; }
+
+# ---------------------------------------------------------------- installation
+MODE=$1; case $MODE in ext4|zfs|usb|clone) ;; *) sed -n '2,7p' "$0"; exit 1 ;; esac
+# own mount namespace: other services never see the mounts of the target, so that the new pool can be exported at the end
+[ -n "$CSNS" ] || { export CSNS=1; exec unshare -m --propagation private "$0" "$@"; }
+POOL=; CST=0
+cleanup() { mountpoint -q $M && { umount -R $M 2>/dev/null || umount -lR $M 2>/dev/null; }; [ -n "$POOL" ] && { sync; zpool export $POOL 2>/dev/null || { sleep 3; zpool export -f $POOL 2>/dev/null; }; }; [ $CST = 1 ] && { CST=0; systemctl start --no-block cs-team-start.service; }; }
+fail() { echo; echo "${b}$(t 'ABGEBROCHEN' 'STOPPED'): $1${n}   ($L)"; cleanup; exit 1; }
+run() { "$@" >> $L 2>&1 || fail "$*"; }
+part() { case $1 in *[0-9]) echo "${1}p$2" ;; *) echo "$1$2" ;; esac; }
+used_disks() {   # disks in use: mounted, swap or part of an imported pool
+    { lsblk -nrpo NAME,MOUNTPOINTS | awk '$2!=""{print $1}'; swapon --show=NAME --noheadings; [ -d /sys/module/zfs ] && zpool status -LP 2>/dev/null | grep -oE '/dev/[^ ]+'; [ $LIVE = 1 ] && findmnt -no SOURCE /run/live/medium; } | sort -u |
+    while read -r x; do lsblk -nrspo NAME,TYPE "$x" 2>/dev/null | awk '$2=="disk"{print $1}'; done | sort -u; }
+mkdir -p $I; echo "== $(date '+%F %T') cs-install $MODE" >> $L
+
+case $(cat /run/cs-iso/zfs.state 2>/dev/null) in build|package|'') [ -d /sys/module/zfs ] || fail "$(t 'OpenZFS wird noch eingerichtet, bitte warten.' 'OpenZFS is still being set up, please wait.')" ;; esac
+case $MODE in
+    ext4) title "$(t 'Installation auf Festplatte: ext4, startet mit UEFI und BIOS' 'Install to disk: ext4, starts with UEFI and BIOS')" ;;
+    zfs)  title "$(t 'Installation auf Festplatte: ZFS mit Boot Environments, nur UEFI' 'Install to disk: ZFS with boot environments, UEFI only')"
+          [ -d /sys/firmware/efi ] || fail "$(t 'Dieser Rechner wurde im BIOS-Modus gestartet. Bitte UEFI einschalten oder die Variante ext4 waehlen.' 'This computer was started in BIOS mode. Please switch on UEFI or use the ext4 variant.')" ;;
+    usb)  title "$(t 'Installation auf einen anderen USB-Stick: ZFS mit Boot Environments, nur UEFI' 'Install to another USB stick: ZFS with boot environments, UEFI only')"
+          t 'Empfohlen ist eine USB-SSD oder ein schneller Stick ab 16 GB.' 'A USB SSD or a fast stick from 16 GB is recommended.' ;;
+    clone) title "$(t 'Diesen Boot-Stick klonen (Reserve)' 'Clone this boot stick (spare)')"; CU=1; SRC=
+          if [ $LIVE = 1 ]; then SD=$(findmnt -no SOURCE /run/live/medium); SM=$(ls -d /run/live/persistence/*/ 2>/dev/null | head -1); SM=${SM%/}
+              [ "$(findmnt -no FSTYPE /run/live/medium)" = vfat ] && [ -f "$SM/persistence.conf" ] && SRC=live || fail "$(t 'Das geht nur mit einem Stick aus der .usb-Datei. Sonst: Punkt 12.' 'This works only with a stick made from the .usb file. Otherwise: item 12.')"
+          elif C=$(be_cur); then SRC=zfs; SP=${C%%/*}; lsblk -ndo TRAN "$(zpool status -LP $SP | grep -oE '/dev/[^ ]+' | head -1 | sed -E 's/p?[0-9]+$//')" | grep -q usb || CU=0
+          else fail "$(t 'Das System liegt nicht auf einem Stick. Kopieren auf eine andere Platte: Punkt 10.' 'The system is not on a stick. Copy to another disk: item 10.')"; fi
+          t 'Der Klon hat dieselben Passwoerter, Schluessel, Benutzer und Daten. Er darf groesser oder kleiner sein.' 'The clone has the same passwords, keys, users and data. It may be larger or smaller.' ;;
+esac
+[ $MODE = clone ] || t 'Kopiert wird das laufende System mit allen Programmen, Updates und Einstellungen.' 'The running system is copied with all programs, updates and settings.'
+
+if [ $MODE = zfs ] || [ $MODE = usb ]; then
+    [ -d /sys/module/zfs ] || fail "$(t 'OpenZFS ist nicht bereit.' 'OpenZFS is not ready.')"
+    if [ ! -s $ZBM ]; then   # boot manager: file added by the user, or from the project page
+        for f in /run/live/medium/packages /usr/share/cs-iso/packages /boot/efi/EFI/ZBM; do for g in "$f"/[zZ][fF][sS][bB]oot*.[eE][fF][iI] "$f"/VMLINUZ.EFI; do [ -s "$g" ] && [ ! -s $ZBM ] && cp "$g" $ZBM; done; done; fi
+    if [ ! -s $ZBM ]; then
+        t 'Der Bootmanager ZFSBootMenu wird geladen (github.com/zbm-dev/zfsbootmenu) ...' 'Loading the boot manager ZFSBootMenu (github.com/zbm-dev/zfsbootmenu) ...'
+        read -r url sum < <(curl -fsSL https://api.github.com/repos/zbm-dev/zfsbootmenu/releases/latest | python3 -c 'import json,re,sys
+a=[x for x in json.load(sys.stdin)["assets"] if re.match(r"zfsbootmenu-release-x86_64-.*\.EFI$",x["name"],re.I)]
+a.sort(key=lambda x: ("linux6.12" not in x["name"], x["name"]))
+if a: print(a[0]["browser_download_url"], (a[0].get("digest") or ":").split(":")[1])')
+        [ -n "$sum" ] && curl -fL -# -o $ZBM.new "$url" && echo "$sum  $ZBM.new" | sha256sum -c --quiet - && mv $ZBM.new $ZBM || { rm -f $ZBM.new
+            fail "$(t 'ZFSBootMenu konnte nicht geladen werden. Ohne Internet: die Datei zfsbootmenu-release-x86_64-...EFI in den Ordner packages des Sticks legen.' 'ZFSBootMenu could not be loaded. Without internet: put the file zfsbootmenu-release-x86_64-...EFI into the folder packages of the stick.')"; }
+        echo "$url" >> $L
+    fi
+fi
+
+# --- target disk
+U=$(used_disks); D=(); title "$(t 'Freie Platten' 'Free disks')"
+for d in $(lsblk -dnrpo NAME,TYPE,RO | awk '$2=="disk" && $3==0{print $1}' | grep -vE '/(zram|loop|zd|fd|nbd|ram)[0-9]'); do
+    echo "$U" | grep -qx "$d" && continue; [ "$(lsblk -dnbo SIZE "$d")" -gt 4000000000 ] || continue
+    { [ $MODE = usb ] || [ "$CU" = 1 ]; } && [ "$(lsblk -dno TRAN "$d")" != usb ] && continue
+    D+=("$d"); x=$(lsblk -nrpo FSTYPE,LABEL "$d" | awk 'NF{printf "%s%s", (c++?", ":""), $1 ($2?" "$2:"")}'); [ -n "$x" ] || x=$(lsblk -nro TYPE "$d" | grep -c part | sed 's/^0$//; s/$/ part/; s/^ part$//')
+    printf '  %2d) %-14s %-40s %s\n' ${#D[@]} "$d" "$(lsblk -dno SIZE,TRAN,MODEL,SERIAL "$d" | xargs)" "$([ -n "$x" ] && echo "$(t 'enthaelt:' 'contains:') $x")"
+done
+[ ${#D[@]} -gt 0 ] || fail "$(t 'Keine freie Platte gefunden. Platten mit importiertem Pool vorher exportieren.' 'No free disk found. Export pools on the disk first.')"
+if [ $MODE = zfs ]; then a=$(ask "$(t 'Platte (Nummer), fuer einen Mirror zwei Nummern, z.B. 1 2: ' 'Disk (number), for a mirror two numbers, e.g. 1 2: ')"); else a=$(ask "$(t 'Platte (Nummer): ' 'Disk (number): ')"); fi
+T=(); for x in $a; do [[ $x =~ ^[0-9]+$ ]] && [ "$x" -ge 1 ] && [ "$x" -le ${#D[@]} ] || fail "$(t 'ungueltige Auswahl' 'invalid choice')"; T+=("${D[$((x-1))]}"); done
+[ ${#T[@]} = 1 ] || { [ $MODE = zfs ] && [ ${#T[@]} = 2 ] && [ "${T[0]}" != "${T[1]}" ]; } || fail "$(t 'keine gueltige Auswahl' 'no valid choice')"
+X="--exclude=/proc/* --exclude=/sys/* --exclude=/dev/* --exclude=/run/* --exclude=/tmp/* --exclude=/var/tmp/* --exclude=/mnt/* --exclude=/media/* --exclude=/lost+found --exclude=/var/lib/live/* --exclude=/opt/cs-team-data.old-*"
+SUB="/home /opt/cs-team-data /var/lib/ollama"   # outside of the boot environments: a rollback of the system does not touch them
+t 'Groesse wird ermittelt ...' 'Checking the size ...'; N=0; for x in / $SUB; do [ $x = / ] || mountpoint -q $x || continue; N=$((N + $(LANG=C rsync -aHxn --stats $X $x/ $M.size/ 2>/dev/null | awk '/^Total file size/{gsub(/[^0-9]/,""); printf "%d", $0/1048576}'))); done   # du -x does not work on the live system (overlay)
+R=$((N + 1500)); [ $MODE = ext4 ] || R=$((N*6/10 + 1800))
+if [ "$SRC" = live ]; then P1=$(( $(cat /sys/class/block/${SD##*/}/size) )); N=$(du -xsm "$SM" | cut -f1); R=$((P1/2048 + N*21/20 + 200))
+elif [ "$SRC" = zfs ]; then N=$(( $(zpool list -Hp -o allocated $SP) / 1048576 )); R=$((N*11/10 + 1000)); fi
+for d in "${T[@]}"; do S=$(( $(lsblk -dnbo SIZE "$d") / 1048576 )); [ $S -ge $R ] || fail "$d: $S MB, $(t 'noetig sind mindestens' 'at least needed:') $R MB"; done
+
+# --- user (the live user has a well-known password)
+NU=; OU=
+if [ $LIVE = 1 ] && [ $MODE != clone ]; then
+    OU=$(getent passwd 1000 | cut -d: -f1); title "$(t 'Eigener Benutzer (ersetzt den Live-Benutzer)' 'Your user (replaces the live user)') $OU"
+    while :; do NU=$(ask "$(t 'Benutzername (kleine Buchstaben): ' 'User name (small letters): ')"); [ -n "$NU" ] || fail "$(t 'kein Benutzer' 'no user')"
+        [[ $NU =~ ^[a-z][a-z0-9_-]{0,30}$ ]] && { [ "$NU" = "$OU" ] || ! getent passwd "$NU" >/dev/null; } && ! getent group "$NU" 2>/dev/null | grep -qv "^$OU:" && break; t 'Dieser Name geht nicht.' 'This name is not possible.'; done
+    while :; do read -r -s -p "$(t 'Passwort: ' 'Password: ')" P1 || fail "-"; echo; [ ${#P1} -ge 8 ] || { t 'Bitte mindestens 8 Zeichen.' 'Please use at least 8 characters.'; continue; }
+        read -r -s -p "$(t 'Wiederholen: ' 'Repeat: ')" P2; echo; [ "$P1" = "$P2" ] && break; t 'Die Eingaben sind verschieden.' 'The entries differ.'; done
+    AL=0; yes_no "$(t 'Beim Start automatisch anmelden?' 'Sign in automatically at the start?')" && AL=1
+fi
+
+title "$(t 'ALLE DATEN auf dieser Platte werden GELOESCHT:' 'ALL DATA on this disk will be DELETED:')"
+for d in "${T[@]}"; do lsblk -o NAME,SIZE,FSTYPE,LABEL,MODEL "$d" | sed 's/^/  /'; done
+c=$(for d in "${T[@]}"; do basename "$d"; done | xargs); [ "$(ask "$(t 'Zum Bestaetigen eingeben:' 'Type to confirm:') $c : ")" = "$c" ] || fail "$(t 'nicht bestaetigt' 'not confirmed')"
+trap 'fail "signal"' INT TERM HUP; T0=$(date +%s)
+stop_team() { if pgrep -x cs-team >/dev/null; then CST=1; t 'cs-team wird dafuer angehalten.' 'cs-team is stopped meanwhile.'; systemctl stop cs-team-start.service; pkill -x cs-team; sleep 2; fi; }
+start_team() { [ $CST = 1 ] && { CST=0; systemctl start --no-block cs-team-start.service; }; }
+wipe() { local p; for p in $(lsblk -lnpo NAME,FSTYPE "$1" | awk '$2=="zfs_member"{print $1}'); do zpool labelclear -f "$p" >> $L 2>&1; done
+    for p in $(lsblk -lnpo NAME,TYPE "$1" | awk '$2=="part"{print $1}'); do wipefs -a "$p" >> $L 2>&1; done; run wipefs -a "$1"; sgdisk --zap-all "$1" >> $L 2>&1; }
+
+# --- clone of the running stick
+if [ $MODE = clone ]; then
+    d=${T[0]}; step "$(t 'Stick klonen' 'Cloning the stick')"; wipe "$d"; mkdir -p $M
+    if [ $SRC = live ]; then   # partition 1 is never changed: 1:1; partition 2 (settings): new file system in the size of the stick
+        run dd if=/dev/"$(lsblk -no PKNAME "$SD")" of="$d" bs=1M count=1 conv=fsync
+        printf 'label: dos\nstart=2048, size=%d, type=c, bootable\nstart=%d, type=83\n' $P1 $((2048+P1)) | sfdisk --force "$d" >> $L 2>&1 || fail sfdisk
+        partprobe "$d" 2>/dev/null; udevadm settle; sleep 1; r=$(part "$d" 2)
+        dd if="$SD" of="$(part "$d" 1)" bs=4M oflag=direct conv=fsync status=progress || fail dd; echo
+        run mkfs.ext4 -q -F -b 4096 "$r"; run mount -o noatime "$r" $M; stop_team; sync
+        rsync -aHAXx --numeric-ids --info=progress2 --no-inc-recursive --exclude='/work/*' --exclude='/rw/tmp/*' --exclude='/rw/var/tmp/*' "$SM/" $M/ 2>> $L; x=$?; start_team; [ $x = 0 ] || [ $x = 24 ] || fail "rsync $x"
+        run umount $M; run e2label "$r" persistence
+    else   # all boot environments and data with zfs send, same pool name on the new stick
+        run sgdisk -n1:1M:+512M -t1:EF00 -n2:0:-8M -t2:BF00 "$d"; partprobe "$d" 2>/dev/null; udevadm settle; sleep 1; e=$(part "$d" 1); r=$(part "$d" 2)
+        mountpoint -q /boot/efi || fail /boot/efi; run mkfs.vfat -F 32 -n EFI -i "$(findmnt -no UUID /boot/efi | tr -d -)" "$e"; run mount "$e" $M; run cp -r /boot/efi/. $M/; run umount $M
+        POOL=csclone; O=; for x in ashift autotrim compatibility; do O="$O -o $x=$(zpool get -H -o value $x $SP)"; done; for x in compression relatime atime acltype xattr; do O="$O -O $x=$(zfs get -H -o value $x $SP)"; done
+        run zpool create -f $O -O mountpoint=none -O canmount=off -R $M -t $POOL $SP "$r"
+        stop_team; x=csclone-$(date +%Y%m%d%H%M%S); run zfs snapshot -r $SP@$x; start_team
+        for s in $(zfs list -H -o name -d 1 -r $SP | tail -n +2); do echo "  $s"; zfs send -R "$s@$x" | zfs receive -u "$POOL/${s#*/}" >> $L 2>&1; [ "${PIPESTATUS[*]}" = "0 0" ] || { zfs destroy -r $SP@$x; fail "zfs send $s"; }; done
+        zfs destroy -r $SP@$x; zfs destroy -r $POOL@$x 2>/dev/null; x=$(zpool get -H -o value bootfs $SP); run zpool set bootfs="$POOL/${x#*/}" $POOL
+    fi
+    sync; cleanup; title "$(t 'Fertig nach' 'Done after') $(( ($(date +%s)-T0)/60 )) min $(( ($(date +%s)-T0)%60 )) s"
+    t 'Den neuen Stick jetzt abziehen, beschriften und aufheben. Nie beide Sticks gleichzeitig am selben Rechner starten.' 'Remove the new stick now, label it and keep it. Never start a computer with both sticks plugged in.'; exit 0
+fi
+
+# --- partitions and file systems
+step "$(t 'Platte einrichten' 'Preparing the disk')"; E=(); V=()
+for d in "${T[@]}"; do
+    wipe "$d"
+    if [ $MODE = ext4 ]; then run sgdisk -n1:1M:+1M -t1:EF02 -n2:0:+512M -t2:EF00 -n3:0:0 -t3:8300 "$d"; e=$(part "$d" 2); r=$(part "$d" 3)
+    else run sgdisk -n1:1M:+512M -t1:EF00 -n2:0:-8M -t2:BF00 "$d"; e=$(part "$d" 1); r=$(part "$d" 2); fi
+    partprobe "$d" 2>/dev/null; udevadm settle; sleep 1; [ -b "$r" ] || fail "$r?"; run mkfs.vfat -F 32 -n EFI "$e"; E+=("$e")
+    x=$(for l in /dev/disk/by-id/*; do [ "$(readlink -f "$l")" = "$r" ] && echo "$l"; done | grep -vE '/(wwn|nvme-eui|nvme-nvme|lvm)' | head -1); V+=("${x:-$r}")
+done
+mkdir -p $M; F=$M/etc/fstab
+if [ $MODE = ext4 ]; then run mkfs.ext4 -q -F -L "$(hostname | cut -c1-16)" "$r"; run mount -o noatime "$r" $M
+else
+    p=rpool; O="-o autotrim=on -O compression=lz4 -O relatime=on"; [ $MODE = usb ] && { p=usbpool; O="-o autotrim=off -O compression=zstd -O atime=off"; }
+    A=$(zpool list -H -o name 2>/dev/null; zpool import 2>/dev/null | awk '$1=="pool:"{print $2}'); x=$p; i=2; TN=; if [ $MODE = usb ]; then TN="-t csnew"; else while echo "$A" | grep -qx "$x"; do x=$p$i; i=$((i+1)); done; fi
+    [ -s /etc/hostid ] || zgenhostid; [ ${#V[@]} = 2 ] && V=(mirror "${V[@]}")
+    run zpool create -f -o ashift=12 -o compatibility=openzfs-2.3-linux $O -O acltype=posixacl -O xattr=sa -O mountpoint=none -O canmount=off -R $M $TN "$x" "${V[@]}"; PN=$x; POOL=${TN:+csnew}; POOL=${POOL:-$x}; BE=$POOL/ROOT/@PROJECT@-$(date +%Y%m%d)
+    run zfs create -o canmount=off -o mountpoint=none $POOL/ROOT; run zfs create -o canmount=noauto -o mountpoint=/ $BE; run zfs mount $BE
+    run zfs create -o mountpoint=/home $POOL/home; run zfs create -o mountpoint=/opt/cs-team-data $POOL/cs-team-data; run zfs create -o mountpoint=/var/lib/ollama $POOL/ollama
+    zfs set org.zfsbootmenu:commandline="quiet loglevel=4$([ $MODE = usb ] && echo ' rootdelay=20')" $POOL/ROOT
+fi
+
+# --- copy (cs-team stands still for this time, so that its data are complete)
+step "$(t 'System kopieren' 'Copying the system') ($N MB)"
+stop_team
+rsync -aHAXx --info=progress2 --no-inc-recursive $X / $M/ 2>> $L; x=$?; [ $x = 0 ] || [ $x = 24 ] || fail "rsync $x"
+for s in $SUB; do mountpoint -q $s && { rsync -aHAXx $s/ $M$s/ 2>> $L; x=$?; [ $x = 0 ] || [ $x = 24 ] || fail "rsync $s $x"; }; done
+start_team
+mkdir -p $M/{proc,sys,dev,run,tmp,mnt,media,boot/efi,var/tmp}; chmod 1777 $M/tmp $M/var/tmp
+
+# --- system settings of the copy
+step "$(t 'System anpassen' 'Adapting the system')"
+{ echo '# written by cs-install'; [ $MODE = ext4 ] && echo "UUID=$(blkid -s UUID -o value "$r") / ext4 noatime,errors=remount-ro 0 1"; echo "UUID=$(blkid -s UUID -o value "${E[0]}") /boot/efi vfat umask=0077,nofail 0 2"
+  [ $MODE = usb ] && echo 'tmpfs /opt/csweb-gui/tmp tmpfs mode=755,size=256m 0 0'; } > $F
+run mount "${E[0]}" $M/boot/efi; for x in dev proc sys; do run mount --rbind /$x $M/$x; run mount --make-rslave $M/$x; done; run mount -t tmpfs tmpfs $M/run
+printf '#!/bin/sh\nexit 101\n' > $M/usr/sbin/policy-rc.d; chmod 755 $M/usr/sbin/policy-rc.d
+sed -i 's/^update_initramfs=.*/update_initramfs=no/' $M/etc/initramfs-tools/update-initramfs.conf; export DEBIAN_FRONTEND=noninteractive
+c=$(dpkg-query -W -f '${Package} ${db:Status-Abbrev}\n' 2>/dev/null | awk '$2!="un"{print $1}' | grep -E '^(live-boot|live-config|live-tools|calamares)'); [ -n "$c" ] && { chroot $M dpkg --purge $c >> $L 2>&1 || fail "dpkg --purge"; }
+c=$([ $MODE = ext4 ] && ls /usr/share/cs-iso/debs/grub*.deb || ls /usr/share/cs-iso/debs/zfs-initramfs*.deb); [ -n "$c" ] || fail "/usr/share/cs-iso/debs"
+chroot $M dpkg -i $c >> $L 2>&1 || fail "dpkg -i"
+if [ $LIVE = 1 ]; then
+    for f in $(grep -rls '/run/live/medium' $M/etc/apt); do sed -i '\|/run/live/medium|d' $f; case $f in *.sources) rm -f $f ;; esac; done   # package source on the stick
+    rm -rf $M/etc/sudoers.d/live $M/usr/share/polkit-1/rules.d/sudo_on_live.rules $M/var/lib/live $M/etc/live $M/etc/calamares $I/first; sed -i -E 's/^(autologin-user=).*/#\1/' $M/etc/lightdm/lightdm.conf 2>/dev/null
+    [ -f $M/etc/ssh/sshd_config.d/10-cs-config.conf ] && sed -i '/^DenyUsers/d' $M/etc/ssh/sshd_config.d/10-cs-config.conf
+    chroot $M userdel -f "$OU" >> $L 2>&1; chroot $M groupdel "$OU" >> $L 2>&1
+    g=; for x in sudo audio video render plugdev netdev cdrom dip bluetooth scanner lpadmin; do grep -q "^$x:" $M/etc/group && g=$g,$x; done
+    [ "$NU" = "$OU" ] || [ ! -d "$M/home/$OU" ] || mv "$M/home/$OU" "$M/home/$NU"
+    run chroot $M useradd -m -u 1000 -U -s /bin/bash -G "${g#,}" "$NU"; printf '%s:%s\n' "$NU" "$P1" | chroot $M chpasswd >> $L 2>&1 || fail chpasswd; chroot $M chown -R "$NU:$NU" "/home/$NU"
+    [ $AL = 1 ] && { mkdir -p $M/etc/lightdm/lightdm.conf.d; printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\n' "$NU" > $M/etc/lightdm/lightdm.conf.d/50-cs-autologin.conf; }
+    chroot $M apt-mark unhold linux-image-amd64 linux-headers-amd64 >> $L 2>&1; rm -f $M$I/kernel.held
+fi
+rm -f $M/etc/machine-id $M/var/lib/dbus/machine-id; systemd-machine-id-setup --root=$M >> $L 2>&1; ln -sf /etc/machine-id $M/var/lib/dbus/machine-id
+# source is an installed system: its own system pool must never be imported by the copy (it would mount its /home over ours)
+[ $LIVE = 1 ] || { rm -f $M/etc/zfs/zpool.cache; [ -n "$(zpool list -H -o name 2>/dev/null)" ] && NOTE=1; }
+rm -f $M/etc/modprobe.d/cs-usb.conf $M/etc/systemd/journald.conf.d/cs-usb.conf
+if [ $MODE = usb ]; then mkdir -p $M/etc/systemd/journald.conf.d; echo 'options zfs zfs_txg_timeout=30' > $M/etc/modprobe.d/cs-usb.conf; printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=64M\n' > $M/etc/systemd/journald.conf.d/cs-usb.conf; fi
+sed -i 's/^update_initramfs=.*/update_initramfs=yes/' $M/etc/initramfs-tools/update-initramfs.conf; rm -f $M/boot/initrd.img-$K; run chroot $M update-initramfs -c -k "$K"
+
+# --- boot manager
+step "$(t 'Bootmanager einrichten' 'Setting up the boot manager')"
+if [ $MODE = ext4 ]; then
+    printf 'GRUB_DEFAULT=0\nGRUB_TIMEOUT=3\nGRUB_DISTRIBUTOR="napp-it @PROJECT@"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet"\nGRUB_CMDLINE_LINUX=""\n' > $M/etc/default/grub
+    run chroot $M grub-install --target=i386-pc "${T[0]}"; x=; [ -d /sys/firmware/efi ] || x=--no-nvram; run chroot $M grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=debian --force-extra-removable $x; run chroot $M update-grub
+else
+    lsinitramfs $M/boot/initrd.img-$K 2>/dev/null | grep -q '/zfs\.ko' || fail "$(t 'OpenZFS fehlt in der Startdatei' 'OpenZFS is missing in the initrd')"
+    run zpool set bootfs=$BE $POOL; umount $M/boot/efi
+    # (0x is needed: ZFSBootMenu reads a host ID without letters as a decimal number)
+    # command line of ZFSBootMenu: use only our pool, with the host ID of this system (also after a power failure), leave all other pools alone
+    v=$(objdump -h $ZBM | awk '$2==".cmdline"{print $4}'); [ -n "$v" ] || fail "objdump"; Z=$M.efi; run cp $ZBM $Z
+    printf 'quiet loglevel=0 nomodeset spl_hostid=0x%s zbm.prefer=%s!! zbm.import_policy=force zbm.timeout=5' "$(hostid)" "$PN" > $M.kcl
+    run objcopy --remove-section .cmdline $Z; run objcopy --add-section .cmdline=$M.kcl --change-section-vma .cmdline=0x$v $Z
+    for ((i=${#E[@]}-1; i>=0; i--)); do   # both disks of a mirror can start the system
+        run mount "${E[$i]}" $M/boot/efi; mkdir -p $M/boot/efi/EFI/ZBM $M/boot/efi/EFI/BOOT; run cp $Z $M/boot/efi/EFI/ZBM/VMLINUZ.EFI; run cp $Z $M/boot/efi/EFI/BOOT/BOOTX64.EFI; run umount $M/boot/efi
+        [ $MODE = zfs ] && { efibootmgr -c -d "${T[$i]}" -p 1 -L "ZFSBootMenu$([ $i = 0 ] || echo " $((i+1))")" -l '\EFI\ZBM\VMLINUZ.EFI' >> $L 2>&1 || echo "efibootmgr: $(t 'kein Eintrag im UEFI, der Start geht ueber den Standardpfad' 'no UEFI entry, the default path is used')"; }
+    done
+fi
+rm -f $M/usr/sbin/policy-rc.d $M.efi $M.kcl; cp $L $M$L; sync
+[ $MODE = ext4 ] || run zfs snapshot $BE@install
+x=$POOL; cleanup; [ -n "$x" ] && zpool list -H -o name 2>/dev/null | grep -qx "$x" && { t 'Hinweis: der neue Pool ist noch importiert, bitte vor dem Neustart exportieren:' 'Note: the new pool is still imported, please export it before the restart:'; echo "  zpool export $x"; }
+title "$(t 'Fertig nach' 'Done after') $(( ($(date +%s)-T0)/60 )) min $(( ($(date +%s)-T0)%60 )) s"
+t 'Rechner ausschalten, den Boot-Stick entfernen und von der neuen Platte starten.' 'Switch off the computer, remove the boot stick and start from the new disk.'
+[ "$NOTE" = 1 ] && t 'Datenpools im neuen System einmal importieren: mediastudio-config, Punkt 5.' 'Import data pools once in the new system: mediastudio-config, item 5.'
+[ $MODE = ext4 ] || t 'Secure Boot muss ausgeschaltet sein. Boot Environments: mediastudio-config, Punkt 17.' 'Secure Boot has to be off. Boot environments: mediastudio-config, item 17.'

@@ -1,0 +1,13 @@
+libgl1-mesa-dri
+libegl1
+libgles2
+mesa-vulkan-drivers
+mesa-va-drivers
+intel-media-va-driver-non-free
+i965-va-driver
+vainfo
+vulkan-tools
+mesa-utils
+firmware-amd-graphics
+firmware-intel-graphics
+firmware-nvidia-graphics

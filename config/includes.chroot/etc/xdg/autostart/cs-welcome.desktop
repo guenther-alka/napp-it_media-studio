@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=napp-it @PROJECT@ Start
+Exec=/usr/lib/cs-iso/cs-welcome
+OnlyShowIn=XFCE;
+Terminal=false

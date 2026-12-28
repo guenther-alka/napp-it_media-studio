@@ -1,0 +1,7 @@
+{ "policies": {
+  "DisableTelemetry": true, "TranslateEnabled": false, "OfferToSaveLoginsDefault": false, "DisableFirefoxStudies": true, "DontCheckDefaultBrowser": true, "NoDefaultBookmarks": true,
+  "OverrideFirstRunPage": "", "OverridePostUpdatePage": "",
+  "Preferences": { "browser.cache.disk.enable": { "Value": false, "Status": "default" }, "browser.sessionstore.interval": { "Value": 120000, "Status": "default" } },
+  "Certificates": { "Install": ["/var/lib/cs-iso/ca.pem"] },
+  "ManagedBookmarks": [ { "toplevel_name": "napp-it" }, { "url": "https://localhost/", "name": "napp-it cs" }, { "url": "https://localhost:9004/", "name": "cs-team" }, { "url": "https://www.napp-it.org", "name": "napp-it.org" } ]
+} }

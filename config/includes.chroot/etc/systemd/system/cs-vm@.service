@@ -1,0 +1,13 @@
+[Unit]
+Description=virtual machine %i (cs-vm)
+After=network-online.target zfs-mount.service cs-zfs-setup.service
+
+[Service]
+ExecStart=/usr/sbin/cs-vm _run %i
+ExecStop=/usr/sbin/cs-vm _down %i
+ExecStopPost=/usr/sbin/cs-vm _clean %i
+TimeoutStopSec=110
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

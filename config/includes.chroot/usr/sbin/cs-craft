@@ -1,0 +1,79 @@
+#!/bin/bash
+# cs-craft: ArtCraft apps, unchanged original packages from github.com/storytold, and tools that are too large for the image
+#   cs-craft run APP [FILE]     desktop icon: start the app, load it before if it is not there yet
+#   cs-craft install [APP ...]  load the media apps, all web apps and cs-imageindex, or only these, also goose (root)
+#   cs-craft update             newer versions of everything that is loaded (root)
+PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH; umask 022
+MEDIA='filmcraft effectcraft photocraft'
+MORE='gridcraft wordcraft pdfcraft deckcraft'   # normal programs only when Goose shall use them (goose-config), otherwise as web apps
+WEB='web:wordcraft web:gridcraft web:deckcraft web:pdfcraft web:designcraft web:photocraft web:filmcraft web:effectcraft web:soundcraft'
+B=/opt/csweb-gui/_my; R=$B/wwwroot/webcraft; II=$B/tools/cs-imageindex/linux.amd64
+[ -n "$LANG" ] || . /etc/default/locale 2>/dev/null
+case "$LANG" in de*) DE=1 ;; *) DE=0 ;; esac
+t() { if [ $DE = 1 ]; then echo "$1"; else echo "$2"; fi; }
+no() { echo "$1: $(t 'nicht geladen' 'not loaded') ($2)"; return 1; }
+
+# APP REGEX: newest file of the release with checksum -> U (url) N (name) H (sha256), without the GitHub API (limit per hour)
+find_app() {
+    local s; U=https://github.com/storytold/$1/releases/latest/download
+    [[ $1 =~ ^[a-z]+$ ]] && s=$(curl -fsSL "$U/SHA256SUMS.txt") || { no "$1" "$(t 'keine Verbindung zu GitHub' 'no connection to GitHub')"; return 1; }
+    read -r H N < <(echo "$s" | tr -d '\r*' | sed 's| \./| |' | grep -E -- "$2"); [ ${#H} = 64 ] || no "$1" "$(t 'nicht im Release' 'not in the release')"
+}
+get() { curl -fL -# -o "$2" "$1" && echo "$3  $2" | sha256sum -c --quiet - ; }   # URL FILE SHA256
+
+load() {   # APP: normal program (deb)
+    local a=$1 v d; find_app $a '-linux-x86_64\.deb$' || return 1; v=${N#$a-}; v=${v%-linux-*}
+    [ "$(dpkg-query -W -f '${Version}' $a 2>/dev/null | sed 's/-[0-9]*$//')" = "$v" ] && { echo "$a $v: $(t 'aktuell' 'up to date')"; return 0; }
+    echo "$a $v $(t 'wird geladen ...' 'is being loaded ...')"; d=$(mktemp -d /var/tmp/craft.XXXX); chmod 755 $d
+    get "$U/$N" "$d/$N" $H && DEBIAN_FRONTEND=noninteractive apt-get -y -qq -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=300 install "$d/$N" >/dev/null || { rm -rf $d; no $a "$(t 'Fehler' 'error')"; return 1; }
+    rm -rf $d; echo "$a $v: $(t 'fertig' 'done')"
+}
+
+web() {   # APP: web version, shown by napp-it cs and cs-team; same place and version file as About > Webcraft Downloads
+    local a=$1 v d s; find_app $a '-web-.*\.zip$' || return 1; v=${N#$a-web-}; v=v${v%.zip}
+    [ "$(cat $R/$a/.cs-version 2>/dev/null)" = "$v" ] && { echo "$a web $v: $(t 'aktuell' 'up to date')"; return 0; }
+    echo "$a web $v $(t 'wird geladen ...' 'is being loaded ...')"; mkdir -p $R; d=$(mktemp -d $B/craft.XXXX)
+    get "$U/$N" "$d/x.zip" $H && unzip -q "$d/x.zip" -d $d/x && s=$(find $d/x -maxdepth 2 -name index.html | head -1) && [ -n "$s" ] || { rm -rf $d; no "$a web" "$(t 'Fehler' 'error')"; return 1; }
+    s=$(dirname "$s"); echo "$v" > "$s/.cs-version"; [ -d "$s/snippets" ] && [ -d "$s/app" ] && [ ! -d "$s/app/snippets" ] && cp -r "$s/snippets" "$s/app/"   # as in webcraftlib.pl
+    chmod -R u+rwX,go+rX,go-w "$s"; rm -rf "$R/$a"; mv "$s" "$R/$a"; rm -rf $d; echo "$a web $v: $(t 'fertig' 'done')"
+}
+
+imageindex() {   # Media Indexer of napp-it cs; ffmpeg comes from Debian
+    local v u h d; read -r v u h < <(curl -fsSL https://api.github.com/repos/guenther-alka/cs-imageindex/releases/latest | python3 -c 'import json,sys
+j=json.load(sys.stdin)
+for a in j["assets"]:
+    if a["name"]=="cs-imageindex-linux.amd64.tar.gz": print(j["tag_name"], a["browser_download_url"], a["digest"].split(":")[1])' 2>/dev/null)
+    [ ${#h} = 64 ] || { no cs-imageindex GitHub; return 1; }
+    [ "v$($II/cs-imageindex --version 2>/dev/null | awk '{print $NF}')" = "$v" ] && { echo "cs-imageindex $v: $(t 'aktuell' 'up to date')"; return 0; }
+    echo "cs-imageindex $v $(t 'wird geladen ...' 'is being loaded ...')"; d=$(mktemp -d /var/tmp/craft.XXXX)
+    get "$u" $d/x.tgz $h && mkdir -p $II && tar -xzf $d/x.tgz -C $II --no-same-owner --exclude=./ffmpeg --exclude=./ffprobe || { rm -rf $d; no cs-imageindex "$(t 'Fehler' 'error')"; return 1; }
+    ln -sf /usr/bin/ffmpeg /usr/bin/ffprobe $II/; chmod 755 $II $II/cs-imageindex; rm -rf $d; echo "cs-imageindex $v: $(t 'fertig' 'done')"
+}
+
+goose() {   # AI assistant, package of the project (Agentic AI Foundation), checked with the digest of GitHub
+    local v u h d; read -r v u h < <(curl -fsSL https://api.github.com/repos/aaif-goose/goose/releases/latest | python3 -c 'import json,re,sys
+j=json.load(sys.stdin)
+for a in j["assets"]:
+    if re.match(r"goose_[0-9.]+_amd64\.deb$", a["name"]): print(j["tag_name"].lstrip("v"), a["browser_download_url"], a["digest"].split(":")[1])' 2>/dev/null)
+    [ ${#h} = 64 ] || { no goose GitHub; return 1; }
+    dpkg --compare-versions "$(dpkg-query -W -f '${Version}' goose 2>/dev/null || echo 0)" ge "$v" && { echo "goose $v: $(t 'aktuell' 'up to date')"; return 0; }
+    echo "goose $v $(t 'wird geladen ...' 'is being loaded ...')"; d=$(mktemp -d /var/tmp/craft.XXXX); chmod 755 $d
+    get "$u" $d/goose.deb $h && DEBIAN_FRONTEND=noninteractive apt-get -y -qq -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=300 install $d/goose.deb >/dev/null || { rm -rf $d; no goose "$(t 'Fehler' 'error')"; return 1; }
+    rm -rf $d; echo "goose $v: $(t 'fertig' 'done')"
+}
+
+c=$1; shift
+case $c in
+    install|update) [ "$(id -u)" = 0 ] || { echo root; exit 1; }; r=0
+        if [ $c = update ]; then
+            set -- $(for a in $MEDIA $MORE goose; do dpkg-query -W -f '${Status}\n' $a 2>/dev/null | grep -q ' installed' && echo $a; done; for a in $WEB; do [ -d $R/${a#web:} ] && echo $a; done; [ -x $II/cs-imageindex ] && echo imageindex); [ $# = 0 ] && exit 0
+        elif [ $# = 0 ]; then set -- $MEDIA $WEB imageindex; fi
+        for a in "$@"; do case $a in web:*) web ${a#web:} ;; imageindex) imageindex ;; goose) goose ;; *) load $a ;; esac || r=1; done; exit $r ;;
+    run) a=$1; shift; [[ " $MEDIA " == *" $a "* ]] || exit 1
+        if [ ! -x /usr/bin/$a ]; then
+            L=$(mktemp); ( pkexec /usr/sbin/cs-craft install $a > $L 2>&1 ) | zenity --progress --pulsate --auto-close --no-cancel --width=460 --title="ArtCraft" --text="$(t "$a wird einmalig aus dem Internet geladen ..." "$a is loaded from the internet once ...")" 2>/dev/null
+            [ -x /usr/bin/$a ] || { zenity --error --width=460 --title="ArtCraft" --text="$(grep -v '#' $L | tail -2)" 2>/dev/null; rm -f $L; exit 1; }; rm -f $L
+        fi
+        exec /usr/bin/$a "$@" ;;
+    *) sed -n '2,5p' "$0" ;;
+esac

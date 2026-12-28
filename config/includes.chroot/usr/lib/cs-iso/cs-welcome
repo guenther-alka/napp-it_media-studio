@@ -1,0 +1,29 @@
+#!/bin/sh
+# cs-welcome: shows what is still being set up, then opens the start page
+case "${LANG:-en}" in de*) de=1 ;; *) de=0 ;; esac
+t() { [ $de = 1 ] && echo "$1" || echo "$2"; }
+D=$(xdg-user-dir DESKTOP 2>/dev/null); [ -n "$D" ] || D=$HOME/Desktop; mkdir -p "$D"
+for f in /usr/share/cs-iso/desktop/*.desktop; do
+    b=$D/$(basename "$f"); [ -e "$b" ] && continue
+    install -m 755 "$f" "$b"; gio set "$b" metadata::xfce-exe-checksum "$(sha256sum "$b" | cut -d' ' -f1)" 2>/dev/null
+done
+/usr/sbin/goose-config setup >/dev/null 2>&1 &   # AI assistant: first settings, present local model, newest rules
+busy() { for u in cs-zfs-setup napp-it_cs cs-firstboot cs-team-start; do case $(systemctl is-active $u) in activating) return 0 ;; esac; systemctl list-jobs --no-legend 2>/dev/null | grep -q "$u" && return 0; done; return 1; }
+if [ ! -f /var/lib/cs-iso/config.done ]; then   # first start: questions in a terminal, then the menu
+    xfce4-terminal --geometry=112x36 --title="mediastudio-config" -x sudo --preserve-env=LANG /usr/sbin/mediastudio-config --first &
+fi
+if busy && [ -f /var/lib/cs-iso/config.done ]; then
+    ( while busy; do
+        case $(cat /run/cs-iso/zfs.state 2>/dev/null) in
+            build)   echo "# $(t 'OpenZFS wird einmalig fuer diesen Kernel gebaut, das dauert einige Minuten.' 'OpenZFS is being built for this kernel, this takes some minutes.')" ;;
+            package) echo "# $(t 'OpenZFS wird installiert.' 'OpenZFS is being installed.')" ;;
+            *)       echo "# $(t 'napp-it cs und cs-team werden gestartet.' 'napp-it cs and cs-team are starting.')" ;;
+        esac; sleep 2
+      done ) | zenity --progress --pulsate --auto-close --no-cancel --width=480 --title="napp-it @PROJECT@" --text="..." 2>/dev/null
+fi
+case $(cat /run/cs-iso/zfs.state 2>/dev/null) in
+    secureboot) zenity --warning --width=480 --title="OpenZFS" --text="$(t 'Secure Boot laesst das OpenZFS-Modul nicht zu. Bitte Secure Boot im BIOS/UEFI ausschalten oder den Schluessel eintragen: sudo mokutil --import /var/lib/dkms/mok.pub' 'Secure Boot refuses the OpenZFS module. Please switch off Secure Boot in the BIOS/UEFI or enrol the key: sudo mokutil --import /var/lib/dkms/mok.pub')" & ;;
+    error) zenity --warning --width=480 --title="OpenZFS" --text="$(t 'OpenZFS konnte nicht eingerichtet werden. Protokoll: /var/log/cs-zfs-setup.log' 'OpenZFS could not be set up. Log: /var/log/cs-zfs-setup.log')" & ;;
+esac
+while busy; do sleep 2; done   # the start page comes when napp-it cs and cs-team are ready
+exec firefox-esr "file:///usr/share/cs-iso/start_$([ $de = 1 ] && echo de || echo en).html"

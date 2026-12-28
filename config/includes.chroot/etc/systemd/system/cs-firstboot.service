@@ -1,0 +1,14 @@
+[Unit]
+Description=cs-team first start (settings, random start password)
+After=napp-it_cs.service cs-zfs-setup.service ollama.service
+Before=cs-team-start.service
+ConditionPathExists=!/opt/csweb-gui/_cfg/team/team.cfg
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/cs-iso/cs-firstboot
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

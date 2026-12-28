@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Goose
+Comment=AI assistant
+Comment[de]=KI-Assistent
+Exec=/usr/sbin/goose-config start
+Icon=/usr/share/pixmaps/goose.png
+Terminal=false
+Categories=Utility;

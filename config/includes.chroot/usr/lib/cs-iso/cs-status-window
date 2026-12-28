@@ -1,0 +1,15 @@
+#!/bin/sh
+# cs-status-window: status page in a window of its own, without tabs and address bar (own Firefox profile)
+P=$HOME/.local/share/cs-status-window; mkdir -p "$P/chrome"
+echo '#navigator-toolbox { visibility: collapse !important; }' > "$P/chrome/userChrome.css"
+cat > "$P/user.js" <<'E'
+user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
+user_pref("browser.tabs.inTitlebar", 0);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.sessionstore.resume_from_crash", false);
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("browser.cache.disk.enable", false);
+user_pref("browser.sessionstore.interval", 3600000);
+E
+exec firefox-esr --profile "$P" --name cs-status --class cs-status -width 1180 -height 840 http://localhost:9010/

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 3840 2160">
+<defs>
+<radialGradient id="g" cx="0.62" cy="0.45" r="0.85"><stop offset="0" stop-color="#0b6a86"/><stop offset="0.5" stop-color="#064457"/><stop offset="1" stop-color="#02222d"/></radialGradient>
+<linearGradient id="t" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#3b82f6"/></linearGradient>
+</defs>
+<rect width="3840" height="2160" fill="url(#g)"/>
+<g transform="translate(0,260)" fill="none" stroke-width="5" stroke-linecap="round">
+<g stroke="#22d3ee" stroke-opacity="0.16"><ellipse cx="1920" cy="1560" rx="1500" ry="380"/><ellipse cx="1920" cy="1660" rx="1700" ry="430"/><ellipse cx="1920" cy="1760" rx="1900" ry="480"/></g>
+<g stroke="#8b5cf6" stroke-opacity="0.14"><ellipse cx="1920" cy="1860" rx="2100" ry="530"/><ellipse cx="1920" cy="1960" rx="2300" ry="580"/></g>
+</g>
+<text x="1920" y="900" text-anchor="middle" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="230" font-weight="bold" fill="#ffffff" fill-opacity="0.92">napp-it 4ai</text>
+<text x="1920" y="1090" text-anchor="middle" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="130" fill="#ffffff" fill-opacity="0.72" letter-spacing="10">@PROJECT@</text>
+<rect x="1660" y="1160" width="520" height="10" rx="5" fill="url(#t)" fill-opacity="0.9"/>
+<g font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="58" fill="#ffffff" fill-opacity="0.72" text-anchor="middle"><text x="1920" y="1285">AI managed Debian on USB with ZFS Web-GUI, SMB Direct,</text><text x="1920" y="1370">LDAP Server, Team Cloud, ArtCraft Apps and Proxmox VM Launcher</text></g>
+</svg>

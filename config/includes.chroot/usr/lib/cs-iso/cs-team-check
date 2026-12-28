@@ -1,0 +1,8 @@
+#!/bin/sh
+# cs-team-check: after a power failure the old team.pid may name a foreign process, then cs-team would not be started
+pgrep -x cs-team >/dev/null || rm -f /opt/csweb-gui/_cfg/team/team.pid
+# the data of cs-team were moved to a ZFS pool (mediastudio-config, item 8): start only if the pool is there, never with empty data
+[ -f /var/lib/cs-iso/cs-team.moved ] || exit 0
+D=$(sed -n 's/^CS_DIR=//p' /opt/csweb-gui/_cfg/team/team.cfg); i=0
+while [ ! -d "$D/.csteam" ] && [ $i -lt 20 ]; do sleep 1; i=$((i+1)); done
+[ -d "$D/.csteam" ] || { echo "cs-team not started: $D not found, is the ZFS pool imported?"; exit 1; }

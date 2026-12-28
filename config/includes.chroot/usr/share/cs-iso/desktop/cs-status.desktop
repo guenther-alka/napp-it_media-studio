@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Status
+Comment=CPU, RAM, network, pools, disks and errors
+Comment[de]=CPU, RAM, Netzwerk, Pools, Platten und Fehler
+Exec=/usr/lib/cs-iso/cs-status-window
+Icon=/usr/share/cs-iso/icons/cs-status.svg
+Terminal=false
+Categories=System;
+StartupWMClass=cs-status

@@ -1,0 +1,17 @@
+[Unit]
+Description=cs-status, live status page of napp-it media-studio
+After=network.target
+[Service]
+ExecStart=/usr/sbin/cs-status serve
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+Nice=5
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,18 @@
+label live-en
+	menu label napp-it @PROJECT@ @VERSION@ (^English)
+	menu default
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@ locales=en_US.UTF-8 keyboard-layouts=us
+
+label live-en-basic
+	menu label napp-it @PROJECT@ @VERSION@ (English, ^basic graphics)
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@ locales=en_US.UTF-8 keyboard-layouts=us nomodeset
+
+label live-de
+	menu label napp-it @PROJECT@ @VERSION@ (^Deutsch)
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@ locales=de_DE.UTF-8 keyboard-layouts=de timezone=Europe/Berlin

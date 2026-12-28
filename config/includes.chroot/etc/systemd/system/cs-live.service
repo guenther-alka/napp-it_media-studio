@@ -1,0 +1,14 @@
+[Unit]
+Description=Few writes to the USB stick (live system only)
+ConditionPathIsDirectory=/run/live/medium
+DefaultDependencies=no
+After=local-fs.target systemd-journald.service
+Before=sysinit.target live-config.service cs-zfs-setup.service napp-it_cs.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/cs-iso/cs-live
+
+[Install]
+WantedBy=sysinit.target

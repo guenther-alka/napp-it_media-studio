@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=PhotoCraft
+Comment=Photo editor
+Comment[de]=Fotobearbeitung
+Exec=/usr/sbin/cs-craft run photocraft %F
+Icon=/usr/share/cs-iso/icons/photocraft.svg
+Terminal=false
+StartupNotify=false
+Categories=AudioVideo;

@@ -1,0 +1,18 @@
+#!/usr/bin/python3
+"""cs-icon-names: the icons Home, File System and Trash of the desktop keep their English names in every language, like all other icons.
+Takes these three texts out of the translations of xfdesktop, all other texts (menus, settings) stay translated. Runs while the image is built and again after updates (mediastudio-config, item 14)."""
+import glob, struct, sys
+NAMES = {b'Home', b'File System', b'Trash'}
+for p in glob.glob('/usr/share/locale/*/LC_MESSAGES/xfdesktop.mo'):
+    b = open(p, 'rb').read(); e = '<' if b[:4] == b'\xde\x12\x04\x95' else '>'
+    n, o, t = struct.unpack(e + '3I', b[8:20]); m = []
+    for i in range(n):
+        (l1, o1), (l2, o2) = struct.unpack(e + '2I', b[o + 8 * i:o + 8 * i + 8]), struct.unpack(e + '2I', b[t + 8 * i:t + 8 * i + 8]); m.append((b[o1:o1 + l1], b[o2:o2 + l2]))
+    k = [x for x in m if x[0] not in NAMES]
+    if len(k) == len(m): continue
+    n = len(k); ids = b''; txt = b''; a = []; c = []; base = 28 + 16 * n   # new file without hash table, that is optional
+    for x, y in k: a.append((len(x), base + len(ids))); ids += x + b'\0'
+    for x, y in k: c.append((len(y), base + len(ids) + len(txt))); txt += y + b'\0'
+    d = struct.pack('<7I', 0x950412de, 0, n, 28, 28 + 8 * n, 0, base) + b''.join(struct.pack('<2I', *x) for x in a + c) + ids + txt
+    open(p, 'wb').write(d)
+    if '-v' in sys.argv: print(p, len(m), '->', n)

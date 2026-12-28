@@ -1,0 +1,37 @@
+#!/bin/sh
+# cs-iso: services, OpenZFS module out of the image (kept as package), no shared keys
+set -e
+chmod 755 /usr/lib/cs-iso/* /usr/sbin/mediastudio-config /usr/sbin/goose-config /usr/sbin/cs-install /usr/sbin/cs-vm /opt/csweb-gui/_my/tools/*/linux.amd64/* /opt/csweb-gui/data/cs_server/proxy/linux.amd64/* 2>/dev/null || true
+/usr/lib/cs-iso/cs-icon-names -v | wc -l   # desktop icons with English names in every language
+chmod 700 /opt/csweb-gui/_cfg
+locale-gen
+systemctl enable cs-live.service cs-zfs-setup.service napp-it_cs.service cs-firstboot.service cs-team-start.service cs-status.service NetworkManager.service
+systemctl disable ssh.service ssh.socket nfs-server.service rpcbind.service rpcbind.socket nfs-client.target iscsid.service iscsid.socket open-iscsi.service rtslib-fb-targetctl.service openipmi.service smartmontools.service 2>/dev/null || true
+K=$(ls /lib/modules | sort -V | tail -1); V=$(ls -d /usr/src/zfs-* | sed 's|.*/zfs-||' | head -1)
+echo "cs-iso: kernel $K, OpenZFS $V"
+modinfo -k "$K" zfs >/dev/null || dkms install "zfs/$V" -k "$K"
+# finished module as package zfs-modules-<kernel>.deb: only with ZFS_PREBUILT=1, everything in /root gets into the image (license question GPL/CDDL)
+if [ -f /root/zfs.prebuilt ]; then
+P=/root/zfsdeb; rm -rf $P; mkdir -p $P/DEBIAN $P/lib/modules/$K/updates/cs-iso
+cp $(modinfo -k "$K" -F filename zfs) $(modinfo -k "$K" -F filename spl) $P/lib/modules/$K/updates/cs-iso/
+printf 'Package: zfs-modules-%s\nVersion: %s\nArchitecture: amd64\nMaintainer: napp-it.org\nSection: contrib/kernel\nPriority: optional\nHomepage: https://openzfs.org\nDescription: OpenZFS %s kernel modules for Linux %s\n Built from the Debian package zfs-dkms (source: zfs-linux, CDDL).\n' "$K" "$V" "$V" "$K" > $P/DEBIAN/control
+mkdir -p /root/iso-out; dpkg-deb -Zxz --root-owner-group -b $P "/root/iso-out/zfs-modules-$K.deb"; rm -rf $P
+fi
+if [ ! -f /root/zfs.prebuilt ]; then
+    dkms remove "zfs/$V" --all || true
+    dkms add "zfs/$V" 2>/dev/null || true
+    depmod "$K"; ! modinfo -k "$K" zfs >/dev/null 2>&1
+    echo "cs-iso: image has no finished OpenZFS module"
+fi
+# packages for cs-install (boot loader, ZFS in the initrd), only installed on the target disk
+mkdir -p /usr/share/cs-iso/debs; cd /usr/share/cs-iso/debs; apt-get download grub-efi-amd64 grub-efi-amd64-bin grub-efi-amd64-unsigned grub2-common grub-pc-bin zfs-initramfs; ls -la; ls zfs-initramfs_$V*; cd /
+getent passwd ollama >/dev/null || useradd --system --uid 970 --user-group --home-dir /var/lib/ollama --shell /usr/sbin/nologin ollama
+usermod -aG video,render ollama
+# own background instead of the default one of Xfce (diverted: an update of the package does not bring the old one back)
+BG=/usr/share/backgrounds/xfce/xfce-x.svg; dpkg-divert --local --rename --divert $BG.xfce --add $BG; ln -s /usr/share/cs-iso/background.svg $BG
+# smaller image: 5 languages, no documentation except licenses
+find /usr/share/locale -mindepth 1 -maxdepth 1 -type d ! -name 'de*' ! -name 'en*' ! -name 'fr*' ! -name 'it*' ! -name 'es*' -exec rm -rf {} +
+find /usr/share/doc -type f ! -iname 'copyright*' ! -iname '*licen*' -delete; rm -rf /usr/share/man/* /usr/share/info/* /var/cache/man/*
+# never ship keys that would be the same on every computer
+rm -f /var/lib/dkms/mok.key /var/lib/dkms/mok.pub /etc/ssh/ssh_host_* /etc/hostid /root/zfs.prebuilt
+ls /opt/csweb-gui/_cfg -A | grep -E 'pem|auth' && { echo "ERROR: keys in the image"; exit 1; } || true

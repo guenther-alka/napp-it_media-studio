@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Read me
+Exec=/usr/lib/cs-iso/cs-readme
+Icon=/usr/share/cs-iso/icons/readme.svg
+Terminal=false
+Categories=Network;System;

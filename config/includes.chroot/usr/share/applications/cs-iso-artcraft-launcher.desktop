@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ArtCraft
+Name[de]=ArtCraft
+Exec=artcraft-launcher
+Icon=ai.storyteller.artcraft-launcher
+Terminal=false
+Categories=Network;System;

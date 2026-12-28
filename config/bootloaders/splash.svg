@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+<rect width="800" height="600" fill="#17212c"/><rect width="800" height="210" fill="#2b3a4a"/><rect y="210" width="800" height="4" fill="#2563eb"/>
+<g transform="translate(66,58)"><rect width="104" height="24" rx="5" fill="#2563eb"/><rect y="34" width="104" height="24" rx="5" fill="#3b82f6"/><rect y="68" width="104" height="24" rx="5" fill="#93c5fd"/>
+<circle cx="88" cy="12" r="4" fill="#fff"/><circle cx="88" cy="46" r="4" fill="#fff"/><circle cx="88" cy="80" r="4" fill="#fff"/></g>
+<text x="205" y="108" font-family="DejaVu Sans" font-size="38" font-weight="bold" fill="#ffffff">napp-it @PROJECT@</text>
+<text x="206" y="140" font-family="DejaVu Sans" font-size="15" fill="#cbd5e1">AI managed Debian on USB with ZFS Web-GUI, SMB Direct with</text>
+<text x="206" y="160" font-family="DejaVu Sans" font-size="15" fill="#cbd5e1">Windows-alike ACL, server-side copy, snaps as previous versions,</text>
+<text x="206" y="180" font-family="DejaVu Sans" font-size="15" fill="#cbd5e1">LDAP Server, Team Cloud, ArtCraft Apps and Proxmox VM Launcher</text>
+</svg>

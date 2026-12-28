@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FilmCraft
+Comment=Video editor
+Comment[de]=Videoschnitt
+Exec=/usr/sbin/cs-craft run filmcraft %F
+Icon=/usr/share/cs-iso/icons/filmcraft.svg
+Terminal=false
+StartupNotify=false
+Categories=AudioVideo;

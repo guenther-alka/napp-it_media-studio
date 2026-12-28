@@ -1,0 +1,4 @@
+#!/bin/sh
+# cs-readme: the basics in the language of the user
+case "${LANG:-en}" in de*) l=de ;; *) l=en ;; esac
+exec firefox-esr file:///usr/share/cs-iso/readme_$l.html

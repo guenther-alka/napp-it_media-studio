@@ -1,0 +1,19 @@
+[Unit]
+Description=napp-it cs (csweb-gui) ZFS storage GUI
+After=network.target local-fs.target cs-zfs-setup.service
+Wants=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/lib/cs-iso/cs-firstpw
+ExecStart=/usr/bin/perl /opt/csweb-gui/start.pl 1
+ExecStop=/usr/bin/perl /opt/csweb-gui/start.pl 0
+ExecReload=/usr/bin/perl /opt/csweb-gui/start.pl 1
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=60
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

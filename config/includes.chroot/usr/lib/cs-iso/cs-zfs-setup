@@ -1,0 +1,49 @@
+#!/bin/sh
+# cs-zfs-setup: make sure that the OpenZFS module for the running kernel is there
+#   1. module exists: nothing to do   2. package zfs-modules-<kernel>.deb found: install it   3. build it with dkms (no internet)
+#   The package may be added by the user: folder "packages" on the boot stick (Rufus ISO mode) or on a partition/stick labelled CSPACKAGES.
+#   After a build the package is made here: /var/lib/cs-iso/zfs-modules-<kernel>.deb
+PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH
+K=$(uname -r); S=/run/cs-iso; mkdir -p $S; chmod 755 $S
+L=/var/log/cs-zfs-setup.log; T0=$(cut -d. -f1 /proc/uptime)
+log() { echo "$(date '+%F %T') $*" >> $L; echo "$*"; }
+st()  { echo "$1" > $S/zfs.state; }
+have() { modinfo -k "$K" zfs >/dev/null 2>&1; }
+end() { log "$2, $(( $(cut -d. -f1 /proc/uptime) - T0 )) s"; st "$1"; }
+
+W=module
+if ! have; then
+    X=/run/cs-iso/pkg; if [ -d /run/live/medium ] && [ -e /dev/disk/by-label/CSPACKAGES ]; then mkdir -p $X; mount -o ro,nosuid,nodev /dev/disk/by-label/CSPACKAGES $X 2>> $L; fi
+    for d in /run/live/medium/packages $X/packages $X /usr/share/cs-iso/packages; do
+        P=$d/zfs-modules-$K.deb; [ -f "$P" ] || continue
+        st package; log "install $P"; W=package
+        [ "$(dpkg-deb -f "$P" Package 2>/dev/null)" = "zfs-modules-$K" ] || { log "$P does not fit"; continue; }
+        dpkg -i "$P" >> $L 2>&1 && depmod "$K" && have && break
+    done
+    umount $X 2>/dev/null
+fi
+if ! have; then
+    st build; W=build; log "build OpenZFS for $K, free RAM disk: $(df -h --output=avail /var/lib | tail -1)"
+    dkms autoinstall -k "$K" >> $L 2>&1; depmod "$K"
+fi
+if ! have; then
+    cp /var/lib/dkms/zfs/*/build/make.log /var/log/cs-zfs-make.log 2>/dev/null
+    end error "ERROR: no OpenZFS module for $K"; exit 1
+fi
+if ! modprobe zfs 2>> $L; then
+    if mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; then end secureboot "ERROR: Secure Boot refuses the OpenZFS module"
+    else end error "ERROR: OpenZFS module does not load"; fi
+    exit 1
+fi
+[ -s /etc/hostid ] || zgenhostid 2>> $L
+# the ZFS units were skipped at boot when the module was missing: start them now (installed system: import + mount)
+[ "$W" = module ] || systemctl reset-failed zfs-load-module.service 2>/dev/null
+[ "$W" = module ] || systemctl restart --no-block zfs-load-module.service zfs-import-cache.service zfs-import.target zfs-mount.service zfs-share.service zfs-zed.service zfs.target
+end ok "OpenZFS $(cat /sys/module/zfs/version) ready ($W)"
+if [ "$W" = build ]; then   # package of the module just built, for the next start or another stick with the same ISO
+    P=$(mktemp -d); D=$P/lib/modules/$K/updates/cs-iso; mkdir -p $P/DEBIAN $D /var/lib/cs-iso
+    cp "$(modinfo -k "$K" -F filename zfs)" "$(modinfo -k "$K" -F filename spl)" $D/
+    printf 'Package: zfs-modules-%s\nVersion: %s\nArchitecture: amd64\nMaintainer: built on this computer\nDescription: OpenZFS kernel modules for Linux %s\n' "$K" "$(cat /sys/module/zfs/version)" "$K" > $P/DEBIAN/control
+    chmod 755 $P; dpkg-deb -Zxz --root-owner-group -b $P "/var/lib/cs-iso/zfs-modules-$K.deb" >> $L 2>&1; rm -rf $P
+fi
+exit 0
