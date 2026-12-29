@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """cs-icon-names: the icons Home, File System and Trash of the desktop keep their English names in every language, like all other icons.
-Takes these three texts out of the translations of xfdesktop, all other texts (menus, settings) stay translated. Runs while the image is built and again after updates (mediastudio-config, item 14)."""
+Takes these three texts out of the translations of xfdesktop, all other texts (menus, settings) stay translated. Runs while the image is built and again after updates (mediastudio-config, item 10)."""
 import glob, struct, sys
 NAMES = {b'Home', b'File System', b'Trash'}
 for p in glob.glob('/usr/share/locale/*/LC_MESSAGES/xfdesktop.mo'):

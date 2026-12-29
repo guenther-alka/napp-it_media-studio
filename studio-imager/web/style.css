@@ -1,0 +1,53 @@
+:root { --bg: #04222d; --card: #0a3341; --line: #1f5669; --text: #e8f3f6; --dim: #9fbfc9; --g: #34d399; --y: #fbbf24; --r: #fca5a5; --c: #22d3ee; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--text); font: 15px/1.5 "Noto Sans", "Segoe UI", system-ui, sans-serif; padding: 20px 24px 28px; max-width: 980px; margin: 0 auto; }
+header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+h1 { font-size: 22px; font-weight: 600; }
+h2 { font-size: 16px; font-weight: 600; margin-bottom: 10px; }
+#ver, .hint, small { color: var(--dim); font-size: 13px; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+button, input, select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; min-height: 38px; padding: 0 14px; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--c); }
+button:disabled { opacity: .45; cursor: default; }
+button[aria-selected=true] { background: var(--c); border-color: var(--c); color: #04222d; font-weight: 600; }
+button.go { background: var(--g); border-color: var(--g); color: #04222d; font-weight: 600; }
+button.go.danger { background: #ef4444; border-color: #ef4444; color: #fff; }
+:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+section { background: var(--card); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
+section input, section select, dialog input { background: var(--bg); width: 100%; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+label.opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+label.opt:has(input:checked) { border-color: var(--c); background: #0d4152; }
+label.opt:has(input:disabled) { opacity: .5; cursor: default; }
+label.opt input { width: 18px; height: 18px; min-height: 0; margin-top: 2px; flex: none; accent-color: var(--c); }
+label.opt b { display: block; font-weight: 600; }
+.disks { display: grid; gap: 8px; }
+.disks .opt span:not(.cap) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.disks .cap { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.warn { color: var(--y); }
+.err { color: var(--r); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.fields label { display: grid; gap: 4px; font-size: 13px; color: var(--dim); }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.row.end { justify-content: flex-end; }
+.row input { flex: 1; min-width: 180px; width: auto; }
+.check { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.check input { width: 18px; height: 18px; min-height: 0; accent-color: var(--c); }
+.list { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; }
+.list button { display: flex; width: 100%; justify-content: space-between; gap: 12px; border: 0; border-radius: 0; background: none; text-align: left; align-items: center; }
+.list button:hover { background: #0d4152; }
+.list p { padding: 10px 14px; }
+.bar { height: 14px; border-radius: 7px; background: var(--bg); overflow: hidden; }
+#fill { height: 100%; width: 0; background: var(--c); transition: width .4s; }
+#fill.wait { width: 30%; animation: move 1.6s ease-in-out infinite alternate; }
+#fill.ok { background: var(--g); }
+#fill.bad { background: #ef4444; }
+@keyframes move { to { margin-left: 70%; } }
+@media (prefers-reduced-motion: reduce) { #fill.wait { animation: none; } }
+#jobLine { margin: 10px 0; min-height: 1.5em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+pre { background: var(--bg); border-radius: 8px; padding: 10px 12px; max-height: 300px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 20px; width: min(620px, 92vw); margin: auto; }
+dialog::backdrop { background: rgba(0, 0, 0, .6); }
+dialog p { margin-bottom: 10px; }

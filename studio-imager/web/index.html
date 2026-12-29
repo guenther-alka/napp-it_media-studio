@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>studio-imager</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<header><h1>studio-imager</h1><span id="ver"></span></header>
+<nav id="tabs" role="tablist"></nav>
+<main id="main"></main>
+<section id="job" hidden aria-live="polite">
+  <h2 id="jobTitle"></h2>
+  <div class="bar"><div id="fill"></div></div>
+  <p id="jobLine"></p>
+  <pre id="log"></pre>
+  <div class="row"><button id="stop" type="button"></button><button id="back" type="button"></button></div>
+</section>
+<dialog id="ask"><h2 id="askTitle"></h2><div id="askBody"></div><p id="askErr" class="err" role="alert"></p><div class="row end"><button id="askNo" type="button"></button><button id="askYes" type="button" class="go"></button></div></dialog>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,12 +1,12 @@
 #!/bin/sh
 # cs-iso: services, OpenZFS module out of the image (kept as package), no shared keys
 set -e
-chmod 755 /usr/lib/cs-iso/* /usr/sbin/mediastudio-config /usr/sbin/goose-config /usr/sbin/cs-install /usr/sbin/cs-vm /opt/csweb-gui/_my/tools/*/linux.amd64/* /opt/csweb-gui/data/cs_server/proxy/linux.amd64/* 2>/dev/null || true
+chmod 755 /usr/lib/cs-iso/* /usr/sbin/mediastudio-config /usr/sbin/goose-config /usr/sbin/cs-install /usr/sbin/cs-vm /usr/bin/studio-imager /opt/csweb-gui/_my/tools/*/linux.amd64/* /opt/csweb-gui/data/cs_server/proxy/linux.amd64/* 2>/dev/null || true
 /usr/lib/cs-iso/cs-icon-names -v | wc -l   # desktop icons with English names in every language
 chmod 700 /opt/csweb-gui/_cfg
 locale-gen
-systemctl enable cs-live.service cs-zfs-setup.service napp-it_cs.service cs-firstboot.service cs-team-start.service cs-status.service NetworkManager.service
-systemctl disable ssh.service ssh.socket nfs-server.service rpcbind.service rpcbind.socket nfs-client.target iscsid.service iscsid.socket open-iscsi.service rtslib-fb-targetctl.service openipmi.service smartmontools.service 2>/dev/null || true
+systemctl enable cs-grow.service cs-zfs-setup.service napp-it_cs.service cs-firstboot.service cs-team-start.service cs-status.service NetworkManager.service
+systemctl disable ssh.service ssh.socket nfs-server.service rpcbind.service rpcbind.socket nfs-client.target iscsid.service iscsid.socket open-iscsi.service rtslib-fb-targetctl.service openipmi.service smartmontools.service sysstat.service sysstat-collect.timer sysstat-summary.timer 2>/dev/null || true
 K=$(ls /lib/modules | sort -V | tail -1); V=$(ls -d /usr/src/zfs-* | sed 's|.*/zfs-||' | head -1)
 echo "cs-iso: kernel $K, OpenZFS $V"
 modinfo -k "$K" zfs >/dev/null || dkms install "zfs/$V" -k "$K"
@@ -24,7 +24,7 @@ if [ ! -f /root/zfs.prebuilt ]; then
     echo "cs-iso: image has no finished OpenZFS module"
 fi
 # packages for cs-install (boot loader, ZFS in the initrd), only installed on the target disk
-mkdir -p /usr/share/cs-iso/debs; cd /usr/share/cs-iso/debs; apt-get download grub-efi-amd64 grub-efi-amd64-bin grub-efi-amd64-unsigned grub2-common grub-pc-bin zfs-initramfs; ls -la; ls zfs-initramfs_$V*; cd /
+mkdir -p /usr/share/cs-iso/debs; cd /usr/share/cs-iso/debs; apt-get download gettext-base grub-common grub2-common grub-pc-bin zfs-initramfs; ls -la; ls zfs-initramfs_$V*; cd /
 getent passwd ollama >/dev/null || useradd --system --uid 970 --user-group --home-dir /var/lib/ollama --shell /usr/sbin/nologin ollama
 usermod -aG video,render ollama
 # own background instead of the default one of Xfce (diverted: an update of the package does not bring the old one back)

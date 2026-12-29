@@ -12,7 +12,7 @@ lb config noauto --mode debian --distribution trixie --architecture amd64 \
   --archive-areas "main contrib non-free non-free-firmware" --backports true --security true --updates true \
   --binary-images iso-hybrid --linux-flavours amd64 --linux-packages "linux-image linux-headers" \
   --debian-installer none --memtest none --chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level 19 --apt-recommends false --firmware-chroot false --firmware-binary false \
-  --bootappend-live "boot=live components persistence quiet hostname=$PROJECT" \
+  --bootappend-live "boot=live components quiet hostname=$PROJECT" \
   --iso-application "napp-it $PROJECT" --iso-publisher "napp-it.org" --iso-volume "NAPPIT_$(echo $PROJECT | tr a-z- A-Z_)" --checksums sha256
 mkdir -p config/bootloaders
 cp -a /usr/share/live/build/bootloaders/{grub-pc,isolinux,syslinux_common} config/bootloaders/
@@ -56,6 +56,9 @@ mkdir -p config/includes.chroot/usr/share/cs-iso/icons; for r in filmcraft effec
 # --- cs-status, the live status page, belongs to this project: built from its sources (standard library of Go only)
 command -v go >/dev/null || apt-get install -y -qq golang-go >/dev/null
 mkdir -p config/includes.chroot/usr/sbin; (cd $SRC/cs-status; CGO_ENABLED=0 GOFLAGS=-buildvcs=false go build -trimpath -ldflags '-s -w' -o $W/config/includes.chroot/usr/sbin/cs-status .); echo "cs-status $VER" >> $W/versions.new
+# --- studio-imager: for the image and as single programs of the release (Linux, Windows)
+SI() { (cd $SRC/studio-imager; CGO_ENABLED=0 GOFLAGS=-buildvcs=false GOOS=$1 go build -trimpath -ldflags "-s -w -X main.version=$VER" -o "$2" .); }
+mkdir -p config/includes.chroot/usr/bin; SI linux $W/config/includes.chroot/usr/bin/studio-imager; echo "studio-imager $VER" >> $W/versions.new
 # --- napp-it cs tools from their releases
 for r in cs-sync cs-aihelp cs-send cs-sleeper; do n=$(gh_get guenther-alka/$r "^$r-linux\\.amd64\\.tar\\.gz\$" github); mkdir -p $B/_my/tools/$r; tar -xzf $DL/$n -C $B/_my/tools/$r; done
 for r in cs-console cs-freeze4snap cs-s3gateway cs-stream; do n=$(gh_get guenther-alka/$r "^$r-linux-amd64\$" github); mkdir -p $B/_my/tools/$r/linux.amd64; install -m 755 $DL/$n $B/_my/tools/$r/linux.amd64/$r; done
@@ -63,22 +66,21 @@ for r in cs-console cs-freeze4snap cs-s3gateway cs-stream; do n=$(gh_get guenthe
 CS_NEW=${CS_NEW:-/root/cs-new}; for f in $CS_NEW/cs-*; do [ -f "$f" ] || continue; r=$(basename $f); install -m 755 $f $B/_my/tools/$r/linux.amd64/$r; echo "NOTE: $r from $CS_NEW, not from the release"; echo "$r test build" >> $W/versions.new; done
 for r in cs-sync cs-aihelp cs-send cs-sleeper cs-console cs-freeze4snap cs-s3gateway cs-stream; do chmod 755 $B/_my/tools/$r/linux.amd64 $B/_my/tools/$r/linux.amd64/$r; [ -x $B/_my/tools/$r/linux.amd64/$r ] || { echo "$r is missing"; exit 1; }; echo "$r $(cat $DL/$r-linux*.tag | head -1)" >> $W/versions.new; done
 grep -rlIE --exclude-dir=csweb-gui '@(PROJECT|VERSION)@' config | xargs -r sed -i "s/@PROJECT@/$PROJECT/g; s/@SUBTITLE@/$SUBTITLE/g; s/@VERSION@/$VER/g"
-[ -s $B/data/howto.ai/media-studio.info ] || cp config/includes.chroot/usr/share/cs-iso/ai-help.md $B/data/howto.ai/media-studio.info   # knowledge for the AI Helpdesk: the file of napp-it cs, else the short one
+cp $SRC/media-studio.info $B/data/howto.ai/media-studio.info   # knowledge for the AI Helpdesk: the state of this version, not the one in the napp-it cs package
 echo "napp-it $PROJECT $VER ($(date +%F))" > config/includes.chroot/usr/share/cs-iso/version
 chmod -R go-w,u+rwX config/includes.chroot; find config/includes.chroot -name '*.lock' -delete; chown -R root:root config/includes.chroot
-chmod 755 config/includes.chroot/usr/lib/cs-iso/* config/includes.chroot/usr/sbin/*
+chmod 755 config/includes.chroot/usr/lib/cs-iso/* config/includes.chroot/usr/sbin/* config/includes.chroot/usr/bin/*
 [ -n "$ZFS_PREBUILT" ] && { mkdir -p config/includes.chroot/root; : > config/includes.chroot/root/zfs.prebuilt; }
 lb build 2>&1 | tee $W/build.log | grep -E '^P: |^E: |cs-iso|ERROR' || true
 [ -n "$ZFS_PREBUILT" ] || [ -z "$(find chroot -xdev \( -name 'zfs.ko*' -o -name 'zfs-modules-*.deb' \) | head -1)" ] || { echo "BUILD FAILED: finished OpenZFS module in the image"; exit 1; }
 [ -f live-image-amd64.hybrid.iso ] || { echo "BUILD FAILED"; tail -30 $W/build.log; exit 1; }
 rm -f $OUT/*.deb $OUT/*.packages.txt; cp chroot/root/iso-out/*.deb $OUT/ 2>/dev/null || true
-rm -f $OUT/*.tar $OUT/*.tgz $OUT/*.iso $OUT/*.usb $OUT/*.zip $OUT/*.squashfs $OUT/*.sha256 $OUT/*.versions.txt; mv live-image-amd64.hybrid.iso $OUT/$NAME.iso; echo "napp-it $PROJECT $VER" > $OUT/$NAME.versions.txt; cat $W/versions.new >> $OUT/$NAME.versions.txt; rm $W/versions.new;
+rm -f $OUT/*.tar $OUT/*.tgz $OUT/*.iso $OUT/*.usb $OUT/studio-imager* $OUT/*.zip $OUT/*.squashfs $OUT/*.sha256 $OUT/*.versions.txt; mv live-image-amd64.hybrid.iso $OUT/$NAME.iso; echo "napp-it $PROJECT $VER" > $OUT/$NAME.versions.txt; cat $W/versions.new >> $OUT/$NAME.versions.txt; rm $W/versions.new;
 chroot chroot dpkg-query -W -f '${Package} ${Version}\n' linux-image-amd64 zfs-dkms zfsutils-linux rdma-core firefox-esr xfce4 mesa-vulkan-drivers >> $OUT/$NAME.versions.txt
 chroot chroot dpkg-query -W -f '${Package} ${Version} ${source:Package} ${source:Version}\n' > $OUT/$NAME.packages.txt   # all packages with their Debian source
-command -v rsync >/dev/null && command -v zip >/dev/null && [ -d /usr/lib/grub/i386-pc ] || apt-get install -y -qq rsync zip grub-pc-bin grub2-common dosfstools >/dev/null
-$SRC/build-usb.sh $W/binary $OUT/$NAME.usb "$(echo $PROJECT | tr -dc a-zA-Z0-9 | tr a-z A-Z | cut -c1-11)"
+SI linux $OUT/studio-imager-linux-amd64; SI windows $OUT/studio-imager-windows-amd64.exe
 # source packages for the release (NO_SOURCES=1: not for a test)
 [ -n "$NO_SOURCES" ] && echo "NOTE: no source packages, only for tests, do not publish" || bash $SRC/build-sources.sh $W/chroot $OUT/$NAME
-# update package for installed systems and sticks (mediastudio-config, item 14)
-(cd $W/config/includes.chroot; tar -czf $OUT/$PROJECT-update.tgz --owner=0 --group=0 usr/sbin/cs-* usr/sbin/mediastudio-config usr/sbin/goose-config usr/lib/cs-iso usr/share/cs-iso usr/share/applications/cs-iso-* usr/local/share/icons usr/local/share/applications etc/systemd/system/cs-* etc/systemd/system/napp-it_cs.service etc/systemd/system.conf.d/cs-stop.conf etc/systemd/user.conf.d/cs-stop.conf etc/systemd/system/user@.service.d/cs-stop.conf etc/udev/rules.d/80-cs-zvol.rules etc/xdg/autostart/cs-welcome.desktop)
-(cd $OUT; sha256sum $NAME.iso $NAME.usb $PROJECT-update.tgz $(ls $NAME-sources-*.tar 2>/dev/null) > $NAME.sha256; ls -la; for f in $NAME.iso $NAME.usb; do [ $(stat -c %s $f) -lt 2147483648 ] || echo "NOTE: $f is over 2 GB (limit of GitHub releases)"; done); echo BUILD-DONE
+# update package for installed systems (mediastudio-config, item 10)
+(cd $W/config/includes.chroot; tar -czf $OUT/$PROJECT-update.tgz --owner=0 --group=0 usr/sbin/cs-* usr/sbin/mediastudio-config usr/sbin/goose-config usr/bin/studio-imager usr/lib/cs-iso usr/share/cs-iso usr/share/applications/cs-iso-* usr/local/share/icons usr/local/share/applications etc/systemd/system/cs-* etc/systemd/system/napp-it_cs.service etc/systemd/system.conf.d/cs-stop.conf etc/systemd/user.conf.d/cs-stop.conf etc/systemd/system/user@.service.d/cs-stop.conf etc/udev/rules.d/80-cs-zvol.rules etc/xdg/autostart/cs-welcome.desktop)
+(cd $OUT; sha256sum $NAME.iso studio-imager-* $PROJECT-update.tgz $(ls $NAME-sources-*.tar 2>/dev/null) > $NAME.sha256; ls -la; [ $(stat -c %s $NAME.iso) -lt 2147483648 ] || echo "NOTE: $NAME.iso is over 2 GB (limit of GitHub releases)"); echo BUILD-DONE

@@ -2,9 +2,9 @@
 
 **AI managed Debian on USB with ZFS Web-GUI, SMB Direct with Windows-alike ACL, server-side copy, snaps as previous versions, LDAP Server, Team Cloud, ArtCraft Apps and Proxmox VM Launcher**
 
-Linux media workstation, video server, team cloud and NAS from a USB stick.
+Linux media workstation, video server, team cloud and NAS on ZFS, ready in a few minutes.
 
-A Debian 13 live system for a USB stick or USB disk (a USB SSD is best). It is a media workstation and, at the same time, an SMB / SMB Direct (RDMA) video server and ZFS NAS. **Status: first release candidate.**
+Start a Debian 13 live system from a USB stick and install it from there to a disk, an SSD or a second stick. The result is a media workstation and, at the same time, an SMB / SMB Direct (RDMA) video server and ZFS NAS, always on ZFS with a boot menu: every update can be undone. **Status: release candidate.**
 
 **Download:** [Releases](https://github.com/guenther-alka/napp-it_media-studio/releases) · **Manual (PDF):** [English](https://www.napp-it.org/pdf/napp-it_media-studio_en.pdf) · [Deutsch](https://www.napp-it.org/pdf/napp-it_media-studio_de.pdf)
 
@@ -14,7 +14,7 @@ A Debian 13 live system for a USB stick or USB disk (a USB SSD is best). It is a
 - **ArtCraft apps:** FilmCraft (video editor), EffectCraft (motion graphics) and PhotoCraft (photos) as icons on the desktop, loaded from the internet at the first start or with the first click. The ArtCraft Launcher loads all other apps. WordCraft, GridCraft, DeckCraft, PdfCraft, DesignCraft, PhotoCraft, FilmCraft, EffectCraft and SoundCraft are loaded as web versions for the browser and cs-team
 - **napp-it cs tools:** cs-sync, cs-stream, cs-send, cs-freeze4snap, cs-sleeper, cs-console, cs-s3gateway and cs-aihelp (AI Helpdesk) are included, cs-imageindex is loaded with the web apps
 - **NVIDIA cards:** the free driver works at once. If `mediastudio-config` finds an NVIDIA card while loading the programs, it offers the NVIDIA driver from Debian (150 MB, Secure Boot off, not yet tested on real hardware)
-- **Read-only start:** a boot menu entry starts the stick with all its programs and settings, but writes nothing to it. Changes stay in RAM and are gone at power off, unless `mediastudio-config`, item 9, writes them to the stick. ZFS pools stay writable. Move the data of cs-team to a pool before (`mediastudio-config`, item 8)
+- **studio-imager:** icon on the desktop. Installs the running system, makes a backup or a master of it, on a disk, a stick or as an image file. Writes images to several USB sticks at once and checks them. Also a single program for any Linux and for Windows
 - **napp-it cs:** web GUI for ZFS storage, https://localhost/
 - **cs-team:** SMB server with SMB Direct (RDMA), calendar, files, text and calc for teams, https://localhost:9004/
 - **Status page:** desktop icon *Status*, http://localhost:9010/. Lamps and gauges for CPU, RAM, network, pools and disks, with a field for errors in plain words. It only shows and changes nothing. Only for this computer, not reachable from the network. Source: `cs-status/`, Go without other libraries
@@ -27,12 +27,12 @@ A Debian 13 live system for a USB stick or USB disk (a USB SSD is best). It is a
 
 | File | Content |
 |---|---|
-| `media-studio-<version>.usb` | image for a USB stick or USB disk (recommended): keeps all settings |
-| `media-studio-<version>.iso` | for a VM, a DVD or to install to a disk |
+| `media-studio-<version>.iso` | the live system: for a USB stick, a VM or a DVD |
+| `studio-imager-windows-amd64.exe`, `studio-imager-linux-amd64` | writes the image to USB sticks and checks it (any other program such as Rufus or balenaEtcher works too) |
 
 ## Versions
 
-`0.1rc1`, `0.1rc2` ... are release candidates for tests, `0.1` is the release after them. The number is in the file name, the boot menu and at the top of `mediastudio-config`. For a build it is in the file `VERSION`, the GitHub release gets the tag `v` + number.
+`0.2rc1`, `0.2rc2` ... are release candidates for tests, `0.2` is the release after them. The number is in the file name, the boot menu and at the top of `mediastudio-config`. For a build it is in the file `VERSION`, the GitHub release gets the tag `v` + number.
 
 ## Please note: answers of the local AI are often wrong
 
@@ -51,53 +51,55 @@ The model for computers without a graphics card is very small. **Simple models l
 | media apps controlled by the local AI too | rather 24 GB | Qwen 3.8 27B | 18 GB |
 | important projects | | large cloud LLM | |
 
-- Other models: `goose-config`, item 1, enter the name as on ollama.com/library. The four suggestions are in `usr/share/cs-iso/models.txt` and are checked for every new version; `mediastudio-config`, item 14, then offers the new model.
+- Other models: `goose-config`, item 1, enter the name as on ollama.com/library. The four suggestions are in `usr/share/cs-iso/models.txt` and are checked for every new version; `mediastudio-config`, item 10, then offers the new model.
 - Goose can run commands on this computer. Keep the questions before every action on, read every command and use "Allow once", not "Always allow". Administrator rights are off by default: Goose is started with "no new privileges", so `sudo` cannot work even if the model tries it.
 
-## Recommended way
+## Two kinds of boot media
 
-1. **Start from the USB stick** and answer the questions for passwords and SSH.
-2. **Load the programs**, Enter is enough: FilmCraft, EffectCraft, PhotoCraft, the web apps and the local AI (Ollama and a small model), about 6.5 GB. They are not in the image to keep it small. Later: `mediastudio-config`, item 20. The AI Helpdesk in napp-it cs and the assistant in cs-team use the loaded model automatically.
-3. **Install** to a hard disk, SSD or another USB stick: `mediastudio-config`, item 10, 11 or 12. Programs, models and settings are copied.
-4. **Clone the boot stick** as a spare: `mediastudio-config`, item 13.
-5. **Recommended: enter a large cloud model** with your own API key (`goose-config`, item 2) and let the AI do special setup steps, for example pools, shares, network, RDMA, VMs or replication.
+| | Boot stick (live) | ZFS boot disk or stick (normal use) |
+|---|---|---|
+| Made from | the downloaded `.iso` | the running system, with `studio-imager` |
+| Used for | installation, trying it out, emergency | every day |
+| Keeps settings, programs, users | no, nothing is saved | yes, everything |
+| Starts with | UEFI and BIOS | UEFI and BIOS, always with a boot menu |
 
-Step 3 is optional, the stick can be used permanently without an installation. Without AI just skip steps 2 and 5.
+Keep the boot stick: it is always clean and starts every PC in an emergency, for example to import the pools of another computer.
 
-## Start
+**The boot stick as a server in an emergency:** napp-it cs and cs-team start by themselves, `admin` gets a new random password at every start (desktop icon "Login data"), SSH is off. No passwords are saved on the stick. Two steps bring back the usual environment until power off: `mediastudio-config`, item 5 (import the data pool), then item 14 (take over the settings saved on the pool before). Start the stick once after writing it, then it keeps the finished OpenZFS module and is ready at once.
 
-1. **Stick or USB disk: write `media-studio-<version>.usb`** with Rufus, balenaEtcher or dd (16 GB or more, 32 GB recommended, all data on it is lost). Settings are kept on the stick from the beginning, the storage area grows to the full size at the first start. For a VM, a DVD or to install only: `media-studio-<version>.iso` (on a stick in Rufus **DD mode**).
-2. Start the computer from it. Secure Boot has to be off, or enrol the key: `sudo mokutil --import /var/lib/dkms/mok.pub`
-3. Answer the questions for the root password and SSH, then the menu `mediastudio-config` opens (network, ZFS pool, SMB share, RDMA, updates and more).
-4. **Keep your settings** (only with the .iso, the .usb does it already): `mediastudio-config`, item 9, makes a storage area on the free part of the stick. Without it everything except data on your own disks is lost at power off. The stick then holds passwords and keys, please keep it safe.
+## First installation
 
-The OpenZFS module is not part of the ISO. It is built from the included source at the first start, without internet, in about 2 to 5 minutes. With the storage area this happens only once.
-
-Faster, optional: after the build the finished package is in `/var/lib/cs-iso/zfs-modules-<kernel>.deb`. Copy it to a folder `packages` on the boot stick (the .usb image has this folder, also writable under Windows) or on any stick or partition with the label `CSPACKAGES`; then it is installed at the start within seconds. It fits only this kernel (this ISO).
+1. **Make the boot stick:** write `media-studio-<version>.iso` to a stick of 4 GB or more, with `studio-imager`, balenaEtcher or Rufus (**DD mode**). All data on it is lost.
+2. **Start from it.** Secure Boot has to be off. The OpenZFS module is not part of the image, it is built from the included source at the first start, without internet, in about 2 to 5 minutes. The stick keeps the finished module, later starts take seconds.
+3. **Install** in the first window. Choose a disk, an SSD or a second stick (16 GB or more, 32 GB recommended, a USB SSD is best; two disks make a mirror) and enter a user and a password. This takes 1 to 3 minutes. **All data on the target are lost.**
+4. **Switch off, remove the boot stick, start from the new disk.** Now the first setup asks for passwords and SSH and loads the programs, Enter is enough: FilmCraft, EffectCraft, PhotoCraft, the web apps and the local AI, about 6.5 GB.
+5. **Recommended: enter a large cloud model** with your own API key (`goose-config`, item 2) and let the AI help with special setup steps, for example pools, shares, network, RDMA, VMs or replication.
 
 napp-it cs and cs-team: user `admin` with the password of the first setup. If none was set, the random start password is on the desktop in "Login data". The live user is `user`, password `live`; it cannot sign in over SSH.
 
-## Install to a disk or another stick
+## studio-imager: install, backup, master
 
-`mediastudio-config` copies the **running** system: programs, updates, settings, passwords and the OpenZFS module are kept, only the live user is replaced by your own one. All data on the target disk are deleted.
+It copies the **running** system: programs, updates, settings and the OpenZFS module. In a terminal: `studio-imager --text`.
 
-| Item | Target | Starts with |
+| | Backup or installation | Master |
 |---|---|---|
-| 10 | hard disk or SSD, ext4 | UEFI and BIOS (GRUB) |
-| 11 | hard disk, SSD or mirror of two disks, ZFS with boot environments | UEFI only (ZFSBootMenu) |
-| 12 | another USB stick or USB disk, ZFS with boot environments | UEFI only (ZFSBootMenu) |
-| 13 | clone of this boot stick as a spare: same passwords, keys, users and data, larger or smaller stick possible | like this stick |
+| Programs, updates, AI models | yes | yes |
+| Settings, passwords, users, data | yes | no, the first start asks again |
+| For | this computer, a spare, moving to another disk | several computers in your own house |
 
-- **Use good disks and sticks.** A system on ZFS writes more than the live stick. For item 12 a USB SSD or a fast brand stick from 16 GB is recommended.
-- **ZFSBootMenu** (about 80 MB) is not in the image, it is loaded from github.com/zbm-dev/zfsbootmenu when needed. Offline: put `zfsbootmenu-release-x86_64-...EFI` into the folder `packages` of the stick.
-- **Boot environments:** `mediastudio-config`, item 17: create, choose, delete. An update (item 14) creates one automatically, so the state before the update can be started again. Users (/home), cs-team data and AI models are outside of the boot environments and are not changed by going back.
+- **Target:** a disk, an SSD, a USB stick, a mirror of two disks, or an image file `.img.gz`. Only free disks are shown, never the running system or a disk of an imported pool. The target can be smaller than the original, the data have to fit.
+- **Image files** are as small as possible. Written to a stick they grow to its size at the first start.
+- **copies=2** (option): ZFS stores everything twice and repairs single bad sectors, also with only one disk or stick.
+- **Boot environments:** `mediastudio-config`, item 12: create, choose, delete. An update (item 10) creates one automatically, so the state before the update can be started again. Users (/home), cs-team data and AI models are outside of the boot environments and are not changed by going back.
+- **Image of a plugged in stick:** 1:1. It fits on sticks of the same size or larger. For a smaller one start from the stick and copy the system there.
+- **ZFSBootMenu** (about 80 MB) is not in the image, it is loaded from github.com/zbm-dev/zfsbootmenu when needed. Without internet: put `zfsbootmenu-release-x86_64-...EFI` on the partition `CSPACKAGES` of the boot stick (made at the first start) or on any stick with this label.
 - Do not run `zpool upgrade` on rpool or usbpool, the boot manager has to know all features of the pool.
-- Sticks copied with dd have the same pool ID. That does not matter as long as two of them are never used at the same computer at the same time.
-- Secure Boot has to be off.
+- Never start a computer with a stick and its backup plugged in at the same time.
+- A master holds a finished OpenZFS module. It is for your own computers; passing it on to others is a license question (GPL/CDDL).
 
 ## Run a VM of a Proxmox server
 
-`mediastudio-config`, item 18, or `cs-vm`: starts full virtual machines (KVM/QEMU) of a Proxmox server from a napp-it replication. Not for containers (LXC).
+`mediastudio-config`, item 13, or `cs-vm`: starts full virtual machines (KVM/QEMU) of a Proxmox server from a napp-it replication. Not for containers (LXC).
 
 1. On Proxmox: napp-it cs replication job, **recursive**, "Include regular folders" = `/etc/pve`, target is a pool of this computer. The same works with a pool moved here that has such snaps.
 2. `cs-vm setup` installs QEMU, UEFI, TPM and a viewer (about 40 MB).
@@ -107,31 +109,20 @@ napp-it cs and cs-team: user `admin` with the password of the first setup. If no
 
 Passed-through cards are not taken over, ISO files have to be copied to `/<pool>/vm/iso`. Proxmox is a registered trademark of Proxmox Server Solutions GmbH, this project is not connected with them.
 
-## Make your own master stick and clone it
-
-A clone has everything on board and needs no internet.
-
-1. Write `media-studio-<version>.usb` to a stick (32 GB recommended) and start it. OpenZFS is built once.
-2. Load the apps you want with the ArtCraft Launcher.
-3. Optional: `mediastudio-config`, item 16, loads Ollama and a model. Answer the question about the pool with **no**, so that the model is on the stick.
-4. Optional: `mediastudio-config`, item 14, updates.
-5. `mediastudio-config`, item 15, **reset for cloning**: deletes passwords, keys, settings, cs-team data and the live user, keeps OpenZFS, programs, updates, Ollama and models, and switches the computer off. Without this step all clones would have the same passwords and keys.
-6. Copy the whole stick 1:1 (Rufus: save as image, or `dd`). The new stick must not be smaller, not even by a few MB.
-
-Every clone starts with the first setup. If you give clones to others, a finished OpenZFS module is passed on (license question GPL/CDDL), and deleted data may be recoverable: item 15 offers to overwrite the free space.
-
 ## SMB shares and cs-team data
 
 - `mediastudio-config`, item 6 creates a ZFS share. Default: open for everybody in the network (`guest` / `guest`, no signing, no encryption, fastest way for a protected editing network), or only for cs-team users with password and ACL. Change it per share in cs-team: Settings > SMB. Without a share nothing is open.
-- cs-team works without a ZFS pool, its data are in `/opt/cs-team-data` on the stick. For permanent use move them to a pool: `mediastudio-config`, item 8.
+- cs-team works without a ZFS pool, its data are in `/opt/cs-team-data` on the system disk. For many data move them to a data pool: `mediastudio-config`, item 8.
 
 ## Updates
 
-**Live stick:** write the new image to a second stick and take your settings with you: `mediastudio-config`, item 19 on the old stick (saves them on the pool), item 5 and 19 on the new one. The old stick stays as it is, it is the way back. In between, item 14 updates Debian, the kernel stays at the version of the image.
+**Installed system:** `mediastudio-config`, item 10: first the programs of this project (mediastudio-config, studio-imager and others), then the local AI (newer Ollama, better model of the new list), then Debian, kernel and OpenZFS. A boot environment with the old state is made before, the boot menu starts it again if something goes wrong.
 
-**Installed system:** `mediastudio-config`, item 14: first mediastudio-config, cs-install and cs-vm from the latest release of this project, then the local AI (newer Ollama, better model of the new list), then Debian, kernel and OpenZFS. On a system with ZFS a boot environment with the old state is made before.
+**Boot stick:** nothing to update, write the new image.
 
-**napp-it cs, cs-team and web apps** have their own versions: napp-it cs in the browser, About > Frontend Update, Backend Update, CS Tools Download and Webcraft Downloads. `mediastudio-config`, item 14, also updates the media and web apps, the ArtCraft launcher its own apps.
+**napp-it cs, cs-team and web apps** have their own versions: napp-it cs in the browser, About > Frontend Update, Backend Update, CS Tools Download and Webcraft Downloads. `mediastudio-config`, item 10, also updates the media and web apps, the ArtCraft launcher its own apps.
+
+**New installation** with the old settings: `mediastudio-config`, item 14, saves them on a data pool; on the new system item 5 (import the pool) and item 14.
 
 ## Build
 
@@ -143,7 +134,7 @@ git clone https://github.com/guenther-alka/napp-it_media-studio
 cd napp-it_media-studio && ./build.sh
 ```
 
-After about 15 minutes `/root/iso-out` has `media-studio-<version>.iso`, `media-studio-<version>.usb`, `media-studio-update.tgz` (for item 14 of installed systems), checksums, the list of versions, the list of all packages and the Debian source packages (`-sources-1.tar` ..., about 3.5 GB more to download; `NO_SOURCES=1` leaves them out for a test). All are below the 2 GB limit of GitHub releases.
+After about 15 minutes `/root/iso-out` has `media-studio-<version>.iso`, `studio-imager` for Linux and Windows, `media-studio-update.tgz` (for item 10 of installed systems), checksums, the list of versions, the list of all packages and the Debian source packages (`-sources-1.tar` ..., about 3.5 GB more to download; `NO_SOURCES=1` leaves them out for a test). All are below the 2 GB limit of GitHub releases.
 
 | Part | Source |
 |---|---|
@@ -154,11 +145,11 @@ After about 15 minutes `/root/iso-out` has `media-studio-<version>.iso`, `media-
 
 The manual is made with `manual/build_manual.py de out.pdf` (or `en`); it needs Python with reportlab and the DejaVu fonts (Debian package fonts-dejavu) in `manual/fonts`.
 
-`config/` has the package lists, services and scripts, `build-usb.sh` makes the stick image out of the live system. The tag of a release is `v` + the number in `VERSION` (`v0.1rc7`), item 14 compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
+`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.2rc1`), item 10 compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
 
 ## Licenses
 
-This project (scripts, `cs-status`, manual): BSD 2-Clause, see `LICENSE`. It does not cover the programs in the image, they keep their own licenses. napp-it cs: conditions in its menu About.
+This project (scripts, `studio-imager`, `cs-status`, manual): BSD 2-Clause, see `LICENSE`. It does not cover the programs in the image, they keep their own licenses. napp-it cs: conditions in its menu About.
 
 **Source code:** the source packages of the Debian packages in the image are in the same release, `media-studio-<version>-sources-1.tar` and following, in exactly the versions of the image. `media-studio-<version>.packages.txt` lists every package with its source. Unpack one with `dpkg-source -x <package>.dsc`. Only the fonts Noto (license OFL) are left out, their source is on packages.debian.org.
 

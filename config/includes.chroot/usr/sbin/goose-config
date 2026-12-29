@@ -107,7 +107,7 @@ def local():
     h = models()
     for i, m in enumerate(h, 1): print('  %d) %s' % (i, m))
     a = ask(t('Nummer = dieses Modell benutzen, n = anderes laden oder loeschen: ', 'Number = use this model, n = load another one or delete: ')) if h else 'n'
-    if a == 'n':   # same menu as mediastudio-config, item 16: it loads Ollama and the model and enters it here
+    if a == 'n':   # same menu as mediastudio-config, item 11: it loads Ollama and the model and enters it here
         subprocess.run(['sudo', '/usr/sbin/mediastudio-config', '--ai']); c = load(CFG); new = [m for m in models() if m not in h]
         if current(c)[0] != 'ollama' and new and yes(t('Goose auf das lokale Modell umstellen: ', 'Switch Goose to the local model: ') + new[0] + '?'): use(c, 'ollama', new[0]); save(CFG, c)
     elif a.isdigit() and 0 < int(a) <= len(h): c = load(CFG); use(c, 'ollama', h[int(a) - 1]); save(CFG, c); print(t('Gespeichert.', 'Saved.'))
@@ -201,7 +201,7 @@ def reset():
         setup(); print(t('Fertig.', 'Done.'))
 
 def menu():
-    if not os.path.exists(APP): print(t('Goose ist nicht geladen: mediastudio-config, Punkt 16.', 'Goose is not loaded: mediastudio-config, item 16.')); return
+    if not os.path.exists(APP): print(t('Goose ist nicht geladen: mediastudio-config, Punkt 11.', 'Goose is not loaded: mediastudio-config, item 11.')); return
     setup()
     while True:
         c = load(CFG); p, m = current(c); e = c.get('extensions', {}); mode = c.get('GOOSE_MODE', 'approve')

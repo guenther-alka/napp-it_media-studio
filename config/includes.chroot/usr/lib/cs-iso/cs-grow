@@ -1,0 +1,9 @@
+#!/bin/sh
+# cs-grow: first start of a system that came from an image file: the last partition and its file system become as large as the disk
+PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH; exec >> /var/log/cs-grow.log 2>&1; set -x
+[ "$(findmnt -no FSTYPE /)" = zfs ] || exit 0; R=$(findmnt -no SOURCE /); R=${R%%/*}; P=$(zpool status -LP "$R" | grep -oE '/dev/[^ ]+' | head -1)
+D=/dev/$(lsblk -no PKNAME "$P"); N=$(cat "/sys/class/block/$(basename "$P")/partition") || exit 1
+[ "$(lsblk -lnbo NAME,START "$D" | sort -k2n | tail -1 | cut -d' ' -f1)" = "$(basename "$P")" ] || exit 1
+sgdisk -e "$D"; echo ', +' | sfdisk --force --no-reread -N "$N" "$D"; partx -u --nr "$N" "$D"; udevadm settle
+zpool online -e "$R" "$P" && rm -f /var/lib/cs-iso/grow
+exit 0

@@ -1,0 +1,221 @@
+napp-it media-studio (media-studio.info): bootable Debian 13 USB stick = media workstation + ZFS NAS + AI. SHORT ANSWERS
+Words: Boot-Stick, installieren, Installation, Festplatte, Backup, Master, Image, studio-imager, klonen, Reservestick, aktualisieren,
+ Grafikkarte, lokales Modell, Netzwerk, Freigabe, Notfall, Medien-Apps, KI-Assistent, videostudio, media-station, live stick, live system
+Two boot media: BOOT STICK = live system from media-studio-<version>.iso, for installation, trying out, emergency, saves NOTHING.
+ ZFS BOOT DISK or second stick = normal use, saves everything, boot menu with boot environments, UEFI and BIOS.
+Start: write the .iso to a stick (studio-imager, balenaEtcher, Rufus in DD mode; 4 GB or more), Secure Boot off, start, choose
+ "Install", target disk or second stick (16 GB or more, USB SSD is best), user and password; switch off, remove the boot stick, start
+ from the new disk. First setup there: passwords; Enter loads FilmCraft, EffectCraft, PhotoCraft, web apps and the local AI.
+studio-imager (desktop icon, terminal: studio-imager --text): copies the RUNNING system to a disk, mirror (2 disks), stick or image
+ file .img.gz as installation, backup (everything stays) or master (no passwords, users, data; for more computers of the same
+ house). Smaller target possible if the data fit. Option copies=2. Also writes images to several sticks at once (Linux, Windows).
+Settings: desktop icon "mediastudio config" (sudo mediastudio-config): 1 root password, 2 SSH, 3 network, 5 import pool,
+ 6 SMB share, 7 RDMA, 8 admin password, 9 studio-imager, 10 update, 11 local AI model, 12 boot environments,
+ 13 virtual machines from Proxmox, 14 save/take over settings, 15 load programs, 16 autostart napp-it cs and cs-team.
+AI assistant Goose: desktop icon Goose, settings with goose-config: 1 local model (Ollama), 2 large LLM with API key
+ (recommended), 3 safety rules and root rights, 4 connect ArtCraft apps (video, photos, XLSX, DOCX, PDF), 5 MCP servers.
+Local model by graphics card (all understand pictures): none = Qwen 3.5 4B, only for tests | 8 GB = Qwen 3.5 9B, simple
+ tasks | 16 GB = Ministral 3 14B, technical and office tasks | 24 GB = Qwen 3.8 27B, media apps by AI too | important
+ projects = large cloud LLM (DeepSeek 4, Claude 5, Mistral Large 4, directly or over OpenRouter). Others: by name in 1.
+Web: napp-it cs https://localhost/  cs-team https://localhost:9004/  status http://localhost:9010/ (only this computer)
+Login: user admin, password of the first setup (or desktop icon with the login data).
+Update: item 10, makes a boot environment before (way back in the boot menu). Boot stick: write the new .iso.
+Problems: black screen = boot menu "basic graphics" | OpenZFS missing = Secure Boot off, see /var/log/cs-zfs-setup.log |
+ settings lost = started from the boot stick (live), install first | Goose slow or wrong = small model, use goose-config 2 |
+ Goose without sudo = intended, allow it for a while in goose-config 3 | no NVIDIA in Ollama = restart, nvidia-smi.
+Never: overwrite a disk without checking size, model, serial number; run commands of an AI unchecked; zpool upgrade on rpool.
+More: Part A = project rules, Part B = details for users. Manuals: napp-it_media-studio_en.pdf and _de.pdf (desktop icon).
+
+Status: 2026-12-29, version 0.2 (release candidate, 0.2rc1). Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
+Sources: C:\opt\media-studio-src   Work status: newest C:\opt\last_*.info
+The AI Helpdesk gives a model only about 30 lines from the first hit: keep the short answers above at the top and current.
+
+================================================================================
+PART A  PROJECT RULES (media-studio)
+================================================================================
+
+A1. GOAL (media-studio)
+- Subtitle: AI managed Debian on USB with ZFS Web-GUI, SMB Direct with Windows-alike ACL, server-side copy, snaps as
+  previous versions, LDAP Server, Team Cloud, ArtCraft Apps and Proxmox VM Launcher. The desktop background has a shorter one.
+- A Debian 13 system, installed from a live stick, that is a Linux media workstation (FilmCraft, EffectCraft, PhotoCraft as native apps = the
+  primary use) and at the same time a video server / NAS with SMB Direct (RDMA), ZFS, napp-it cs and cs-team.
+- KISS, "it just works": Enter is a good answer to every question of the first setup.
+- A working live image, as small as possible. What can be loaded at the first start of the installed system is not in the image.
+
+A2. FIXED DECISIONS (media-studio)
+- Two roles of boot media (decision 2026-12-28, version 0.2): the boot stick is only live / emergency / installation and saves nothing.
+  Normal use is always a ZFS boot disk or second stick with boot menu, made by studio-imager. No ext4, no persistence, no live clone.
+- One image, .iso (hybrid: stick, VM, DVD), below 2 GiB (GitHub limit), and studio-imager as a single program for Linux and Windows.
+- ZFS always compressed (lz4, on USB zstd), copies=2 only as an option. UEFI: ZFSBootMenu.EFI. BIOS: GRUB on the EFI partition
+  (EF02 partition 3) starts kernel and initrd of the same ZFSBootMenu.
+- Master images are only for in-house use of the user.
+- The OpenZFS module is NOT shipped as a finished file (license question GPL/CDDL), it is built at the first start.
+- napp-it cs comes from napp-it.org, cs-team and the cs tools from their GitHub releases, checked with SHA256.
+- ArtCraft: only the launcher is in the image, unchanged original packages. Apps and web apps are loaded later.
+- Boot menu of the image: English (default), English basic graphics, Deutsch.
+- All desktop icons have English names in every language (Home, File System, Trash, Console, Login data, Read me ...).
+- Desktop background: "napp-it 4ai", "media-studio", below it the subtitle in small type.
+- AI assistant is Goose. AionUi was removed (newer versions need an account of the manufacturer), do not bring it back.
+- cs-status belongs to media-studio. It is no tool of its own and is reachable only from this computer.
+- License of the own parts: BSD 2-Clause (file LICENSE). A release always has the Debian source packages next to the image
+  (build-sources.sh, <name>-sources-N.tar, GPL). A build with NO_SOURCES=1 is only for tests.
+- Versions: 0.2rc1, 0.2rc2 ... 0.2 (0.1 was never released). File VERSION, tag of the release "v" + version. Item 10 compares these numbers.
+- Text about Proxmox VMs stays general, no brand names of guest systems. "Proxmox" is a trademark of its owner.
+
+A3. SAFETY RULES (media-studio)
+- Publish, push or create a repository only after an explicit word of Gea.
+- Goose asks before every action (GOOSE_MODE approve; the default of Goose itself is auto = no questions) and is
+  started with "setpriv --no-new-privs", so sudo cannot work unless the user allows it in goose-config, item 3.
+- An API key is typed by the user in goose-config, stored only in ~/.config/goose/secrets.yaml (mode 0600) and never
+  sent to another provider. Never ask for keys or passwords in a chat, never write them into files or commands.
+- No remote access without a decision of the user: SSH is off, Ollama and cs-status listen on localhost only.
+- Downloads are always checked with a checksum. Never disable TLS verification.
+- Before a disk is overwritten: show size, model and serial number and ask. Never offer the running boot stick.
+
+A4. RULES FOR LOCAL AI MODELS (media-studio)
+- Exactly four local choices, all of them understand pictures (vision) and can call tools. Text for the user:
+    test only, works without an extra GPU  |  simple tasks: 8 GB GPU  |  technical and office tasks: 16 GB GPU  |
+    media apps controlled by a local AI: rather 24 GB  |  important projects: a large cloud LLM stays the best choice
+- The models are in one file, usr/share/cs-iso/models.txt. Before every media-studio release check on
+  ollama.com/library if there is a better model per class (vision + tools, fits into the memory of the card with
+  32k context) and update the file, README and manual. mediastudio-config item 10 then offers the new model.
+- Another model by name is possible as a text field, only in the menu of the models, not in the first setup.
+- Always say honestly that small models often give wrong answers that sound convincing.
+
+A5. SOURCE TREE AND BUILD (media-studio)
+- build.sh (on Debian 13 as root, about 15 minutes) makes .iso, studio-imager (Linux, Windows), media-studio-update.tgz and
+  checksums. Placeholders in the files: @PROJECT@, @SUBTITLE@, @VERSION@. File names in the system: /usr/share/cs-iso.
+- config/package-lists = Debian packages, config/includes.chroot = files of the system, config/hooks = steps in the
+  build, cs-status/ and studio-imager/ = Go programs without other libraries, manual/ = manual (content_de.py, content_en.py: change both).
+- Programs in usr/sbin: mediastudio-config (short name cs-config), goose-config, cs-install (does the copy for studio-imager), cs-vm, cs-craft.
+  Services and helpers in usr/lib/cs-iso: cs-firstboot, cs-grow, cs-zfs-setup, cs-welcome, cs-ai-use, cs-status-window.
+- Every text for the user in German and English (function t 'de' 'en' in shell, t(de, en) in Python).
+- media-studio-update.tgz must contain every file that item 10 shall bring to installed systems.
+
+A6. TESTS BEFORE A NEW IMAGE IS USED (media-studio)
+- Size of the image below 2 GiB. Start as CD and as USB stick, UEFI and BIOS. Services: napp-it cs, cs-team, cs-status, OpenZFS.
+- Installation from the live system to a disk and to a stick, first setup there, second start, boot environments, update (10).
+- studio-imager: backup and master to a stick and into an image file, image written to a larger stick (grows), mirror, copies=2.
+- Goose starts, asks, sudo is blocked.
+- Not tested on real hardware until now: NVIDIA cards, RDMA inside media-studio, ISO start with an old BIOS.
+
+A7. LESSONS LEARNED (media-studio)
+- Goose loads npx/uvx for MCP servers by itself, but needs git for it: package git must stay in the image.
+- PdfCraft has more than 200 MCP tools, too many for every model: goose-config gives Goose a short list only.
+- FilmCraft, EffectCraft, GridCraft and PdfCraft know no folder limit for their MCP server. Say so to the user.
+- Writes of an idle system on a USB stick (measured 2026-12-29): 4.6 MB in 5 minutes = 1.3 GB per day.
+- The time to the first answer of Goose without a graphics card is minutes (Qwen 3.5 4B: 207 s on an i7-6700).
+- Shutdown: one VM with 0.1rc3 needed more than 90 s with a black screen. Not found again with 0.1rc5 and 0.1rc6 (9 s, also
+  after 1.6 h of running). As a limit every service gets 20 s at most (system.conf.d/cs-stop.conf), units with an own time
+  like cs-vm@ keep it.
+- Never start xfdesktop with LANGUAGE=en to get English icon names: every program started by an icon would inherit it.
+  cs-icon-names takes the three names out of the translation file instead.
+- cs-install checks and loads everything that can be missing (packages, ZFSBootMenu) before it changes the target. In 0.1rc7 the ext4
+  installation deleted the target and then stopped because of a missing package.
+- An installed ZFS system needs its own hostid in the start file, otherwise pools are not imported at the start.
+
+================================================================================
+PART B  KNOWLEDGE TO HELP USERS OF NAPP-IT MEDIA-STUDIO
+================================================================================
+
+B1. USUAL WAY (media-studio; Ablauf, Erste Schritte, Installieren)
+1. Write media-studio-<version>.iso to a stick of 4 GB or more (studio-imager, balenaEtcher, Rufus in DD mode) = boot stick.
+2. Start the computer from it, Secure Boot off. OpenZFS is built once at the first start (2 to 5 minutes), the stick keeps the module.
+3. First window: "Install". Target: disk, SSD, two disks as mirror, or a second stick (16 GB or more, 32 GB or a USB SSD is better).
+   Enter user and password, type the name of the disk to confirm. All data on the target are deleted. Takes 1 to 3 minutes.
+4. Switch off, remove the boot stick, start from the new disk. First setup: root password, SSH, admin password, "load programs"
+   (Enter = everything, about 4.5 GB), local AI model (Enter = the marked one). All questions come first, then everything is loaded.
+   With an NVIDIA card the driver is offered too. Restart afterwards.
+5. Recommended: a backup with studio-imager on a stick or as an image file, and again after larger changes.
+6. Recommended: enter a large LLM with an API key (goose-config 2) and let the AI help with special setup steps.
+
+B2. MENU mediastudio-config (media-studio; Einstellungen, desktop icon "mediastudio config", as root)
+1 root password, 2 SSH, 3 network, 4 name/language/keyboard/time, 5 import ZFS pool, 6 create SMB share, 7 check RDMA,
+8 admin password and cs-team data on a pool, 9 studio-imager (install, backup, master, images), 10 update system and AI,
+11 local AI (Ollama), 12 boot environments, 13 virtual machines, 14 save/take over settings, 15 load programs, 16 autostart of
+napp-it cs and cs-team on/off. Without questions, for scripts and the AI: mediastudio-config --status
+
+B3. AI ASSISTANT GOOSE AND goose-config (media-studio; KI-Assistent)
+- Goose is a free assistant without an account. It knows this system (/usr/share/cs-iso/ai-help.md) and asks before
+  every action. Read every command, use "Allow once", not "Always allow". Its folder for results: ~/Goose
+- goose-config: 1 local model, 2 large LLM with API key (Anthropic, DeepSeek, Mistral, OpenAI, Google, OpenRouter or an
+  own OpenAI compatible server), 3 safety rules and administrator rights (off by default), 4 connect ArtCraft apps,
+  5 own MCP servers, 6 test the connection, 7 reset. Changes are used after a restart of Goose.
+- ArtCraft over MCP: FilmCraft cuts video, EffectCraft makes titles, PhotoCraft edits photos, GridCraft reads and
+  writes XLSX/CSV, WordCraft DOCX/ODT, PdfCraft PDF, DeckCraft presentations. Switch on only the apps needed now.
+- To control these apps reliably use a large LLM such as DeepSeek 4, Claude 5 (Anthropic) or Mistral Large 4, directly
+  at the provider or over OpenRouter. Texts and file contents Goose works with are then sent to this provider.
+
+B4. WHICH LOCAL AI MODEL FOR WHICH GRAPHICS CARD (media-studio; Ollama, vision, NVIDIA, GPU, lokales Modell)
+  use                                              graphics card   model             download
+  test only, simple questions                      none            Qwen 3.5 4B        3.4 GB  (less than 8 GB RAM: 2B)
+  simple tasks                                      8 GB NVIDIA    Qwen 3.5 9B        6.6 GB
+  technical and office tasks                       16 GB NVIDIA    Ministral 3 14B    9.1 GB
+  media apps controlled by the local AI too        24 GB NVIDIA    Qwen 3.8 27B      18   GB
+  important projects                               -               large cloud LLM    -
+- All of them understand pictures and can use tools. The 4B model reads text in pictures unreliably.
+- Alternative for 16 GB without pictures: gpt-oss 20B (14 GB). Any other model: name as on ollama.com/library.
+- The sizes for the cards are calculated from the size of the models, not yet tested with real NVIDIA cards.
+- Test 2026-12-28 without a graphics card: Qwen 3.5 9B and Ministral 3 8B (small brother of the 14B) both read a
+  screenshot of zpool status correctly (disk FAULTED, pool DEGRADED) and called the right tools. Ministral used wrong
+  options for zpool list: check every command. Ministral 3 14B and Qwen 3.8 27B themselves are not tested yet.
+- AI Helpdesk in napp-it cs and the AI of cs-team use the loaded model automatically, own providers there are kept.
+
+B5. BOOT STICK AND ZFS BOOT DISK (media-studio; Live, Notfall, Speichern)
+- Boot stick (live, from the .iso): changes are only in RAM and gone after power off. For installation, trying out and emergency:
+  it starts every PC, pools of another computer can be imported (item 5) and shared. ZFS pools stay writable.
+- The only thing written to the boot stick: a small partition CSPACKAGES (256 MB) with the finished OpenZFS module, so that the next
+  start takes seconds. ZFSBootMenu (*.EFI) may be put there for an installation without internet.
+- Passwords and autostart on the boot stick: nothing is saved. napp-it cs and cs-team start by themselves, admin gets a new random
+  password at every start (desktop icon "Login data"), SSH is off.
+- Boot stick as server in an emergency: item 5 (import the data pool), item 14 (take over the settings saved on the pool before:
+  passwords, users, shares, network, SSH). Valid until power off. Tip: start the stick once after writing it (keeps the ZFS module).
+- To keep settings, programs or users: install to a disk or a second stick.
+- "Run from RAM" is no option of the installation: on a USB stick reads come from the ZFS cache in RAM, logs and temporary files are
+  in RAM, writes are collected for 30 s. Who wants a system that writes nothing uses the boot stick.
+- Boot stick and system stick are two sticks. One stick cannot be both.
+
+B6. STUDIO-IMAGER (media-studio; Installieren, Backup, Master, Image, klonen, Reservestick, kleinerer Stick)
+- Copies the running system: programs, updates, AI models, OpenZFS module. Backup = also settings, passwords, users, data.
+  Master = without them, the first start asks again (user "user", password "live" until then). Master only for the own house.
+- Target: disk, SSD, stick, mirror of 2 disks, or image file .img.gz. Only free disks are shown. The target may be smaller than the
+  original, the data have to fit. The running system stays unchanged, cs-team stops for the time of the copy.
+- An image is as small as possible and grows at the first start to the size of the disk or stick it was written to.
+- Restore a backup image after a disk failure: start from the boot stick, studio-imager, "Write an image", target = new built-in disk.
+- From a 32 GB stick to a 16 GB stick: start from the 32 GB stick, studio-imager, target = 16 GB stick or image file.
+- "Image of a stick" (plugged in, not running) is 1:1 and needs a target of the same size or larger.
+- copies=2: ZFS stores all blocks twice (not the AI models), repairs single bad sectors on one disk, needs twice the space.
+- Always ZFS with boot menu, starts with UEFI and BIOS. Pool rpool, on USB sticks usbpool. Boot environments: item 12.
+- Never start with a stick and its backup plugged in at the same time.
+
+B7. UPDATE (media-studio; Aktualisieren)
+- Item 10. First the programs of media-studio itself, then the AI model if there is a better one for this class, then Debian, kernel,
+  OpenZFS and the ArtCraft apps. A boot environment with the old state is made before. To go back: press a key in ZFSBootMenu and
+  choose it, or item 12. /home, cs-team data and AI models are not changed by going back.
+- Never run zpool upgrade on rpool or usbpool. Boot stick: write the new .iso, nothing has to be saved.
+- New installation with the old settings: item 14 saves them on a data pool; new system: item 5, then item 14.
+- napp-it cs and cs-team: in napp-it cs, About > Frontend Update, Backend Update, CS Tools Download.
+
+B8. PROXMOX VMS ON MEDIA-STUDIO (cs-vm, Proxmox VM Launcher)
+- Recommended: napp-it cs replication of the Proxmox pool, recursive, "Include regular folders" = /etc/pve, target is a
+  pool of media-studio. Then cs-vm import (item 13): choose snap and VM. Clone = at once and without extra space.
+- cs-vm start asks: test (own NAT network, the original may run), moved (same MAC and IP, original must be off) or
+  copied (new MAC). cs-vm list, stop, view, auto, destroy (deletes only the imported copy). KVM VMs only, no LXC.
+
+B9. PORTS, LOGIN AND FILES (media-studio)
+- napp-it cs https://localhost/   cs-team https://localhost:9004/   status page http://localhost:9010/ (local only)
+- napp-it cs and cs-team: user admin with the password of the first setup. Without one: desktop icon with the login data.
+- Logs: /var/log/cs-zfs-setup.log (OpenZFS), /var/log/cs-nvidia.log (driver). Status as text: sudo cs-status json
+
+B10. PROBLEMS AND ANSWERS (media-studio; Fehler, Hilfe)
+Q: No picture or black screen at the start?     A: Boot menu, entry "English, basic graphics".
+Q: OpenZFS does not work after the start?       A: Secure Boot off, or: sudo mokutil --import /var/lib/dkms/mok.pub
+   and restart. The first build takes 2 to 5 minutes, see /var/log/cs-zfs-setup.log.
+Q: All settings are gone after a restart?       A: Started from the boot stick, it saves nothing. Install first.
+Q: Goose answers slowly or wrongly?             A: Small local model without graphics card. Use goose-config 2.
+Q: Goose says it cannot use sudo?               A: This is intended. Run the command in the console or allow
+   administrator rights for a while in goose-config 3, and switch them off again.
+Q: The local model does not use the NVIDIA card? A: Restart after the driver was installed; check with nvidia-smi.
+Q: Not enough space for programs or models?     A: Use a larger disk or stick, or store models on a pool.
+Q: Which stick for the system?                  A: 32 GB brand stick, better a USB SSD. Boot stick: any from 4 GB. Cheap sticks are slow and wear out.
+Q: A pool of another system is not imported?    A: Item 5. "zpool import -f" only if the other system is switched off.

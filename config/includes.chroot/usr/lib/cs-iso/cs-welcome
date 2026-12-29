@@ -9,20 +9,26 @@ for f in /usr/share/cs-iso/desktop/*.desktop; do
 done
 /usr/sbin/goose-config setup >/dev/null 2>&1 &   # AI assistant: first settings, present local model, newest rules
 busy() { for u in cs-zfs-setup napp-it_cs cs-firstboot cs-team-start; do case $(systemctl is-active $u) in activating) return 0 ;; esac; systemctl list-jobs --no-legend 2>/dev/null | grep -q "$u" && return 0; done; return 1; }
-if [ ! -f /var/lib/cs-iso/config.done ]; then   # first start: questions in a terminal, then the menu
-    xfce4-terminal --geometry=112x36 --title="mediastudio-config" -x sudo --preserve-env=LANG /usr/sbin/mediastudio-config --first &
+LIVE=0; [ -d /run/live/medium ] && LIVE=1; DONE=$LIVE; [ -f /var/lib/cs-iso/config.done ] && DONE=1
+if [ $LIVE = 1 ]; then   # boot stick: install the system, or only look around / emergency
+    zenity --question --icon-name=drive-harddisk --width=560 --title="napp-it @PROJECT@" \
+        --ok-label="$(t 'Installieren (empfohlen)' 'Install (recommended)')" --cancel-label="$(t 'Live / Notfall' 'Live / emergency')" \
+        --text="$(t '<b>Willkommen bei napp-it @PROJECT@</b>\n\nDas ist das Live-System. Es speichert nichts und dient zum Ausprobieren, für Notfälle und zum Installieren.\n\n<b>Installieren:</b> auf eine Platte, SSD oder einen zweiten Stick, mit ZFS und Bootmenü. Dauert wenige Minuten. Passwörter und Programme kommen danach, beim ersten Start von dort.' '<b>Welcome to napp-it @PROJECT@</b>\n\nThis is the live system. It saves nothing and is made for trying it out, for emergencies and for the installation.\n\n<b>Install:</b> to a disk, SSD or a second stick, with ZFS and a boot menu. Takes a few minutes. Passwords and programs follow afterwards, at the first start from there.')" && exec studio-imager
+elif [ $DONE = 0 ]; then   # first start of the installed system: questions in a terminal, then the menu
+    xfce4-terminal --geometry=112x36 --title="mediastudio-config" -x sudo -p "$(t 'Ersteinrichtung. Bitte das Passwort des Benutzers %u eingeben (die Eingabe bleibt unsichtbar): ' 'First setup. Please enter the password of the user %u (it stays invisible): ')" --preserve-env=LANG /usr/sbin/mediastudio-config --first &
+    sleep 5; while [ ! -f /var/lib/cs-iso/config.done ] && pgrep -f 'mediastudio-config --first' >/dev/null; do sleep 2; done   # the start page must not cover the questions
 fi
-if busy && [ -f /var/lib/cs-iso/config.done ]; then
+if busy && [ $DONE = 1 ]; then
     ( while busy; do
         case $(cat /run/cs-iso/zfs.state 2>/dev/null) in
-            build)   echo "# $(t 'OpenZFS wird einmalig fuer diesen Kernel gebaut, das dauert einige Minuten.' 'OpenZFS is being built for this kernel, this takes some minutes.')" ;;
+            build)   echo "# $(t 'OpenZFS wird einmalig für diesen Kernel gebaut, das dauert einige Minuten.' 'OpenZFS is being built for this kernel, this takes some minutes.')" ;;
             package) echo "# $(t 'OpenZFS wird installiert.' 'OpenZFS is being installed.')" ;;
             *)       echo "# $(t 'napp-it cs und cs-team werden gestartet.' 'napp-it cs and cs-team are starting.')" ;;
         esac; sleep 2
       done ) | zenity --progress --pulsate --auto-close --no-cancel --width=480 --title="napp-it @PROJECT@" --text="..." 2>/dev/null
 fi
 case $(cat /run/cs-iso/zfs.state 2>/dev/null) in
-    secureboot) zenity --warning --width=480 --title="OpenZFS" --text="$(t 'Secure Boot laesst das OpenZFS-Modul nicht zu. Bitte Secure Boot im BIOS/UEFI ausschalten oder den Schluessel eintragen: sudo mokutil --import /var/lib/dkms/mok.pub' 'Secure Boot refuses the OpenZFS module. Please switch off Secure Boot in the BIOS/UEFI or enrol the key: sudo mokutil --import /var/lib/dkms/mok.pub')" & ;;
+    secureboot) zenity --warning --width=480 --title="OpenZFS" --text="$(t 'Secure Boot lässt das OpenZFS-Modul nicht zu. Bitte Secure Boot im BIOS/UEFI ausschalten oder den Schlüssel eintragen: sudo mokutil --import /var/lib/dkms/mok.pub' 'Secure Boot refuses the OpenZFS module. Please switch off Secure Boot in the BIOS/UEFI or enrol the key: sudo mokutil --import /var/lib/dkms/mok.pub')" & ;;
     error) zenity --warning --width=480 --title="OpenZFS" --text="$(t 'OpenZFS konnte nicht eingerichtet werden. Protokoll: /var/log/cs-zfs-setup.log' 'OpenZFS could not be set up. Log: /var/log/cs-zfs-setup.log')" & ;;
 esac
 while busy; do sleep 2; done   # the start page comes when napp-it cs and cs-team are ready

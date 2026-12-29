@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=studio-imager
+Comment=Install, clone, make and write images
+Comment[de]=Installieren, klonen, Images erstellen und schreiben
+Exec=studio-imager
+Icon=/usr/share/cs-iso/icons/studio-imager.svg
+Terminal=false
+Categories=System;
+StartupWMClass=studio-imager

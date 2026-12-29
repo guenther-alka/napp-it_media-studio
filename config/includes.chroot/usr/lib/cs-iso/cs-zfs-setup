@@ -1,8 +1,8 @@
 #!/bin/sh
 # cs-zfs-setup: make sure that the OpenZFS module for the running kernel is there
 #   1. module exists: nothing to do   2. package zfs-modules-<kernel>.deb found: install it   3. build it with dkms (no internet)
-#   The package may be added by the user: folder "packages" on the boot stick (Rufus ISO mode) or on a partition/stick labelled CSPACKAGES.
-#   After a build the package is made here: /var/lib/cs-iso/zfs-modules-<kernel>.deb
+#   After a build the package is kept: installed system /var/lib/cs-iso, boot stick: small partition CSPACKAGES behind the image (or the folder "packages",
+#   stick made in the ISO mode of Rufus). Nothing else is ever written to the boot stick. The user may put ZFSBootMenu (*.EFI) there too, for an installation without internet.
 PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH
 K=$(uname -r); S=/run/cs-iso; mkdir -p $S; chmod 755 $S
 L=/var/log/cs-zfs-setup.log; T0=$(cut -d. -f1 /proc/uptime)
@@ -11,9 +11,24 @@ st()  { echo "$1" > $S/zfs.state; }
 have() { modinfo -k "$K" zfs >/dev/null 2>&1; }
 end() { log "$2, $(( $(cut -d. -f1 /proc/uptime) - T0 )) s"; st "$1"; }
 
+keep() {   # live system on a USB stick: the package on the stick, so that the next start takes seconds and not minutes
+    m=/run/live/medium; s=$(findmnt -no SOURCE $m); d=$(lsblk -no PKNAME "$s" 2>/dev/null | head -1); d=/dev/${d:-$(basename "$s")}; p=/dev/disk/by-label/CSPACKAGES
+    if [ "$(findmnt -no FSTYPE $m)" = vfat ]; then mount -o remount,rw $m && mkdir -p $m/packages && cp "$1" $m/packages/; sync; mount -o remount,ro $m; return; fi
+    if [ ! -e $p ]; then
+        [ "$(lsblk -dno TRAN,TYPE,RO "$d" | xargs)" = "usb disk 0" ] || return   # CD, VM or disk: nothing
+        e=$(( $(isosize "$d") / 512 )); for x in /sys/class/block/$(basename "$d")/*/start; do [ -f "$x" ] && y=$(( $(cat "$x") + $(cat "${x%start}size") )) && [ $y -gt $e ] && e=$y; done
+        e=$(( (e + 2047) / 2048 * 2048 )); [ $(( $(cat /sys/class/block/$(basename "$d")/size) - e )) -gt 524288 ] || return
+        echo "start=$e, size=256MiB, type=c" | sfdisk --append --no-reread --force "$d" || return
+        partx -u "$d" 2>/dev/null; udevadm settle; n=$(lsblk -lnbo NAME,START "$d" | awk -v e=$e '$2==e{print $1}'); [ -b "/dev/$n" ] || return
+        mkfs.vfat -n CSPACKAGES "/dev/$n" || return; udevadm trigger "/dev/$n"; udevadm settle; p=/dev/$n
+    fi
+    mkdir -p $S/pkg; mount $p $S/pkg && cp "$1" $S/pkg/; umount $S/pkg; sync
+}
+
 W=module
 if ! have; then
     X=/run/cs-iso/pkg; if [ -d /run/live/medium ] && [ -e /dev/disk/by-label/CSPACKAGES ]; then mkdir -p $X; mount -o ro,nosuid,nodev /dev/disk/by-label/CSPACKAGES $X 2>> $L; fi
+    for f in /run/live/medium/packages/*.[eE][fF][iI] $X/*.[eE][fF][iI]; do [ -s "$f" ] && mkdir -p /var/lib/cs-iso && cp "$f" /var/lib/cs-iso/zfsbootmenu.EFI; done
     for d in /run/live/medium/packages $X/packages $X /usr/share/cs-iso/packages; do
         P=$d/zfs-modules-$K.deb; [ -f "$P" ] || continue
         st package; log "install $P"; W=package
@@ -45,5 +60,6 @@ if [ "$W" = build ]; then   # package of the module just built, for the next sta
     cp "$(modinfo -k "$K" -F filename zfs)" "$(modinfo -k "$K" -F filename spl)" $D/
     printf 'Package: zfs-modules-%s\nVersion: %s\nArchitecture: amd64\nMaintainer: built on this computer\nDescription: OpenZFS kernel modules for Linux %s\n' "$K" "$(cat /sys/module/zfs/version)" "$K" > $P/DEBIAN/control
     chmod 755 $P; dpkg-deb -Zxz --root-owner-group -b $P "/var/lib/cs-iso/zfs-modules-$K.deb" >> $L 2>&1; rm -rf $P
+    [ -d /run/live/medium ] && keep "/var/lib/cs-iso/zfs-modules-$K.deb" >> $L 2>&1
 fi
 exit 0

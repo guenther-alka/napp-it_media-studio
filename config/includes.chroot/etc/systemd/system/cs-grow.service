@@ -1,0 +1,12 @@
+[Unit]
+Description=napp-it @PROJECT@: system from an image file grows to the size of the disk (once)
+ConditionPathExists=/var/lib/cs-iso/grow
+After=local-fs.target
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/cs-iso/cs-grow
+
+[Install]
+WantedBy=multi-user.target
