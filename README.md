@@ -4,9 +4,20 @@
 
 Linux media workstation, video server, team cloud and NAS on ZFS, ready in a few minutes.
 
-Start a Debian 13 live system from a USB stick and install it from there to a disk, an SSD or a second stick. The result is a media workstation and, at the same time, an SMB / SMB Direct (RDMA) video server and ZFS NAS, always on ZFS with a boot menu: every update can be undone. **Status: release candidate.**
+Start a Debian 13 live system from a USB stick and install it from there to a disk, an SSD or a second stick. The result is a media workstation and, at the same time, an SMB / SMB Direct (RDMA) video server and ZFS NAS, always on ZFS with a boot menu: every update can be undone.
 
 **Download:** [Releases](https://github.com/guenther-alka/napp-it_media-studio/releases) · **Manual (PDF):** [English](https://www.napp-it.org/pdf/napp-it_media-studio_en.pdf) · [Deutsch](https://www.napp-it.org/pdf/napp-it_media-studio_de.pdf)
+
+## Status
+
+- **Stable:** Debian 13 and OpenZFS
+- **Mature, in use for years:** the web GUI napp-it cs
+- **Release candidate:** cs-team with its SMB server
+- **Release candidate, new and so far only tested in virtual machines:** installation and `studio-imager`
+- **Partly alpha:** ArtCraft media apps
+- **Not yet tested:** different RDMA cards, NVIDIA cards
+
+As always, keep a separate backup of important data.
 
 ## What is inside
 
