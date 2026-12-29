@@ -1,0 +1,20 @@
+[Unit]
+Description=SMB shares of other servers (mediastudio-config, item 17)
+Wants=network-online.target
+After=network-online.target rdma-load-modules@rdma.service
+ConditionDirectoryNotEmpty=/etc/cs-smb
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/cs-smb up
+ExecStop=/usr/sbin/cs-smb down
+TimeoutStartSec=300
+TimeoutStopSec=20
+# server not there yet: try again
+Restart=on-failure
+RestartSec=20
+
+[Install]
+WantedBy=multi-user.target

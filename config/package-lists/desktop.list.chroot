@@ -59,4 +59,12 @@ blueman
 colord
 xiccd
 python3-yaml
+cups
+cups-client
+cups-filters
+cups-pk-helper
+avahi-daemon
+libnss-mdns
+ipp-usb
+system-config-printer
 git

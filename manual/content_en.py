@@ -152,7 +152,9 @@ a(('table', [('Item', 'Function'),
  ('13', 'Start virtual machines from a Proxmox replication (chapter 10).'),
  ('14', 'Save settings and take them over on a new system (9.2).'),
  ('15', 'Load programs: media apps, web apps, AI assistant.'),
- ('16', 'Switch the autostart of napp-it cs and cs-team on and off. Without napp-it cs its jobs do not run either, without cs-team there are no SMB shares.')], [2, 15]))
+ ('16', 'Switch the autostart of napp-it cs and cs-team on and off. Without napp-it cs its jobs do not run either, without cs-team there are no SMB shares.'),
+  ('17', 'Connect SMB shares of other servers, with an RDMA card over SMB Direct (5.10).'),
+  ('18', 'Set up printers, test page, additional drivers (5.11).')], [2, 15]))
 
 a(('h1', '5. Functions'))
 a(('h2', '5.1 ZFS storage with napp-it cs'))
@@ -173,7 +175,7 @@ a(('note', '<b>Everybody in the network can read, change and delete files in a g
 a(('h2', '5.3 SMB Direct (RDMA)'))
 a(('p', 'With SMB Direct the network card does the transport. This relieves the CPU and gives a much higher throughput when large files are read. The drivers are included:'))
 a(('table', [('Manufacturer', 'Cards', 'Kind'), ('Chelsio', 'T4, T5, T6', 'iWARP, works with every switch'), ('Mellanox / NVIDIA', 'from ConnectX-3', 'RoCE, needs a practically lossless network'), ('Intel', 'E810, E820, X722', 'RoCE or iWARP')], [4, 5, 8]))
-a(('ul', ['cs-team uses a suitable card by itself. <b>mediastudio-config, item 7</b> shows whether RDMA is active.', 'A Windows client needs Windows 11 Pro for Workstations, Enterprise or a Windows Server. macOS does not support SMB Direct.', 'media-studio itself is an SMB Direct server but no SMB Direct client: the kernel of Debian has the client part switched off. Normal SMB to other servers works.', 'Signing and encryption have to be off on the client, otherwise cs-team uses normal SMB. How to do that is described in chapter 20.8 of the cs-team manual, together with all measurements.']))
+a(('ul', ['cs-team uses a suitable card by itself. <b>mediastudio-config, item 7</b> shows whether RDMA is active.', 'A Windows client needs Windows 11 Pro for Workstations, Enterprise or a Windows Server. macOS does not support SMB Direct.', 'One media-studio can also work as an SMB Direct client of another one (5.10).', 'Signing and encryption have to be off on the client, otherwise cs-team uses normal SMB. How to do that is described in chapter 20.8 of the cs-team manual, together with all measurements.']))
 a(('h2', '5.4 Team cloud and LDAP server'))
 a(('p', 'cs-team offers calendar, files, text, calc, tasks and chat at <b>https://IP-address:9004/</b>. Users and groups are used for the SMB shares too. If you want, cs-team works as an LDAP server where other computers can sign in as well.'))
 a(('img', 'csteam', 'cs-team after the sign in, with the ArtCraft web apps on the left'))
@@ -220,6 +222,15 @@ a(('ul', ['<b>Messages</b> names errors of system, pools and disks in plain word
 a(('h2', '5.9 Other programs'))
 a(('p', 'Also included are Bluetooth, color profiles for monitors (Settings > Color Profiles), exiftool for metadata, 7zip, and testdisk and ddrescue for data recovery. Everything else of Debian can be loaded in the console:'))
 a(('code', 'sudo apt update\nsudo apt install cups system-config-printer     # printing\nsudo apt install obs-studio                     # record the screen, streaming\nsudo apt install nut                            # monitor a UPS'))
+a(('h2', '5.10 Workgroup: connect shares of other servers'))
+a(('p', 'One media-studio is the server, the others work on its shares, with RDMA cards over SMB Direct. <b>mediastudio-config, item 17</b> connects a share as a folder in /media. This also works with cs-team on other systems, Samba or Windows.'))
+a(('ol', ['<b>Network:</b> give the RDMA cards static addresses in a network of their own (item 3), for example 10.10.10.1 for the server and 10.10.10.2 for the first workstation, MTU 9000 everywhere.', '<b>Server:</b> create a pool and a share with item 6.', '<b>Workstation:</b> item 17, then 1. Enter the address of the RDMA card of the server, then choose the share.', '<b>SMB Direct client:</b> set it up with Enter at the first time. This loads 150 MB and takes about 2 minutes.']))
+a(('p', 'The connection comes back by itself after every restart, also if the server starts later. The folder is on the left in the file manager. Item 17 shows whether SMB Direct or normal SMB is used. Measured between two media-studio systems with Chelsio T6225 (25G), reading with 8 requests of 1 MB: 2.98 GB/s with SMB Direct and 1.58 GB/s with normal SMB.'))
+a(('note', '<b>After a kernel update the SMB Direct client has to be built again</b>, because Debian does not include it. Item 10 does this during the update. If Debian was updated in another way, use item 17, then 3. Until then the connection goes on with normal SMB.'))
+a(('h2', '5.11 Printing'))
+a(('p', 'Network printers with AirPrint or IPP, that is nearly every device of the last ten years, and most USB printers need no driver. They appear by themselves in the print dialog of the programs. To set them up permanently and choose a default:'))
+a(('ul', ['On the desktop: <b>Applications > Settings > Print Settings</b>.', 'In the text menu, also over SSH: <b>mediastudio-config, item 18</b>. It looks for printers, takes an IP address too and prints a test page.', 'Older printers need a driver: item 18, then 3. You can choose HP or Epson, Canon, Brother, Samsung and others.']))
+a(('p', 'Your own printer is not shared in the network.'))
 a(('h1', '6. Operation'))
 a(('h2', '6.1 Boot stick in an emergency'))
 a(('p', 'If a computer fails, the boot stick starts any other PC, choose <b>Live / emergency</b> in the dialog:'))
@@ -388,6 +399,7 @@ a(('table', [('Problem', 'Solution'),
  ('A share does not appear', 'Wait about 40 seconds. Check in cs-team under Settings > SMB whether the SMB server is running.'),
  ('Guest access is refused', 'Set the admin password with mediastudio-config (this switches the account guest on). Windows 11 allows guest access only after you have enabled it, then sign in with guest / guest.'),
  ('SMB Direct is not used', 'mediastudio-config, item 7. Switch signing and encryption off on the client (cs-team manual 20.8).'),
+ ('Connection is only SMB after an update', 'The new kernel needs a new SMB Direct client: mediastudio-config, item 17, then 3 (5.10).'),
  ('The stick shows 0 bytes', 'The controller of the stick is broken, use another stick.')], [5.5, 11.5]))
 
 a(('h1', '14. Licenses and status'))

@@ -142,7 +142,7 @@ master_clean() {   # $1 = root of the copy: no passwords, keys, identity, users 
     find $P/opt/cs-team-data $P/home $P/root/.ssh $P/root/.cache $P/root/.config $P/var/lib/ollama/.ollama $P/var/lib/live/config -mindepth 1 -delete 2>/dev/null
     find $P$I -type f ! -name 'zfs-modules-*' ! -name 'zfsbootmenu*' -delete 2>/dev/null
     rm -f $P/etc/ssh/ssh_host_* $P/etc/ssh/sshd_config.d/10-cs-config.conf $P/var/lib/dkms/mok.key $P/etc/NetworkManager/system-connections/* $P/var/lib/NetworkManager/*lease* $P/root/.bash_history $P/etc/zfs/zpool.cache
-    rm -f $P/etc/sudoers.d/live $P/usr/share/polkit-1/rules.d/sudo_on_live.rules $P/etc/lightdm/lightdm.conf.d/50-cs-autologin.conf $P/etc/systemd/system/multi-user.target.wants/ssh.service $P/etc/systemd/system/sshd.service
+    rm -rf $P/etc/cs-smb $P/etc/cups/printers.conf* $P/etc/cups/ppd/* $P/etc/cups/ssl/* $P/etc/cups/lpoptions $P/var/spool/cups/[acd]* $P/var/cache/cups/*; rm -f $P/etc/systemd/system/multi-user.target.wants/cs-smb.service $P/etc/sudoers.d/live $P/usr/share/polkit-1/rules.d/sudo_on_live.rules $P/etc/lightdm/lightdm.conf.d/50-cs-autologin.conf $P/etc/systemd/system/multi-user.target.wants/ssh.service $P/etc/systemd/system/sshd.service
     [ -c $P/etc/systemd/system/multi-user.target.wants/napp-it_cs.service ] && rm -f $P/etc/systemd/system/multi-user.target.wants/napp-it_cs.service
     find $P/var/log -type f -exec truncate -s 0 {} + 2>/dev/null; [ -d $P/etc ] && echo @PROJECT@ > $P/etc/hostname
     python3 - "$P/etc" "$(getent passwd 1000 | cut -d: -f1)" <<'EOF' || fail master

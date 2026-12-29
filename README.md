@@ -18,6 +18,7 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 - **Team cloud:** multi-user text, calc, calendar, chat and ticket system
 - **SMB Direct server** for RDMA network cards (25 to 100G)
   - optimized for video editing, also on a Mac without RDMA
+  - workgroup: one media-studio as the server, the others connect with SMB Direct
   - Windows-alike ACL with inheritance and SID as ACL reference
   - ZFS snaps as Previous Versions, server-side copy for large files
 - **User management:** LDAP server with groups in groups
@@ -43,6 +44,7 @@ As always, keep a separate backup of important data.
 ## What is inside
 
 - **Desktop:** XFCE, Firefox, VLC, ffmpeg, Midnight Commander
+- **Printing:** CUPS. Network printers (AirPrint, IPP) and most USB printers are found without a driver; `mediastudio-config`, item 18, sets up a printer and loads additional drivers for older ones. Nothing is shared in the network
 - **ArtCraft apps:** FilmCraft (video editor), EffectCraft (motion graphics) and PhotoCraft (photos) as icons on the desktop, loaded from the internet at the first start or with the first click. The ArtCraft Launcher loads all other apps. WordCraft, GridCraft, DeckCraft, PdfCraft, DesignCraft, PhotoCraft, FilmCraft, EffectCraft and SoundCraft are loaded as web versions for the browser and cs-team
 - **napp-it cs tools:** cs-sync, cs-stream, cs-send, cs-freeze4snap, cs-sleeper, cs-console, cs-s3gateway and cs-aihelp (AI Helpdesk) are included, cs-imageindex is loaded with the web apps
 - **NVIDIA cards:** the free driver works at once. If `mediastudio-config` finds an NVIDIA card while loading the programs, it offers the NVIDIA driver from Debian (150 MB, Secure Boot off, not yet tested on real hardware)
@@ -145,6 +147,7 @@ Passed-through cards are not taken over, ISO files have to be copied to `/<pool>
 ## SMB shares and cs-team data
 
 - `mediastudio-config`, item 6 creates a ZFS share. Default: open for everybody in the network (`guest` / `guest`, no signing, no encryption, fastest way for a protected editing network), or only for cs-team users with password and ACL. Change it per share in cs-team: Settings > SMB. Without a share nothing is open.
+- **Workgroup:** `mediastudio-config`, item 17, connects a share of another server (media-studio, cs-team, Samba, Windows) as a folder in `/media`, also after every restart. If both computers have an RDMA card, it offers the SMB Direct client: Debian builds its kernel without it, so `cs-smb` compiles the module `cifs` from the Debian source of the installed kernel (150 MB download, 2 minutes, once). **A new kernel needs a new module:** item 10 builds it after an update, otherwise item 17. Until then the connection uses normal SMB. Measured between two media-studio systems with Chelsio T6225 (25G), reading with 8 requests of 1 MB: 2.98 GB/s with SMB Direct, 1.58 GB/s with normal SMB.
 - cs-team works without a ZFS pool, its data are in `/opt/cs-team-data` on the system disk. For many data move them to a data pool: `mediastudio-config`, item 8.
 
 ## Updates
@@ -178,7 +181,7 @@ After about 15 minutes `/root/iso-out` has `media-studio-<version>.iso`, `studio
 
 The manual is made with `manual/build_manual.py de out.pdf` (or `en`); it needs Python with reportlab and the DejaVu fonts (Debian package fonts-dejavu) in `manual/fonts`.
 
-`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.2rc3`), item 10 compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
+`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.2rc4`), item 10 compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
 
 ## Licenses
 

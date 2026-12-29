@@ -1,0 +1,93 @@
+#!/bin/bash
+# cs-smb: use SMB shares of another server (media-studio, cs-team, Samba, Windows), with SMB Direct if there is an RDMA card on both sides
+#   cs-smb menu   list   add NAME SERVER SHARE USER PASSWORDFILE   del NAME   up   down   build [KERNEL]   update
+# Debian builds its kernel without the client part of SMB Direct (CONFIG_CIFS_SMB_DIRECT). "build" compiles only the module cifs from the source package of
+# exactly the installed kernel with this part switched on: /lib/modules/KERNEL/updates/cs/cifs.ko. A new kernel needs a new module: "update" does that
+# (mediastudio-config, item 10). Without the module the connection works with normal SMB.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH; C=/etc/cs-smb; L=/var/log/cs-smb.log
+[ "$(id -u)" = 0 ] || exec sudo --preserve-env=LANG "$0" "$@"
+[ -n "$LANG" ] || . /etc/default/locale 2>/dev/null
+case "$LANG" in de*) DE=1 ;; *) DE=0 ;; esac
+t() { if [ $DE = 1 ]; then echo "$1"; else echo "$2"; fi; }
+ask() { local a; read -r -p "$1" a || a=; echo "$a"; }
+ko() { echo "/lib/modules/${1:-$(uname -r)}/updates/cs/cifs.ko"; }
+active() { rdma link show 2>/dev/null | grep -q 'state ACTIVE'; }   # an RDMA card with link
+card_to() {   # is the way to server $1 a network card with RDMA?
+    local d; d=$(ip -o route get "$(getent ahostsv4 "$1" | awk '{print $1; exit}')" 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p'); [ -n "$d" ] && rdma link show 2>/dev/null | grep 'state ACTIVE' | grep -q "netdev $d "; }
+loaded() { [ -d /sys/module/cifs ] || return 1; [ "$(cat /sys/module/cifs/srcversion 2>/dev/null)" = "$(modinfo -F srcversion "$(ko)" 2>/dev/null)" ]; }
+ready() {   # module with SMB Direct in use or usable
+    [ -f "$(ko)" ] || return 1; loaded && return 0; [ -d /sys/module/cifs ] && { rmmod cifs 2>/dev/null || return 1; }; modprobe cifs 2>/dev/null; loaded; }
+
+build() {
+    local k=${1:-$(uname -r)} v m W=/var/cache/cs-smb S; [ -d /lib/modules/$k/build ] || { t "Kernel $k: linux-headers fehlt." "Kernel $k: linux-headers is missing."; return 1; }
+    v=$(dpkg-query -W -f '${Version}' linux-image-$k 2>/dev/null); m=$(echo "$k" | cut -d. -f1,2); [ -n "$v" ] || { echo "linux-image-$k ?"; return 1; }
+    [ "$(df -m --output=avail /var/cache | tail -1)" -gt 700 ] || { t 'Zu wenig Platz, 700 MB noetig.' 'Not enough space, 700 MB needed.'; return 1; }
+    t "SMB-Direct-Client fuer Kernel $k: Quelltext laden (150 MB) und bauen, etwa 2 Minuten ..." "SMB Direct client for kernel $k: load the source (150 MB) and build it, about 2 minutes ..."
+    rm -rf $W; mkdir -p $W/s && chmod 755 $W && cd $W || return 1; echo "== $(date '+%F %T') build $k, linux-source-$m $v" >> $L
+    { apt-get download linux-source-$m=$v || { apt-get update && apt-get download linux-source-$m=$v; }; } >> $L 2>&1 || { t "Der Quelltext $v ist nicht zu laden (Internet? sonst zuerst Punkt 10, neuer Kernel)." "The source $v cannot be loaded (internet? otherwise first item 10, new kernel)."; cd /; rm -rf $W; return 1; }
+    { dpkg-deb --fsys-tarfile linux-source-*.deb | tar -xO --wildcards '*/linux-source-*.tar.xz' | tar -xJ -C s --strip-components=1 --wildcards '*/fs/smb/*' '*/fs/nls/*' '*/fs/*.h' '*/scripts/asn1_compiler.c' '*/include/linux/asn1*.h'; } >> $L 2>&1; rm -f linux-source-*.deb; S=$W/s/fs/smb/client
+    # The client counts wrong if an IOMMU merges memory pages: reads fail with "ib_map_mr_sg failed". Use the number of merged entries
+    python3 - $S/smbdirect.c >> $L 2>&1 <<'EOF' || { t 'Die Korrektur passt nicht zu diesem Kernel, nichts gebaut.' 'The fix does not fit this kernel, nothing built.'; cd /; rm -rf $W; return 1; }
+import re, sys
+p = sys.argv[1]; s = open(p).read(); i = s.find('smbd_register_mr(struct')
+m = re.compile(r'(\n\trc = ib_dma_map_sg\(.*?\n\t}\n)(.*?)ib_map_mr_sg\((.*?)smbdirect_mr->sgt\.nents(, NULL, PAGE_SIZE\);\n\tif \(rc != )smbdirect_mr->sgt\.nents\)', re.S).search(s, i)
+if i < 0: sys.exit('smbd_register_mr not found')
+if not m:
+    if 'smbdirect_mr->sgt.nents, NULL, PAGE_SIZE' in s[i:]: sys.exit('pattern changed')
+    print('fix not needed any more'); sys.exit(0)
+s = s[:m.start()] + m.group(1) + '\tmapped = rc;\n' + m.group(2) + 'ib_map_mr_sg(' + m.group(3) + 'mapped' + m.group(4) + 'mapped)' + s[m.end():]
+j = s.index('{', i); open(p, 'w').write(s[:j + 1] + '\n\tint mapped;' + s[j + 1:]); print('fix applied')
+EOF
+    if gcc -O2 -Is/include -o asn1c s/scripts/asn1_compiler.c >> $L 2>&1 && for x in $S/*.asn1; do ./asn1c $x $x.c $x.h >> $L 2>&1; done &&
+        make -j"$(nproc)" -C /lib/modules/$k/build M=$S CONFIG_CIFS=m CONFIG_CIFS_SMB_DIRECT=y KCFLAGS=-DCONFIG_CIFS_SMB_DIRECT=1 modules >> $L 2>&1 && nm $S/cifs.ko | grep -q smbd_register_mr; then
+        strip --strip-debug $S/cifs.ko; install -D -m 644 $S/cifs.ko "$(ko $k)"; depmod $k; cd /; rm -rf $W; t "Fertig: Kernel $k kann SMB Direct als Client." "Done: kernel $k can use SMB Direct as a client."; echo "== ok" >> $L; return 0
+    fi
+    cd /; rm -rf $W; t "Fehler beim Bauen, siehe $L. Normales SMB geht weiter." "Error while building, see $L. Normal SMB still works."; return 1
+}
+update() {   # after an update: every installed kernel gets its module, only if SMB Direct was used here before
+    local k; [ -f $C/rdma ] || return 0; for k in $(ls /boot/vmlinuz-* | sed 's|.*/vmlinuz-||'); do [ -f "$(ko $k)" ] || build $k; done; }
+
+trans() { grep " $1 cifs " /proc/mounts | grep -q ',rdma' && echo 'SMB Direct' || echo 'SMB'; }
+mount1() {   # $1 = name: with SMB Direct if possible, otherwise with normal SMB
+    local SERVER SHARE M U O e d=; . $C/$1.conf || return 1; M=/media/$1; mountpoint -q $M && return 0; mkdir -p $M; U=$(getent passwd 1000 | cut -d: -f1)
+    timeout 4 bash -c "exec 3<>/dev/tcp/$SERVER/445" 2>/dev/null || { t "$1: $SERVER antwortet nicht." "$1: $SERVER does not answer."; return 1; }
+    O=credentials=$C/$1.cred,vers=3.1.1,uid=${U:-0},gid=${U:-0},file_mode=0664,dir_mode=0775,nosuid,nodev
+    if card_to $SERVER; then
+        if ready; then timeout 30 mount -t cifs "//$SERVER/$SHARE" $M -o $O,rdma >> $L 2>&1 && { echo "$1: $M  (SMB Direct)"; return 0; }
+            d=1
+        else t "$1: Der SMB-Direct-Client fehlt fuer diesen Kernel: mediastudio-config, Punkt 17." "$1: The SMB Direct client is missing for this kernel: mediastudio-config, item 17."; fi; fi
+    e=$(timeout 30 mount -t cifs "//$SERVER/$SHARE" $M -o $O 2>&1) || { echo "$1: $e" | head -1; return 1; }
+    [ -z "$d" ] || t "$1: SMB Direct geht mit $SERVER nicht, es wird normales SMB benutzt." "$1: SMB Direct does not work with $SERVER, normal SMB is used."; echo "$1: $M  (SMB)"
+}
+umount1() { local M=/media/$1; mountpoint -q $M || return 0; timeout 15 umount $M 2>/dev/null || umount -f -l $M; }
+names() { ls $C/*.conf 2>/dev/null | sed 's|.*/||; s|\.conf$||'; }
+up() { local n r=0; for n in $(names); do mount1 $n || r=1; done; return $r; }
+down() { local n; for n in $(names); do umount1 $n; done; }
+list() { local n SERVER SHARE; for n in $(names); do . $C/$n.conf; echo "$n  //$SERVER/$SHARE  $(mountpoint -q /media/$n && echo "/media/$n, $(trans /media/$n)" || t 'nicht verbunden' 'not connected')"; done; }
+add() {   # name server share user passwordfile
+    [[ $1 =~ ^[A-Za-z0-9_-]{1,40}$ && $2 =~ ^[A-Za-z0-9.-]+$ && $3 =~ ^[A-Za-z0-9\ ._\$-]+$ ]] || { t 'Name, Server oder Freigabe ungueltig.' 'Name, server or share is not valid.'; return 1; }
+    mkdir -p $C; chmod 700 $C; umount1 $1; printf 'SERVER=%q\nSHARE=%q\n' "$2" "$3" > $C/$1.conf; (umask 077; printf 'username=%s\npassword=%s\n' "$4" "$(head -1 "$5")" > $C/$1.cred)
+    if mount1 $1; then systemctl -q enable cs-smb.service; return 0; fi; rm -f $C/$1.conf $C/$1.cred; rmdir /media/$1 2>/dev/null; return 1; }
+del() { [ -f $C/$1.conf ] || { t 'Unbekannt.' 'Unknown.'; return 1; }; umount1 $1; rm -f $C/$1.conf $C/$1.cred; rmdir /media/$1 2>/dev/null; [ -n "$(names)" ] || systemctl -q disable cs-smb.service; t 'Entfernt.' 'Removed.'; }
+
+new() {
+    local s u p f a n i S
+    t 'Adresse des Servers. Mit SMB Direct die Adresse seiner RDMA-Karte, zum Beispiel 10.10.10.1' 'Address of the server. For SMB Direct the address of its RDMA card, for example 10.10.10.1'
+    s=$(ask "$(t 'Server (leer = zurueck): ' 'Server (empty = back): ')"); [ -n "$s" ] || return
+    u=$(ask "$(t 'Benutzer' 'User') [guest]: "); u=${u:-guest}; if [ "$u" = guest ]; then p=guest; else read -r -s -p "$(t 'Passwort: ' 'Password: ')" p; echo; fi
+    f=$(mktemp); chmod 600 $f; printf 'username=%s\npassword=%s\n' "$u" "$p" > $f; mapfile -t S < <(timeout 20 smbclient -g -A $f -L "//$s" 2>/dev/null | awk -F'|' '$1=="Disk" && $2!~/\$$/{print $2}')
+    if [ ${#S[@]} -gt 0 ]; then for i in "${!S[@]}"; do echo "  $((i+1))) ${S[$i]}"; done; a=$(ask "$(t 'Freigabe (Nummer): ' 'Share (number): ')"); [[ $a =~ ^[0-9]+$ ]] && [ "$a" -ge 1 ] && [ "$a" -le ${#S[@]} ] || { rm -f $f; return; }; a=${S[$((a-1))]}
+    else t 'Keine Liste der Freigaben: falsche Adresse, falsches Passwort oder der Server zeigt sie nicht.' 'No list of shares: wrong address, wrong password or the server does not show it.'; a=$(ask "$(t 'Name der Freigabe (leer = zurueck): ' 'Name of the share (empty = back): ')"); [ -n "$a" ] || { rm -f $f; return; }; fi
+    n=$(ask "$(t 'Ordner unter' 'Folder in') /media [$(echo "$a" | tr -c 'A-Za-z0-9_\n-' _)]: "); n=${n:-$(echo "$a" | tr -c 'A-Za-z0-9_\n-' _)}
+    client "$s"; printf '%s\n' "$p" > $f; add "$n" "$s" "$a" "$u" $f && t 'Verbunden, auch nach jedem Neustart. Ordner im Dateimanager links.' 'Connected, also after every restart. The folder is on the left in the file manager.'; rm -f $f
+}
+client() {   # RDMA card on the way to the server, but no module: offer to build it
+    local a; card_to "$1" && [ ! -f "$(ko)" ] || return 0
+    a=$(ask "$(t 'RDMA-Karte gefunden. SMB-Direct-Client einrichten (150 MB laden, 2 Minuten)? [J/n] ' 'RDMA card found. Set up the SMB Direct client (load 150 MB, 2 minutes)? [Y/n] ')"); case $a in [nN]*) return ;; esac
+    down; mkdir -p $C; build && touch $C/rdma; up >/dev/null; }
+menu() {
+    local a; echo; list; echo; active && [ -f $C/rdma ] && [ ! -f "$(ko)" ] && t 'Der SMB-Direct-Client fehlt fuer diesen Kernel (Update). Mit 3 neu bauen.' 'The SMB Direct client is missing for this kernel (update). Build it again with 3.'
+    a=$(ask "$(t '1) Freigabe verbinden   2) entfernen   3) SMB-Direct-Client bauen   4) neu verbinden   Enter = zurueck: ' '1) connect a share   2) remove   3) build the SMB Direct client   4) connect again   Enter = back: ')")
+    case $a in 1) new ;; 2) a=$(ask 'Name: '); [ -n "$a" ] && del "$a" ;; 3) active || t 'Keine aktive RDMA-Karte, siehe Punkt 7.' 'No active RDMA card, see item 7.'; active && { down; mkdir -p $C; build && touch $C/rdma; up; } ;; 4) down; up ;; esac
+}
+case $1 in menu|list|up|down|update) $1 ;; build|add|del) f=$1; shift; $f "$@" ;; *) sed -n '2,3p' "$0"; exit 1 ;; esac

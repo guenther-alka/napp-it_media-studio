@@ -1,0 +1,43 @@
+#!/bin/bash
+# cs-print: printers (CUPS) as a text menu, German and English
+#   cs-print menu   list   find   add NAME URI|ADDRESS   test   install
+# Network printers with AirPrint / IPP and most USB printers need no driver and are found by themselves. Nothing is shared in the network.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH
+[ "$(id -u)" = 0 ] || exec sudo --preserve-env=LANG "$0" "$@"
+[ -n "$LANG" ] || . /etc/default/locale 2>/dev/null
+case "$LANG" in de*) DE=1 ;; *) DE=0 ;; esac
+t() { if [ $DE = 1 ]; then echo "$1"; else echo "$2"; fi; }
+ask() { local a; read -r -p "$1" a || a=; echo "$a"; }
+P='cups cups-client cups-filters cups-pk-helper avahi-daemon libnss-mdns ipp-usb system-config-printer'
+
+install() {   # systems installed before 0.2rc4
+    local u; [ -x /usr/sbin/cupsd ] && [ -x /usr/bin/system-config-printer ] && return 0; t 'Druckprogramme laden ...' 'Loading the print programs ...'
+    apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $P >/dev/null || { t 'Nicht geladen (Internet?).' 'Not loaded (internet?).'; return 1; }
+    u=$(getent passwd 1000 | cut -d: -f1); [ -n "$u" ] && usermod -aG lpadmin "$u"; t 'Fertig.' 'Done.'; }
+default() { lpstat -d 2>/dev/null | sed -n 's/.*: *//p'; }
+queues() { LC_ALL=C lpstat -v 2>/dev/null | sed -n 's/^device for \(.*\): \(.*\)$/\1  \2/p'; }
+list() { local q d; q=$(queues); d=$(default); [ -n "$q" ] || { t '  Noch kein Drucker eingerichtet.' '  No printer is set up yet.'; return; }; echo "$q" | awk -v d="$d" '{print ($1==d ? "* " : "  ") $0}'; t '  (* = Standard)' '  (* = default)'; }
+find() { timeout 20 driverless 2>/dev/null | sort -u; }   # IPP printers in the network and at USB
+pretty() { python3 -c 'import sys,urllib.parse as u; [print(u.unquote(l.strip()).split("//",1)[-1].split("._ip")[0].split("/")[0]) for l in sys.stdin]'; }
+add() {   # name, address or URI
+    local u=$2 n x e ok=; n=$(echo "$1" | tr -c 'A-Za-z0-9_\n-' _ | cut -c1-60); [ -n "$n" ] && [ -n "$u" ] || return 1; case $u in *://*) ;; *) u=ipp://$u/ipp/print ;; esac
+    LC_ALL=C lpstat -p "$n" >/dev/null 2>&1 && { t "$n gibt es schon." "$n exists already."; return 1; }
+    for x in "$u" "$(echo "$u" | sed 's/^ipps:/ipp:/; s/_ipps\._tcp/_ipp._tcp/')"; do e=$(LC_ALL=C timeout 60 lpadmin -p "$n" -E -v "$x" -m everywhere -o printer-is-shared=false 2>&1) && { ok=1; break; }; lpadmin -x "$n" 2>/dev/null; done   # encrypted, otherwise plain
+    [ -n "$ok" ] || { echo "$e" | head -1; t 'Der Drucker antwortet nicht mit IPP. Ist er an? Aeltere Drucker: Zusatztreiber (3), dann Druckeinstellungen auf dem Desktop.' 'The printer does not answer with IPP. Is it on? Older printers: additional driver (3), then Print Settings on the desktop.'; return 1; }
+    [ -n "$(default)" ] || lpadmin -d "$n"; echo "$(t 'Eingerichtet:' 'Set up:') $n"; }
+new() {
+    local L N a i; t 'Drucker werden gesucht ...' 'Looking for printers ...'; mapfile -t L < <(find); mapfile -t N < <(printf '%s\n' "${L[@]}" | grep . | pretty)
+    for i in "${!N[@]}"; do echo "  $((i+1))) ${N[$i]}"; done; [ ${#N[@]} -gt 0 ] || t 'Keiner gefunden.' 'None found.'
+    a=$(ask "$(t 'Nummer oder IP-Adresse des Druckers (leer = zurueck): ' 'Number or IP address of the printer (empty = back): ')"); [ -n "$a" ] || return
+    if [[ $a =~ ^[0-9]{1,2}$ ]] && [ "$a" -ge 1 ] && [ "$a" -le ${#N[@]} ]; then add "${N[$((a-1))]}" "${L[$((a-1))]}"; elif [[ $a =~ ^[A-Za-z0-9.:-]+$ ]]; then add "$(t Drucker Printer)_$a" "$a"; fi; }
+drivers() {
+    local a p; a=$(ask "$(t '1) HP (hplip, 70 MB)   2) Epson, Canon, Brother, Samsung und andere (60 MB)   Enter = zurueck: ' '1) HP (hplip, 70 MB)   2) Epson, Canon, Brother, Samsung and others (60 MB)   Enter = back: ')")
+    case $a in 1) p=hplip ;; 2) p='printer-driver-gutenprint printer-driver-brlaser printer-driver-splix printer-driver-foo2zjs foomatic-db-compressed-ppds' ;; *) return ;; esac
+    apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $p >/dev/null && t 'Fertig. Jetzt auf dem Desktop: Anwendungen > Einstellungen > Druckeinstellungen, Hinzufuegen.' 'Done. Now on the desktop: Applications > Settings > Print Settings, Add.' || t 'Nicht geladen (Internet?).' 'Not loaded (internet?).'; }
+test() { local d f; d=$(default); [ -n "$d" ] || { t 'Zuerst einen Drucker einrichten.' 'Set up a printer first.'; return 1; }; for f in /usr/share/cups/data/default-testpage.pdf /usr/share/cups/data/testprint; do [ -f $f ] && break; done; lp -d "$d" $f; }
+choose() { local a; a=$(ask "$(t 'Name des Druckers: ' 'Name of the printer: ')"); LC_ALL=C lpstat -p "$a" >/dev/null 2>&1 && [ -n "$a" ] || return 1; echo "$a"; }
+menu() {
+    local a n; install || return; systemctl -q is-active cups || systemctl start cups; echo; list; echo
+    a=$(ask "$(t '1) Drucker einrichten   2) Testseite   3) Zusatztreiber   4) Standard waehlen   5) entfernen   Enter = zurueck: ' '1) set up a printer   2) test page   3) additional drivers   4) choose the default   5) remove   Enter = back: ')")
+    case $a in 1) new ;; 2) test ;; 3) drivers ;; 4) n=$(choose) && lpadmin -d "$n" && list ;; 5) n=$(choose) && lpadmin -x "$n" && list ;; esac; }
+case $1 in menu|list|find|test|install) $1 ;; add) add "$2" "$3" ;; *) sed -n '2,3p' "$0"; exit 1 ;; esac

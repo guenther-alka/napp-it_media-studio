@@ -33,5 +33,6 @@ BG=/usr/share/backgrounds/xfce/xfce-x.svg; dpkg-divert --local --rename --divert
 find /usr/share/locale -mindepth 1 -maxdepth 1 -type d ! -name 'de*' ! -name 'en*' ! -name 'fr*' ! -name 'it*' ! -name 'es*' -exec rm -rf {} +
 find /usr/share/doc -type f ! -iname 'copyright*' ! -iname '*licen*' -delete; rm -rf /usr/share/man/* /usr/share/info/* /var/cache/man/*
 # never ship keys that would be the same on every computer
+rm -rf /etc/cups/ssl/* /etc/ssl/private/ssl-cert-snakeoil.key /etc/ssl/certs/ssl-cert-snakeoil.pem
 rm -f /var/lib/dkms/mok.key /var/lib/dkms/mok.pub /etc/ssh/ssh_host_* /etc/hostid /root/zfs.prebuilt
 ls /opt/csweb-gui/_cfg -A | grep -E 'pem|auth' && { echo "ERROR: keys in the image"; exit 1; } || true

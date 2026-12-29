@@ -51,6 +51,7 @@ status() {
     if pgrep -x cs-team >/dev/null; then echo "  cs-team      https://$ip:9004/   SMB: $(if ss -ltn | grep -q ':445 '; then t 'an' 'on'; else t 'aus' 'off'; fi)"
     else echo "  cs-team      $(if [ ! -f $B/_cfg/team/team.par ] || auto_t; then t 'startet / aus' 'starting / off'; else t 'aus (Autostart: Punkt 16)' 'off (autostart: item 16)'; fi)"; fi
     p=$(/usr/sbin/cs-vm status 2>/dev/null); [ -n "$p" ] && echo "  VMs          $p"
+    ls /etc/cs-smb/*.conf >/dev/null 2>&1 && /usr/sbin/cs-smb list | sed "s/^/  $(t 'Verbunden ' 'Connected ')   /"
     if systemctl -q is-active ollama 2>/dev/null; then echo "  $(t 'Lokale KI ' 'Local AI  ')   $(HOME=/root ollama list 2>/dev/null | awk 'NR>1{printf "%s%s (%s %s)", (NR>2?", ":""), $1, $3, $4}')"; fi
     if systemctl -q is-active ssh; then echo "  SSH          $(t 'an' 'on'), root: $(if grep -qs '^PermitRootLogin yes' $SSHC; then t 'erlaubt' 'allowed'; else t 'nicht erlaubt' 'not allowed'; fi)"
     else echo "  SSH          $(t 'aus' 'off')"; fi
@@ -212,7 +213,7 @@ csteam() {
 }
 
 # --- settings of this system in one file: for a new installation with a newer version
-SAVE="opt/csweb-gui/_cfg opt/csweb-gui/_my etc/NetworkManager/system-connections etc/hostname etc/hosts etc/hostid etc/ssh/sshd_config.d/10-cs-config.conf root/.ssh etc/default/keyboard etc/default/locale etc/timezone etc/localtime var/lib/cs-iso"
+SAVE="opt/csweb-gui/_cfg opt/csweb-gui/_my etc/NetworkManager/system-connections etc/hostname etc/hosts etc/hostid etc/ssh/sshd_config.d/10-cs-config.conf root/.ssh etc/default/keyboard etc/default/locale etc/timezone etc/localtime etc/cs-smb etc/cups/printers.conf etc/cups/ppd etc/cups/lpoptions var/lib/cs-iso"
 save() {   # $1 = pool
     local p d f x l
     zfs_ready && [ -n "$(zpool list -H -o name 2>/dev/null)" ] || { t 'Dafuer wird ein ZFS-Pool gebraucht.' 'This needs a ZFS pool.'; return 1; }
@@ -234,7 +235,7 @@ restore() {
     for ((a=0; a<${#l[@]} && a<12; a++)); do echo "  $((a+1))) ${l[$a]}"; done; a=$(ask "$(t 'Welche Sicherung' 'Which one') [1]: "); a=${a:-1}; [[ $a =~ ^[0-9]+$ ]] && [ "$a" -ge 1 ] && f=${l[$((a-1))]} && [ -f "$f" ] || return
     t 'Die Einstellungen dieses Systems werden durch die gesicherten ersetzt: napp-it cs, cs-team, Passwoerter, Zertifikate, Netzwerk, Name, SSH.' 'The settings of this system are replaced by the saved ones: napp-it cs, cs-team, passwords, certificates, network, name, SSH.'
     yes_no "$(t 'Fortfahren?' 'Continue?')" || return
-    systemctl stop cs-team-start 2>/dev/null; pkill -x cs-team; systemctl stop napp-it_cs; sleep 1; x=$(mktemp -d)
+    systemctl stop cs-team-start 2>/dev/null; pkill -x cs-team; systemctl stop napp-it_cs cups 2>/dev/null; sleep 1; x=$(mktemp -d)
     tar -xzpf "$f" -C / --exclude=cs-save && tar -xzf "$f" -C $x cs-save || { t 'Fehler beim Einlesen.' 'Reading failed.'; systemctl start napp-it_cs cs-team-start; return; }
     p=$(cat $x/cs-save/root.hash 2>/dev/null); [ -n "$p" ] && usermod -p "$p" root; hostname -F /etc/hostname; nmcli con reload 2>/dev/null; setupcon -k --force 2>/dev/null
     # the host ID has changed: pools imported before get the new one, otherwise they would not be imported at the next start
@@ -244,7 +245,7 @@ restore() {
     if [ -f $x/cs-save/ssh.on ]; then systemctl enable ssh.service >/dev/null 2>&1; systemctl restart ssh.service; fi; rm -rf $x
     # the live user of a stick has no SSH access, on an installed system this line is not wanted
     [ $LIVE = 0 ] && [ ! -f $I/master ] && [ -f $SSHC ] && sed -i '/^DenyUsers/d' $SSHC
-    systemctl start napp-it_cs; systemctl start cs-team-start; if [ $LIVE = 1 ]; then t 'Fertig, gilt bis zum Ausschalten.' 'Done, valid until power off.'; else t 'Fertig. Bitte einmal neu starten.' 'Done. Please restart once.'; fi
+    systemctl start napp-it_cs; systemctl start cups 2>/dev/null; systemctl start cs-team-start; if [ $LIVE = 1 ]; then t 'Fertig, gilt bis zum Ausschalten.' 'Done, valid until power off.'; else t 'Fertig. Bitte einmal neu starten.' 'Done. Please restart once.'; fi
 }
 settings() {
     local a; a=$(ask "$(t '1) Einstellungen sichern   2) gesicherte Einstellungen uebernehmen   Enter = zurueck: ' '1) save the settings   2) take over saved settings   Enter = back: ')")
@@ -279,7 +280,7 @@ update() {
     title "$(t 'Verfuegbare Updates' 'Available updates')"; apt list --upgradable 2>/dev/null | grep -c upgradable; df -h --output=avail / | tail -1 | sed "s/^ */$(t 'freier Platz: ' 'free space: ')/"
     yes_no "$(t 'Jetzt installieren?' 'Install now?')" || return
     be_once || return
-    apt-get -y --with-new-pkgs upgrade; /usr/lib/cs-iso/cs-icon-names; /usr/sbin/cs-craft update; apt-get clean; [ $BE = 0 ] || kernel_check
+    apt-get -y --with-new-pkgs upgrade; /usr/lib/cs-iso/cs-icon-names; /usr/sbin/cs-craft update; [ $BE = 0 ] || kernel_check; /usr/sbin/cs-smb update; /usr/sbin/cs-print install; apt-get clean
     t 'napp-it cs und cs-team: napp-it cs im Browser, Menue About > Frontend Update, Backend Update und CS Tools Download.' 'napp-it cs and cs-team: napp-it cs in the browser, menu About > Frontend Update, Backend Update and CS Tools Download.'
     if [ -f /var/run/reboot-required ] || ! modinfo -F version zfs 2>/dev/null | grep -qxF "$(cat /sys/module/zfs/version 2>/dev/null)"; then t 'Bitte neu starten.' 'Please restart.'; fi
 }
@@ -494,12 +495,14 @@ while :; do
     t ' 14) Einstellungen sichern / uebernehmen (neues System)' ' 14) save / take over settings (new system)'
     t ' 15) Programme laden: Medien-Apps, Web-Apps, KI-Assistent' ' 15) load programs: media apps, web apps, AI assistant'
     t ' 16) Autostart von napp-it cs und cs-team an / aus' ' 16) autostart of napp-it cs and cs-team on / off'
+    t ' 17) SMB-Freigaben anderer Server verbinden (mit RDMA-Karte: SMB Direct)' ' 17) connect SMB shares of other servers (with an RDMA card: SMB Direct)'
+    t ' 18) Drucker' ' 18) printers'
     echo
     t '  0) Ende                            Enter = Anzeige erneuern' '  0) quit                            Enter = refresh'; echo
     read -r -p "$(t 'Auswahl: ' 'Choice: ')" x || exit 0
     case $x in
         1) set_rootpw ;; 2) set_ssh ;; 3) set_net ;; 4) set_sys ;; 5) pools ;; 6) share ;; 7) rdma_show ;; 8) csteam ;; 9) studio-imager --text; continue ;; 10) update ;;
-        11) ai ;; 12) /usr/sbin/cs-install be ;; 13) /usr/sbin/cs-vm menu; continue ;; 14) settings ;; 15) first_load menu ;; 16) autostart ;;
+        11) ai ;; 12) /usr/sbin/cs-install be ;; 13) /usr/sbin/cs-vm menu; continue ;; 14) settings ;; 15) first_load menu ;; 16) autostart ;; 17) /usr/sbin/cs-smb menu ;; 18) /usr/sbin/cs-print menu ;;
         0|q) exit 0 ;; *) continue ;;
     esac; pause
 done

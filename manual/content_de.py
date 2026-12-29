@@ -152,7 +152,9 @@ a(('table', [('Punkt', 'Funktion'),
  ('13', 'Virtuelle Maschinen aus einer Proxmox-Replikation starten (Kapitel 10).'),
  ('14', 'Einstellungen sichern und auf einem neuen System übernehmen (9.2).'),
  ('15', 'Programme laden: Medien-Apps, Web-Apps, KI-Assistent.'),
- ('16', 'Autostart von napp-it cs und cs-team ein- und ausschalten. Ohne napp-it cs laufen auch seine Jobs nicht, ohne cs-team gibt es keine SMB-Freigaben.')], [2, 15]))
+ ('16', 'Autostart von napp-it cs und cs-team ein- und ausschalten. Ohne napp-it cs laufen auch seine Jobs nicht, ohne cs-team gibt es keine SMB-Freigaben.'),
+  ('17', 'SMB-Freigaben anderer Server verbinden, mit RDMA-Karte über SMB Direct (5.10).'),
+  ('18', 'Drucker einrichten, Testseite, Zusatztreiber (5.11).')], [2, 15]))
 
 a(('h1', '5. Funktionen'))
 a(('h2', '5.1 ZFS-Speicher mit napp-it cs'))
@@ -173,7 +175,7 @@ a(('note', '<b>Eine Gastfreigabe kann jeder im Netz lesen, ändern und löschen.
 a(('h2', '5.3 SMB Direct (RDMA)'))
 a(('p', 'Mit SMB Direct übernimmt die Netzwerkkarte den Transport. Das entlastet die CPU und bringt beim Lesen großer Dateien deutlich mehr Durchsatz. Die Treiber sind enthalten:'))
 a(('table', [('Hersteller', 'Karten', 'Art'), ('Chelsio', 'T4, T5, T6', 'iWARP, läuft mit jedem Switch'), ('Mellanox / NVIDIA', 'ab ConnectX-3', 'RoCE, braucht ein praktisch verlustfreies Netz'), ('Intel', 'E810, E820, X722', 'RoCE oder iWARP')], [4, 5, 8]))
-a(('ul', ['cs-team benutzt eine passende Karte von selbst. <b>mediastudio-config, Punkt 7</b> zeigt, ob RDMA aktiv ist.', 'Als Windows-Client ist Windows 11 Pro for Workstations, Enterprise oder ein Windows Server nötig. macOS kann kein SMB Direct.', 'media-studio selbst ist SMB-Direct-Server, aber kein SMB-Direct-Client: Im Kernel von Debian ist der Client dafür abgeschaltet. Normales SMB zu anderen Servern geht.', 'Am Client müssen Signierung und Verschlüsselung ausgeschaltet sein, sonst nimmt cs-team normales SMB. Wie das geht, steht im cs-team Handbuch in Kapitel 20.8, ebenso alle Messwerte.']))
+a(('ul', ['cs-team benutzt eine passende Karte von selbst. <b>mediastudio-config, Punkt 7</b> zeigt, ob RDMA aktiv ist.', 'Als Windows-Client ist Windows 11 Pro for Workstations, Enterprise oder ein Windows Server nötig. macOS kann kein SMB Direct.', 'Ein media-studio kann mit einem zweiten auch als Client über SMB Direct arbeiten (5.10).', 'Am Client müssen Signierung und Verschlüsselung ausgeschaltet sein, sonst nimmt cs-team normales SMB. Wie das geht, steht im cs-team Handbuch in Kapitel 20.8, ebenso alle Messwerte.']))
 a(('h2', '5.4 Team Cloud und LDAP-Server'))
 a(('p', 'cs-team stellt unter <b>https://IP-Adresse:9004/</b> Kalender, Dateien, Text, Tabellen, Aufgaben und Chat bereit. Benutzer und Gruppen gelten zugleich für die SMB-Freigaben. Auf Wunsch arbeitet cs-team als LDAP-Server, an dem sich auch andere Rechner anmelden.'))
 a(('img', 'csteam', 'cs-team nach der Anmeldung, links die ArtCraft Web-Apps'))
@@ -220,6 +222,15 @@ a(('ul', ['<b>Meldungen</b> nennt Fehler von System, Pools und Platten im Klarte
 a(('h2', '5.9 Weitere Programme'))
 a(('p', 'Enthalten sind auch Bluetooth, Farbprofile für Monitore (Einstellungen > Farbprofile), exiftool für Metadaten, 7zip sowie testdisk und ddrescue zur Datenrettung. Alles andere aus Debian lässt sich in der Konsole nachladen:'))
 a(('code', 'sudo apt update\nsudo apt install cups system-config-printer     # Drucken\nsudo apt install obs-studio                     # Bildschirm aufnehmen, streamen\nsudo apt install nut                            # USV überwachen'))
+a(('h2', '5.10 Arbeitsgruppe: Freigaben anderer Server verbinden'))
+a(('p', 'Ein media-studio ist der Server, die anderen arbeiten auf seinen Freigaben, mit RDMA-Karten über SMB Direct. <b>mediastudio-config, Punkt 17</b> verbindet eine Freigabe als Ordner unter /media. Das geht auch mit cs-team auf anderen Systemen, Samba oder Windows.'))
+a(('ol', ['<b>Netz:</b> den RDMA-Karten feste Adressen in einem eigenen Netz geben (Punkt 3), zum Beispiel 10.10.10.1 für den Server und 10.10.10.2 für den ersten Arbeitsplatz, MTU überall 9000.', '<b>Server:</b> Pool anlegen und mit Punkt 6 eine Freigabe erstellen.', '<b>Arbeitsplatz:</b> Punkt 17, dann 1. Als Server die Adresse seiner RDMA-Karte eingeben, danach die Freigabe wählen.', '<b>SMB-Direct-Client:</b> beim ersten Mal mit Enter einrichten. Das lädt 150 MB und dauert etwa 2 Minuten.']))
+a(('p', 'Die Verbindung kommt nach jedem Neustart von selbst wieder, auch wenn der Server erst später startet. Der Ordner steht im Dateimanager links. Punkt 17 zeigt, ob SMB Direct oder normales SMB benutzt wird. Gemessen zwischen zwei media-studio-Systemen mit Chelsio T6225 (25G), Lesen mit 8 Anfragen zu 1 MB: 2,98 GB/s mit SMB Direct und 1,58 GB/s mit normalem SMB.'))
+a(('note', '<b>Nach einem Kernel-Update muss der SMB-Direct-Client neu gebaut werden</b>, weil Debian ihn nicht mitliefert. Punkt 10 erledigt das beim Update. Wurde Debian anders aktualisiert, genügt Punkt 17, dann 3. Bis dahin läuft die Verbindung mit normalem SMB weiter.'))
+a(('h2', '5.11 Drucken'))
+a(('p', 'Netzwerkdrucker mit AirPrint oder IPP, also fast alle Geräte der letzten zehn Jahre, und die meisten USB-Drucker brauchen keinen Treiber. Sie erscheinen von selbst im Druckdialog der Programme. Fest einrichten und als Standard wählen lassen sie sich so:'))
+a(('ul', ['Auf dem Desktop: <b>Anwendungen > Einstellungen > Druckeinstellungen</b>.', 'Im Textmenü, auch über SSH: <b>mediastudio-config, Punkt 18</b>. Es sucht Drucker, nimmt auch eine IP-Adresse und druckt eine Testseite.', 'Ältere Drucker brauchen einen Treiber: Punkt 18, dann 3. Zur Wahl stehen HP sowie Epson, Canon, Brother, Samsung und andere.']))
+a(('p', 'Der eigene Drucker wird nicht im Netz freigegeben.'))
 a(('h1', '6. Betrieb'))
 a(('h2', '6.1 Boot-Stick im Notfall'))
 a(('p', 'Fällt ein Rechner aus, startet der Boot-Stick einen beliebigen anderen PC, im Dialog <b>Live / Notfall</b> wählen:'))
@@ -388,6 +399,7 @@ a(('table', [('Problem', 'Lösung'),
  ('Eine Freigabe erscheint nicht', 'Etwa 40 Sekunden warten. In cs-team unter Einstellungen > SMB prüfen, ob der SMB-Server läuft.'),
  ('Gastzugriff wird abgelehnt', 'admin-Passwort mit mediastudio-config setzen (schaltet das Konto guest ein). Windows 11 erlaubt Gastzugriffe nur nach Freigabe, dann mit guest / guest anmelden.'),
  ('SMB Direct wird nicht benutzt', 'mediastudio-config, Punkt 7. Am Client Signierung und Verschlüsselung ausschalten (cs-team Handbuch 20.8).'),
+ ('Verbindung nach einem Update nur noch SMB', 'Der neue Kernel braucht einen neuen SMB-Direct-Client: mediastudio-config, Punkt 17, dann 3 (5.10).'),
  ('Der Stick zeigt 0 Byte', 'Der Controller des Sticks ist defekt, anderen Stick verwenden.')], [5.5, 11.5]))
 
 a(('h1', '14. Lizenzen und Stand'))

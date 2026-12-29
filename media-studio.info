@@ -11,7 +11,8 @@ studio-imager (desktop icon, terminal: studio-imager --text): copies the RUNNING
  house). Smaller target possible if the data fit. Option copies=2. Also writes images to several sticks at once (Linux, Windows).
 Settings: desktop icon "mediastudio config" (sudo mediastudio-config): 1 root password, 2 SSH, 3 network, 5 import pool,
  6 SMB share, 7 RDMA, 8 admin password, 9 studio-imager, 10 update, 11 local AI model, 12 boot environments,
- 13 virtual machines from Proxmox, 14 save/take over settings, 15 load programs, 16 autostart napp-it cs and cs-team.
+ 13 virtual machines from Proxmox, 14 save/take over settings, 15 load programs, 16 autostart napp-it cs and cs-team,
+  17 connect SMB shares of other servers (SMB Direct client), 18 printers.
 AI assistant Goose: desktop icon Goose, settings with goose-config: 1 local model (Ollama), 2 large LLM with API key
  (recommended), 3 safety rules and root rights, 4 connect ArtCraft apps (video, photos, XLSX, DOCX, PDF), 5 MCP servers.
 Local model by graphics card (all understand pictures): none = Qwen 3.5 4B, only for tests | 8 GB = Qwen 3.5 9B, simple
@@ -26,7 +27,7 @@ Problems: black screen = boot menu "basic graphics" | OpenZFS missing = Secure B
 Never: overwrite a disk without checking size, model, serial number; run commands of an AI unchecked; zpool upgrade on rpool.
 More: Part A = project rules, Part B = details for users. Manuals: napp-it_media-studio_en.pdf and _de.pdf (desktop icon).
 
-Status: 2026-12-29, version 0.2 (release candidate, 0.2rc3). Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
+Status: 2026-12-29, version 0.2 (release candidate, 0.2rc4). Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
 Sources: C:\opt\media-studio-src   Work status: newest C:\opt\last_*.info
 The AI Helpdesk gives a model only about 30 lines from the first hit: keep the short answers above at the top and current.
 
@@ -99,7 +100,12 @@ A6. TESTS BEFORE A NEW IMAGE IS USED (media-studio)
 - Goose starts, asks, sudo is blocked.
 - Tested on real hardware (0.2rc2, Intel PC, UEFI and BIOS): boot stick, installation, boot environments, backup to a USB disk,
   FilmCraft edit and export, SMB Direct server with Chelsio T6225 (25G). Not tested until now: NVIDIA cards, other RDMA cards.
-- SMB Direct: media-studio is a server, no client (the Debian kernel is built without CONFIG_CIFS_SMB_DIRECT).
+- SMB Direct client (cs-smb, menu item 17): the Debian kernel is built without CONFIG_CIFS_SMB_DIRECT. cs-smb builds the module cifs from
+  linux-source of exactly the installed kernel -> /lib/modules/KERNEL/updates/cs/cifs.ko, with a fix for computers with an active IOMMU.
+  AFTER EVERY KERNEL UPDATE THE CLIENT HAS TO BE BUILT AGAIN. mediastudio-config item 10 does it (cs-smb update). After a plain apt upgrade:
+  item 17, then 3. Until then the connection falls back to normal SMB (half the read speed), nothing breaks. With a new major Debian kernel
+  check that cs-smb still finds the place of the fix (log /var/log/cs-smb.log: "fix applied" or "fix not needed any more").
+- Tested with two media-studio VMs with one Chelsio T6225 each: read 2.98 GB/s with SMB Direct, 1.58 GB/s with SMB; restart of client and server.
 
 A7. LESSONS LEARNED (media-studio)
 - Goose loads npx/uvx for MCP servers by itself, but needs git for it: package git must stay in the image.
@@ -192,6 +198,19 @@ B6. STUDIO-IMAGER (media-studio; Installieren, Backup, Master, Image, klonen, Re
 - copies=2: ZFS stores all blocks twice (not the AI models), repairs single bad sectors on one disk, needs twice the space.
 - Always ZFS with boot menu, starts with UEFI and BIOS. Pool rpool, on USB sticks usbpool. Boot environments: item 12.
 - Never start with a stick and its backup plugged in at the same time.
+
+B6b. WORKGROUP / SMB DIRECT CLIENT (media-studio; Arbeitsgruppe, anderer Server, verbinden, SMB Direct langsam nach Update)
+- One media-studio is the server (item 6 share), the others connect with item 17: address of the RDMA card of the server, user, share.
+- Folder in /media, comes back after every restart. Item 17 shows "SMB Direct" or "SMB".
+- Only "SMB" after an update: the new kernel needs a new SMB Direct client: item 17, then 3 (internet, 150 MB, 2 minutes).
+- RDMA cards need static addresses in their own network (item 3), MTU 9000 on all computers and the switch.
+- By hand: cs-smb list, cs-smb up, cs-smb build. Log: /var/log/cs-smb.log
+
+B6c. PRINTING (media-studio; Drucker, drucken, Druckertreiber, Testseite, cs-print)
+- CUPS, driverless: network printers with AirPrint / IPP and most USB printers appear by themselves in the print dialog.
+- Set up and default: desktop Applications > Settings > Print Settings, or mediastudio-config item 18 (also takes an IP address).
+- Older printers: item 18, then 3 (HP = hplip; Epson, Canon, Brother, Samsung and others), then add it in Print Settings.
+- Printer not found: same network? IPP / AirPrint switched on in the printer? Then use its IP address. Printers are not shared.
 
 B7. UPDATE (media-studio; Aktualisieren)
 - Item 10. First the programs of media-studio itself, then the AI model if there is a better one for this class, then Debian, kernel,
