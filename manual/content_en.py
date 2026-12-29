@@ -42,7 +42,7 @@ a(('table', [('Part', 'Version', 'Purpose'),
  ('Goose', '1.64', 'AI desktop assistant for system administration and media editing, set up with goose-config'),
  ('studio-imager', '', 'installation, backup, master and images, also as a program for Windows and Linux'),
  ('mediastudio-config', '', 'text menu for all basic settings, short name cs-config')], [4.2, 3, 9.8]))
-a(('p', 'The AI assistant <b>Goose</b> is included. The local AI (Ollama) is loaded at the first start or later with a menu item (5.6).'))
+a(('p', 'The AI assistant <b>Goose</b> is included. The local AI (Ollama) is loaded at the first start or later with a menu item (5.6). Chapter 14 says how mature the single parts are.'))
 a(('h2', '1.4 Recommended way'))
 a(('table', [('Step', 'What', 'Where'),
  ('1', '<b>Create the boot stick</b> and start from it', 'chapter 3'),
@@ -243,7 +243,7 @@ a(('ul', ['<b>Reading:</b> ZFS keeps in memory what has been read once. After th
 a(('p', 'The stick starts on every PC (7.4).'))
 
 a(('h1', '7. Backup and master'))
-a(('p', '<b>studio-imager</b> copies the running system while it is in use. Only cs-team stands still for the time of the copy. The original is not changed.'))
+a(('p', '<b>studio-imager</b> copies the running system while it is in use. The source is a ZFS snapshot of all file systems at the same moment. Open files and writes during the copy are therefore no problem, only cs-team is stopped for a moment. The snapshot is deleted at the end. The original is not changed. From the boot stick (no ZFS) the live system is copied directly.'))
 a(('table', [('', 'Backup', 'Master'),
  ('Purpose', 'spare for exactly this computer, moving to another disk', 'set up more computers in your own house in the same way'),
  ('Programs, updates, AI models', 'yes', 'yes'),
@@ -395,4 +395,6 @@ a(('p', 'napp-it media-studio is a compilation of free software: Debian (differe
 a(('p', '<b>Own parts:</b> The scripts, studio-imager, the status page and this manual are under the license BSD 2-Clause. It does not cover the included programs.'))
 a(('p', '<b>Source code:</b> The source packages of the Debian programs in the image are in the same GitHub release next to the image (media-studio-version-sources-1.tar and following), in exactly the versions of the image. The file media-studio-version.packages.txt names the source of every package.'))
 a(('p', '<b>Versions:</b> 0.2 release candidate. The number is in the file name, in the boot menu and at the top of mediastudio-config.'))
-a(('p', '<b>Status:</b> first release candidate.'))
+a(('p', '<b>Status of the parts:</b>'))
+a(('table', [('Part', 'Status'), ('Debian 13, OpenZFS', 'stable'), ('Web GUI napp-it cs', 'mature, in use for years'), ('cs-team with its SMB server', 'release candidate'), ('Installation and studio-imager', 'release candidate, new and so far only tested in virtual machines'), ('ArtCraft media apps', 'partly alpha'), ('Not yet tested', 'different RDMA cards, NVIDIA cards')], [6, 11]))
+a(('p', 'As always, keep a separate backup of important data.'))

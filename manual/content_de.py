@@ -42,7 +42,7 @@ a(('table', [('Baustein', 'Version', 'Aufgabe'),
  ('Goose', '1.64', 'KI-Desktop-Assistent zur Systemadministration und Medienbearbeitung, mit goose-config eingestellt'),
  ('studio-imager', '', 'Installation, Backup, Master und Images, auch als Programm für Windows und Linux'),
  ('mediastudio-config', '', 'Textmenü für alle Grundeinstellungen, kurz auch cs-config')], [4.2, 3, 9.8]))
-a(('p', 'Der KI-Assistent <b>Goose</b> ist dabei. Die lokale KI (Ollama) wird beim ersten Start oder später mit einem Menüpunkt geladen (5.6).'))
+a(('p', 'Der KI-Assistent <b>Goose</b> ist dabei. Die lokale KI (Ollama) wird beim ersten Start oder später mit einem Menüpunkt geladen (5.6). Wie ausgereift die einzelnen Teile sind, steht in Kapitel 14.'))
 a(('h2', '1.4 Empfohlener Ablauf'))
 a(('table', [('Schritt', 'Was', 'Wo'),
  ('1', '<b>Boot-Stick erstellen</b> und davon starten', 'Kapitel 3'),
@@ -243,7 +243,7 @@ a(('ul', ['<b>Lesen:</b> ZFS hält einmal Gelesenes im Arbeitsspeicher. Nach dem
 a(('p', 'Der Stick startet an jedem PC (7.4).'))
 
 a(('h1', '7. Backup und Master'))
-a(('p', '<b>studio-imager</b> kopiert das laufende System, während es benutzt wird. Nur cs-team steht für die Dauer der Kopie still. Am Original ändert sich nichts.'))
+a(('p', '<b>studio-imager</b> kopiert das laufende System, während es benutzt wird. Quelle ist ein ZFS-Snapshot aller Dateisysteme zum selben Zeitpunkt. Geöffnete Dateien und Schreibzugriffe während der Kopie sind deshalb kein Problem, nur cs-team wird für einen Moment angehalten. Der Snapshot wird am Ende gelöscht. Am Original ändert sich nichts. Vom Bootstick aus (ohne ZFS) wird das Live-System direkt kopiert.'))
 a(('table', [('', 'Backup', 'Master'),
  ('Zweck', 'Ersatz für genau diesen Rechner, Umzug auf eine andere Platte', 'weitere Rechner im eigenen Haus gleich ausstatten'),
  ('Programme, Updates, KI-Modelle', 'ja', 'ja'),
@@ -395,4 +395,6 @@ a(('p', 'napp-it media-studio ist eine Zusammenstellung freier Software: Debian 
 a(('p', '<b>Eigene Teile:</b> Die Skripte, studio-imager, die Statusseite und dieses Handbuch stehen unter der Lizenz BSD 2-Clause. Sie gilt nicht für die mitgelieferten Programme.'))
 a(('p', '<b>Quellcode:</b> Die Quellpakete der Debian-Programme im Image liegen im selben GitHub-Release neben dem Image (media-studio-Version-sources-1.tar und folgende), in genau den Versionen des Images. Die Datei media-studio-Version.packages.txt nennt zu jedem Paket die Quelle.'))
 a(('p', '<b>Versionen:</b> 0.2 release candidate. Die Nummer steht im Dateinamen, im Startmenü und oben in mediastudio-config.'))
-a(('p', '<b>Stand:</b> erster release candidate.'))
+a(('p', '<b>Stand der einzelnen Teile:</b>'))
+a(('table', [('Baustein', 'Stand'), ('Debian 13, OpenZFS', 'stabil'), ('Web-GUI napp-it cs', 'ausgereift, seit Jahren im Einsatz'), ('cs-team mit SMB-Server', 'Release Candidate'), ('Installation und studio-imager', 'Release Candidate, neu und bisher nur in virtuellen Maschinen getestet'), ('ArtCraft Medien-Apps', 'teils Alpha'), ('Noch nicht getestet', 'verschiedene RDMA-Karten, NVIDIA-Karten')], [6, 11]))
+a(('p', 'Wichtige Daten wie immer zusätzlich sichern.'))

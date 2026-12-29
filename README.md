@@ -8,6 +8,26 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 
 **Download:** [Releases](https://github.com/guenther-alka/napp-it_media-studio/releases) · **Manual (PDF):** [English](https://www.napp-it.org/pdf/napp-it_media-studio_en.pdf) · [Deutsch](https://www.napp-it.org/pdf/napp-it_media-studio_de.pdf)
 
+## Features
+
+**Debian based media workstation, NAS and cloud**, with an AI desktop for system management and media editing
+
+- **Boot:** starts from USB stick, disk or M.2 with a ZFS boot menu (boot environments)
+- **studio-imager:** makes boot sticks, boot disks or boot images from the running system (based on ZFS snapshots)
+- **ArtCraft media apps:** launch platform for the Linux apps and the browser based web apps
+- **Team cloud:** multi-user text, calc, calendar, chat and ticket system
+- **SMB Direct server** for RDMA network cards (25 to 100G)
+  - optimized for video editing, also on a Mac without RDMA
+  - Windows-alike ACL with inheritance and SID as ACL reference
+  - ZFS snaps as Previous Versions, server-side copy for large files
+- **User management:** LDAP server with groups in groups
+- **Proxmox VM launcher:** starts VMs of a Proxmox server from a ZFS replication
+
+**License**
+
+- Debian, OpenZFS, SMB server and cs-team: open source, free to use
+- napp-it cs web GUI: free for a single server, also for commercial use. For noncommercial home use also free for a cluster of up to three servers
+
 ## Status
 
 - **Stable:** Debian 13 and OpenZFS
@@ -98,6 +118,7 @@ It copies the **running** system: programs, updates, settings and the OpenZFS mo
 | Settings, passwords, users, data | yes | no, the first start asks again |
 | For | this computer, a spare, moving to another disk | several computers in your own house |
 
+- **Source:** a ZFS snapshot of all file systems at the same moment. Open files are no problem and the system can be used during the copy, cs-team stops only for a moment. On the boot stick (no ZFS) the live system is copied directly.
 - **Target:** a disk, an SSD, a USB stick, a mirror of two disks, or an image file `.img.gz`. Only free disks are shown, never the running system or a disk of an imported pool. The target can be smaller than the original, the data have to fit.
 - **Image files** are as small as possible. Written to a stick they grow to its size at the first start.
 - **copies=2** (option): ZFS stores everything twice and repairs single bad sectors, also with only one disk or stick.
@@ -156,7 +177,7 @@ After about 15 minutes `/root/iso-out` has `media-studio-<version>.iso`, `studio
 
 The manual is made with `manual/build_manual.py de out.pdf` (or `en`); it needs Python with reportlab and the DejaVu fonts (Debian package fonts-dejavu) in `manual/fonts`.
 
-`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.2rc1`), item 10 compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
+`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.2rc2`), item 10 compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
 
 ## Licenses
 

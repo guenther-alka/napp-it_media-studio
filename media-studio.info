@@ -26,7 +26,7 @@ Problems: black screen = boot menu "basic graphics" | OpenZFS missing = Secure B
 Never: overwrite a disk without checking size, model, serial number; run commands of an AI unchecked; zpool upgrade on rpool.
 More: Part A = project rules, Part B = details for users. Manuals: napp-it_media-studio_en.pdf and _de.pdf (desktop icon).
 
-Status: 2026-12-29, version 0.2 (release candidate, 0.2rc1). Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
+Status: 2026-12-29, version 0.2 (release candidate, 0.2rc2). Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
 Sources: C:\opt\media-studio-src   Work status: newest C:\opt\last_*.info
 The AI Helpdesk gives a model only about 30 lines from the first hit: keep the short answers above at the top and current.
 
@@ -179,7 +179,10 @@ B6. STUDIO-IMAGER (media-studio; Installieren, Backup, Master, Image, klonen, Re
 - Copies the running system: programs, updates, AI models, OpenZFS module. Backup = also settings, passwords, users, data.
   Master = without them, the first start asks again (user "user", password "live" until then). Master only for the own house.
 - Target: disk, SSD, stick, mirror of 2 disks, or image file .img.gz. Only free disks are shown. The target may be smaller than the
-  original, the data have to fit. The running system stays unchanged, cs-team stops for the time of the copy.
+  original, the data have to fit. The running system stays unchanged.
+- Source is a ZFS snapshot of all file systems at the same moment (@cs-install-<date>, removed at the end): open files are no problem,
+  the system can be used during the copy, cs-team stops only for a moment. Data pools are not copied. From the boot stick (no ZFS) the
+  live system is copied directly.
 - An image is as small as possible and grows at the first start to the size of the disk or stick it was written to.
 - Restore a backup image after a disk failure: start from the boot stick, studio-imager, "Write an image", target = new built-in disk.
 - From a 32 GB stick to a 16 GB stick: start from the 32 GB stick, studio-imager, target = 16 GB stick or image file.
