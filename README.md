@@ -33,9 +33,10 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 - **Stable:** Debian 13 and OpenZFS
 - **Mature, in use for years:** the web GUI napp-it cs
 - **Release candidate:** cs-team with its SMB server
-- **Release candidate, new and so far only tested in virtual machines:** installation and `studio-imager`
+- **Release candidate, new:** installation and `studio-imager`. Tested in virtual machines, first test on real hardware passed (Intel, BIOS boot)
 - **Partly alpha:** ArtCraft media apps
-- **Not yet tested:** different RDMA cards, NVIDIA cards
+- **SMB Direct:** tested with Chelsio T6225 (25G)
+- **Not yet tested:** other RDMA cards, NVIDIA cards
 
 As always, keep a separate backup of important data.
 
