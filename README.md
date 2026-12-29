@@ -104,7 +104,7 @@ Keep the boot stick: it is always clean and starts every PC in an emergency, for
 1. **Make the boot stick:** write `media-studio-<version>.iso` to a stick of 4 GB or more, with `studio-imager`, balenaEtcher or Rufus (**DD mode**). All data on it is lost.
 2. **Start from it.** Secure Boot has to be off. The OpenZFS module is not part of the image, it is built from the included source at the first start, without internet, in about 2 to 5 minutes. The stick keeps the finished module, later starts take seconds.
 3. **Install** in the first window. Choose a disk, an SSD or a second stick (16 GB or more, 32 GB recommended, a USB SSD is best; two disks make a mirror) and enter a user and a password. This takes 1 to 3 minutes. **All data on the target are lost.**
-4. **Switch off, remove the boot stick, start from the new disk.** Now the first setup asks for passwords and SSH and loads the programs, Enter is enough: FilmCraft, EffectCraft, PhotoCraft, the web apps and the local AI, about 6.5 GB.
+4. **Switch off, remove the boot stick, start from the new disk.** Now the first setup asks for time zone, passwords and SSH and loads the programs, Enter is enough: FilmCraft, EffectCraft, PhotoCraft, the web apps and the local AI, about 6.5 GB.
 5. **Recommended: enter a large cloud model** with your own API key (`goose-config`, item 2) and let the AI help with special setup steps, for example pools, shares, network, RDMA, VMs or replication.
 
 napp-it cs and cs-team: user `admin` with the password of the first setup. If none was set, the random start password is on the desktop in "Login data". The live user is `user`, password `live`; it cannot sign in over SSH.
@@ -178,7 +178,7 @@ After about 15 minutes `/root/iso-out` has `media-studio-<version>.iso`, `studio
 
 The manual is made with `manual/build_manual.py de out.pdf` (or `en`); it needs Python with reportlab and the DejaVu fonts (Debian package fonts-dejavu) in `manual/fonts`.
 
-`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.2rc2`), item 10 compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
+`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.2rc3`), item 10 compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
 
 ## Licenses
 

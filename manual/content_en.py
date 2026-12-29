@@ -47,7 +47,7 @@ a(('h2', '1.4 Recommended way'))
 a(('table', [('Step', 'What', 'Where'),
  ('1', '<b>Create the boot stick</b> and start from it', 'chapter 3'),
  ('2', '<b>Install</b> to a disk, an SSD or a second stick. Then remove the boot stick and start from the new disk', '4.1'),
- ('3', '<b>First setup</b>: passwords and SSH, then <b>load the programs</b>, Enter is enough: FilmCraft, EffectCraft, PhotoCraft, the web apps and the local AI', '4.2'),
+ ('3', '<b>First setup</b>: time zone, passwords and SSH, then <b>load the programs</b>, Enter is enough: FilmCraft, EffectCraft, PhotoCraft, the web apps and the local AI', '4.2'),
  ('4', '<b>Recommended: large language model</b>: enter it with your own API key in goose-config and leave special setup steps to the AI, for example pools, shares, network, RDMA, VMs or replication', '5.6'),
  ('5', '<b>Backup</b> of the finished system with studio-imager to a stick or into an image file', 'chapter 7')], [1.6, 12.4, 3]))
 a(('p', 'Keep the boot stick afterwards: it starts every PC in an emergency.'))
@@ -126,7 +126,7 @@ a(('ul', ['<b>Store everything twice (copies=2):</b> option for single disks and
 a(('note', '<b>Use good disks and sticks.</b> The installed system writes more than the boot stick. For USB a USB SSD or a fast brand stick is recommended.'))
 a(('h2', '4.2 The first setup'))
 a(('p', 'At the first start from the new disk mediastudio-config opens and asks some questions. The passwords and SSH can be skipped with Enter and set later.'))
-a(('ol', ['<b>root password</b>: for administration and SSH.', '<b>SSH server</b>: off by default. If you want, root may sign in over SSH with a password too.', '<b>admin password</b>: for napp-it cs and cs-team. Guest shares are only possible after that.', '<b>Load programs</b>: Enter loads everything, that is FilmCraft, EffectCraft, PhotoCraft, nine web apps, cs-imageindex and the local AI. With 2 you get everything without AI (0.8 GB), with 3 nothing. With an NVIDIA card its driver is offered too. Then follows the question about the local model, Enter takes the right one (5.6). From then on everything runs without further questions. It needs internet. You can do it later with mediastudio-config, item 15.']))
+a(('ol', ['<b>Time zone</b>: a city is enough, for example London. With the German entry of the boot menu Europe/Berlin is already set, otherwise UTC.', '<b>root password</b>: for administration and SSH.', '<b>SSH server</b>: off by default. If you want, root may sign in over SSH with a password too.', '<b>admin password</b>: for napp-it cs and cs-team. Guest shares are only possible after that.', '<b>Load programs</b>: Enter loads everything, that is FilmCraft, EffectCraft, PhotoCraft, nine web apps, cs-imageindex and the local AI. With 2 you get everything without AI (0.8 GB), with 3 nothing. With an NVIDIA card its driver is offered too. Then follows the question about the local model, Enter takes the right one (5.6). From then on everything runs without further questions. It needs internet. You can do it later with mediastudio-config, item 15.']))
 a(('img', 'setup', 'The questions at the first start'))
 a(('p', 'If no admin password is set, a random start password is used. It is on the desktop in <b>Login data</b>.'))
 a(('h2', '4.3 Desktop and start page'))
@@ -173,7 +173,7 @@ a(('note', '<b>Everybody in the network can read, change and delete files in a g
 a(('h2', '5.3 SMB Direct (RDMA)'))
 a(('p', 'With SMB Direct the network card does the transport. This relieves the CPU and gives a much higher throughput when large files are read. The drivers are included:'))
 a(('table', [('Manufacturer', 'Cards', 'Kind'), ('Chelsio', 'T4, T5, T6', 'iWARP, works with every switch'), ('Mellanox / NVIDIA', 'from ConnectX-3', 'RoCE, needs a practically lossless network'), ('Intel', 'E810, E820, X722', 'RoCE or iWARP')], [4, 5, 8]))
-a(('ul', ['cs-team uses a suitable card by itself. <b>mediastudio-config, item 7</b> shows whether RDMA is active.', 'A Windows client needs Windows 11 Pro for Workstations, Enterprise or a Windows Server. macOS does not support SMB Direct.', 'Signing and encryption have to be off on the client, otherwise cs-team uses normal SMB. How to do that is described in chapter 20.8 of the cs-team manual, together with all measurements.']))
+a(('ul', ['cs-team uses a suitable card by itself. <b>mediastudio-config, item 7</b> shows whether RDMA is active.', 'A Windows client needs Windows 11 Pro for Workstations, Enterprise or a Windows Server. macOS does not support SMB Direct.', 'media-studio itself is an SMB Direct server but no SMB Direct client: the kernel of Debian has the client part switched off. Normal SMB to other servers works.', 'Signing and encryption have to be off on the client, otherwise cs-team uses normal SMB. How to do that is described in chapter 20.8 of the cs-team manual, together with all measurements.']))
 a(('h2', '5.4 Team cloud and LDAP server'))
 a(('p', 'cs-team offers calendar, files, text, calc, tasks and chat at <b>https://IP-address:9004/</b>. Users and groups are used for the SMB shares too. If you want, cs-team works as an LDAP server where other computers can sign in as well.'))
 a(('img', 'csteam', 'cs-team after the sign in, with the ArtCraft web apps on the left'))

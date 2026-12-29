@@ -122,6 +122,18 @@ set_net() {
     nmcli con mod "$c" connection.interface-name $i connection.autoconnect yes; nmcli con up "$c" ifname $i 2>&1 | tail -1
 }
 
+set_tz() {   # time zone: a city is enough
+    local a z o=$(timedatectl show -p Timezone --value)
+    while :; do
+        a=$(ask "$(t 'Zeitzone, eine Stadt genuegt, zum Beispiel Berlin oder New York' 'Time zone, a city is enough, for example London or New York') [$o]: "); [ -n "$a" ] || return 0
+        z=$(timedatectl list-timezones | awk -v a="${a// /_}" 'BEGIN{a=tolower(a)} {l=tolower($0); n=split(l,p,"/"); if(l==a || p[n]==a){print; exit}}')
+        [ -n "$z" ] && timedatectl set-timezone "$z" && break; t 'Unbekannt. Bitte eine groessere Stadt derselben Zeitzone nehmen.' 'Unknown. Please take a larger city in the same time zone.'
+    done
+    echo "$z, $(date '+%H:%M')"; [ "$z" = "$o" ] && return 0; systemctl -q try-restart cron 2>/dev/null
+    pgrep -x cs-team >/dev/null || return 0   # reads the time zone only at its start
+    systemctl stop cs-team-start.service; pkill -x cs-team; for a in $(seq 1 40); do pgrep -x cs-team >/dev/null || break; sleep 0.5; done; systemctl start cs-team-start.service
+}
+
 set_sys() {
     local a
     a=$(ask "$(t 'Rechnername' 'Host name') [$(hostname)]: ")
@@ -132,7 +144,7 @@ set_sys() {
     [ -n "$a" ] && { update-locale LANG=$a.UTF-8 && t 'Sprache gilt ab der naechsten Anmeldung.' 'The language is used from the next sign-in.'; }
     a=$(ask "$(t 'Tastatur' 'Keyboard') de/ch/at/us/gb/fr/it/es [$(. /etc/default/keyboard; echo $XKBLAYOUT)]: ")
     [[ $a =~ ^[a-z]{2}$ ]] && { sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"$a\"/" /etc/default/keyboard; setupcon -k --force 2>/dev/null; t 'Tastatur geaendert (Desktop: nach der naechsten Anmeldung).' 'Keyboard changed (desktop: after the next sign-in).'; }
-    a=$(ask "$(t 'Zeitzone' 'Time zone') [$(timedatectl show -p Timezone --value)]: "); [ -n "$a" ] && { timedatectl set-timezone "$a" || t 'Unbekannte Zeitzone.' 'Unknown time zone.'; }
+    set_tz
 }
 
 pools() {
@@ -457,8 +469,8 @@ set_userpw() {   # system from a master image: user "user" with the password "li
 
 first() {
     clear; title "$(t 'Willkommen bei napp-it @PROJECT@' 'Welcome to napp-it @PROJECT@')"
-    t 'Kurze Fragen zu root, SSH und admin, danach kommt das Menue. Spaeter jederzeit mit: mediastudio-config' 'Short questions about root, SSH and admin, then the menu. Later at any time with: mediastudio-config'; echo
-    [ -f $I/master ] && { set_userpw; echo; }; set_rootpw; echo; set_ssh; echo; set_admin; first_load; touch $I/config.done; echo pause
+    t 'Kurze Fragen zu Zeitzone, root, SSH und admin, danach kommt das Menue. Spaeter jederzeit mit: mediastudio-config' 'Short questions about time zone, root, SSH and admin, then the menu. Later at any time with: mediastudio-config'; echo
+    set_tz; echo; [ -f $I/master ] && { set_userpw; echo; }; set_rootpw; echo; set_ssh; echo; set_admin; first_load; touch $I/config.done; echo pause
 }
 
 case "$1" in

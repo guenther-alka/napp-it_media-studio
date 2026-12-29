@@ -26,7 +26,7 @@ Problems: black screen = boot menu "basic graphics" | OpenZFS missing = Secure B
 Never: overwrite a disk without checking size, model, serial number; run commands of an AI unchecked; zpool upgrade on rpool.
 More: Part A = project rules, Part B = details for users. Manuals: napp-it_media-studio_en.pdf and _de.pdf (desktop icon).
 
-Status: 2026-12-29, version 0.2 (release candidate, 0.2rc2). Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
+Status: 2026-12-29, version 0.2 (release candidate, 0.2rc3). Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
 Sources: C:\opt\media-studio-src   Work status: newest C:\opt\last_*.info
 The AI Helpdesk gives a model only about 30 lines from the first hit: keep the short answers above at the top and current.
 
@@ -97,7 +97,9 @@ A6. TESTS BEFORE A NEW IMAGE IS USED (media-studio)
 - Installation from the live system to a disk and to a stick, first setup there, second start, boot environments, update (10).
 - studio-imager: backup and master to a stick and into an image file, image written to a larger stick (grows), mirror, copies=2.
 - Goose starts, asks, sudo is blocked.
-- Not tested on real hardware until now: NVIDIA cards, RDMA inside media-studio, ISO start with an old BIOS.
+- Tested on real hardware (0.2rc2, Intel PC, UEFI and BIOS): boot stick, installation, boot environments, backup to a USB disk,
+  FilmCraft edit and export, SMB Direct server with Chelsio T6225 (25G). Not tested until now: NVIDIA cards, other RDMA cards.
+- SMB Direct: media-studio is a server, no client (the Debian kernel is built without CONFIG_CIFS_SMB_DIRECT).
 
 A7. LESSONS LEARNED (media-studio)
 - Goose loads npx/uvx for MCP servers by itself, but needs git for it: package git must stay in the image.
@@ -123,7 +125,7 @@ B1. USUAL WAY (media-studio; Ablauf, Erste Schritte, Installieren)
 2. Start the computer from it, Secure Boot off. OpenZFS is built once at the first start (2 to 5 minutes), the stick keeps the module.
 3. First window: "Install". Target: disk, SSD, two disks as mirror, or a second stick (16 GB or more, 32 GB or a USB SSD is better).
    Enter user and password, type the name of the disk to confirm. All data on the target are deleted. Takes 1 to 3 minutes.
-4. Switch off, remove the boot stick, start from the new disk. First setup: root password, SSH, admin password, "load programs"
+4. Switch off, remove the boot stick, start from the new disk. First setup: time zone (a city is enough), root password, SSH, admin password, "load programs"
    (Enter = everything, about 4.5 GB), local AI model (Enter = the marked one). All questions come first, then everything is loaded.
    With an NVIDIA card the driver is offered too. Restart afterwards.
 5. Recommended: a backup with studio-imager on a stick or as an image file, and again after larger changes.
