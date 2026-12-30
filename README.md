@@ -105,6 +105,10 @@ Keep the boot stick: it is always clean and starts every PC in an emergency, for
 
 1. **Make the boot stick:** write `media-studio-<version>.iso` to a stick of 4 GB or more, with `studio-imager`, balenaEtcher or Rufus (**DD mode**). All data on it is lost.
 2. **Start from it.** Secure Boot has to be off. The OpenZFS module is not part of the image, it is built from the included source at the first start, without internet, in about 2 to 5 minutes. The stick keeps the finished module, later starts take seconds.
+
+   **Login of the live system: user `user`, password `live`** (text console and locked screen; the desktop opens without a login). `sudo -i` gives a root shell.
+   `admin` is not a Debian user: it is the login of the web pages of napp-it cs and cs-team. Its password is random and new at every start, see "Login data" on the desktop, in a console `sudo cat /var/lib/cs-iso/cs-team-login.txt`.
+
 3. **Install** in the first window. Choose a disk, an SSD or a second stick (16 GB or more, 32 GB recommended, a USB SSD is best; two disks make a mirror) and enter a user and a password. This takes 1 to 3 minutes. **All data on the target are lost.**
 4. **Switch off, remove the boot stick, start from the new disk.** Now the first setup asks for time zone, passwords and SSH and loads the programs, Enter is enough: FilmCraft, EffectCraft, PhotoCraft, the web apps and the local AI, about 6.5 GB.
 5. **Recommended: enter a large cloud model** with your own API key (`goose-config`, item 2) and let the AI help with special setup steps, for example pools, shares, network, RDMA, VMs or replication.
