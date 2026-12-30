@@ -465,7 +465,7 @@ set_userpw() {   # system from a master image: user "user" with the password "li
     while :; do read -r -s -p "$(t "Neues Passwort fuer den Benutzer $u (ab 8 Zeichen, leer = bleibt \"live\"): " "New password for the user $u (8 characters or more, empty = stays \"live\"): ")" a; echo; [ -n "$a" ] || return
         [ ${#a} -ge 8 ] || { t 'Bitte mindestens 8 Zeichen.' 'Please use at least 8 characters.'; continue; }
         read -r -s -p "$(t 'Wiederholen: ' 'Repeat: ')" c; echo; [ "$a" = "$c" ] && break; t 'Die Eingaben sind verschieden.' 'The entries differ.'; done
-    printf '%s:%s\n' "$u" "$a" | chpasswd && { rm -f /etc/sudoers.d/cs-master $I/master; [ -f $SSHC ] && sed -i '/^DenyUsers/d' $SSHC; t 'Passwort gesetzt. sudo fragt ab jetzt danach.' 'Password set. From now on sudo asks for it.'; }
+    printf '%s:%s\n' "$u" "$a" | chpasswd && { rm -f /etc/sudoers.d/cs-master $I/master; cs-login-hint off; [ -f $SSHC ] && sed -i '/^DenyUsers/d' $SSHC; t 'Passwort gesetzt. sudo fragt ab jetzt danach.' 'Password set. From now on sudo asks for it.'; }
 }
 
 first() {

@@ -218,7 +218,8 @@ if [ $LIVE = 1 ]; then
     [ "$KIND" = master ] || { chroot $M userdel -f "$OU" >> $L 2>&1; chroot $M groupdel "$OU" >> $L 2>&1; }
 fi
 if [ $LIVE = 1 ] || [ "$KIND" = master ]; then
-    [ "$KIND" = master ] && { NU=user; P1=live; AL=1; touch $M$I/master; echo "user ALL=(ALL) NOPASSWD: ALL" > $M/etc/sudoers.d/cs-master; chmod 440 $M/etc/sudoers.d/cs-master; }
+    cs-login-hint off $M
+    [ "$KIND" = master ] && { NU=user; P1=live; AL=1; touch $M$I/master; cs-login-hint on $M; echo "user ALL=(ALL) NOPASSWD: ALL" > $M/etc/sudoers.d/cs-master; chmod 440 $M/etc/sudoers.d/cs-master; }
     g=; for x in sudo audio video render plugdev netdev cdrom dip bluetooth scanner lpadmin; do grep -q "^$x:" $M/etc/group && g=$g,$x; done
     [ "$KIND" = master ] || [ "$NU" = "$OU" ] || [ ! -d "$M/home/$OU" ] || mv "$M/home/$OU" "$M/home/$NU"
     run chroot $M useradd -m -u 1000 -U -s /bin/bash -G "${g#,}" "$NU"; printf '%s:%s\n' "$NU" "$P1" | chroot $M chpasswd >> $L 2>&1 || fail chpasswd; chroot $M chown -R "$NU:$NU" "/home/$NU"

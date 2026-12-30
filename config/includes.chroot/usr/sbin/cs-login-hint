@@ -1,0 +1,15 @@
+#!/bin/sh
+# cs-login-hint on|off [root]: shows the known login "user / live" at the text console and in the login window.
+# On in the live system and in a new master, off after an installation with an own user or as soon as the password is changed.
+R=${2:-}; A=$R/etc/issue.d/cs-login.issue; B=$R/usr/share/lightdm/lightdm-gtk-greeter.conf.d/90-cs-login.conf
+case $1 in
+on) mkdir -p "$R/etc/issue.d" "${B%/*}"
+    cat > "$A" <<'EOF'
+Login: user    Password: live    (root shell: sudo -i)
+Web GUI: https://\4/  user admin, password: cat /var/lib/cs-iso/cs-team-login.txt
+
+EOF
+    printf '[greeter]\nclock-format=Login: user   Password: live      %%a, %%H:%%M\n' > "$B" ;;
+off) rm -f "$A" "$B" ;;
+*) echo "cs-login-hint on|off [root]"; exit 1 ;;
+esac
