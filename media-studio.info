@@ -20,7 +20,7 @@ Local model by graphics card (all understand pictures): none = Qwen 3.5 4B, only
  projects = large cloud LLM (DeepSeek 4, Claude 5, Mistral Large 4, directly or over OpenRouter). Others: by name in 1.
 Web: napp-it cs https://localhost/  cs-team https://localhost:9004/  status http://localhost:9010/ (only this computer)
 Login: user admin, password of the first setup (or desktop icon with the login data).
-Live system, console and locked screen: user "user", password "live" (Debian user). admin is no Debian user, only the login of the web pages.
+Live system, locked screen or after logging out: user "user", password "live" (Debian user). admin is no Debian user, only the login of the web pages.
 Update: item 10, makes a boot environment before (way back in the boot menu). Boot stick: write the new .iso.
 Problems: black screen = boot menu "basic graphics" | OpenZFS missing = Secure Boot off, see /var/log/cs-zfs-setup.log |
  settings lost = started from the boot stick (live), install first | Goose slow or wrong = small model, use goose-config 2 |

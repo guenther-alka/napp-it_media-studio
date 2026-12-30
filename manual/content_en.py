@@ -4,7 +4,7 @@ L = 'en'
 TITLE = 'napp-it media-studio'
 SUBTITLE = 'Manual v. 0.2'
 TAGLINE = 'AI managed Debian on USB with ZFS Web-GUI, SMB Direct with Windows-alike ACL, server-side copy, snaps as previous versions, LDAP Server, Team Cloud, ArtCraft Apps and Proxmox VM Launcher'
-VERSION = 'Version @VERSION@ - as of 29 December 2026'
+VERSION = 'Version @VERSION@ - as of 30 December 2026'
 TOC = 'Contents'
 PAGE = 'Page'
 FOOT = 'napp-it media-studio manual'
@@ -107,7 +107,7 @@ a(('ul', ['<b>studio-imager</b> (Windows, Linux): start it and choose <b>Write a
 a(('code', 'lsblk -d -o NAME,SIZE,TRAN,MODEL          # find the stick (TRAN = usb)\ndd if=media-studio.iso of=/dev/sdX bs=4M oflag=direct conv=fsync status=progress'))
 a(('h2', '3.4 Start from the boot stick'))
 a(('p', 'Choose the stick in the start menu of the computer (usually F8, F11 or F12). UEFI and the old BIOS are supported. Select the <b>language</b> in the boot menu, without a choice the English version starts after 15 seconds. The entry <b>basic graphics</b> helps if the screen stays black. All menus before the desktop are in English.'))
-a(('note', '<b>Login of the live system: user user, password live.</b> The desktop opens without a login, you need it at the text console and with a locked screen. It is shown there too. <b>admin</b> is not a Debian user but the login of the web pages of napp-it cs and cs-team. Its password is random and new at every start, see <b>Login data</b> on the desktop.'))
+a(('note', '<b>Login of the live system: user user, password live.</b> Desktop and text console open without a login, you need it with a locked screen or after logging out. It is also shown at the top right of the login window and at the text console. <b>admin</b> is not a Debian user but the login of the web pages of napp-it cs and cs-team. Its password is random and new at every start, see <b>Login data</b> on the desktop.'))
 a(('img', 'boot', 'The boot menu of the boot stick'))
 a(('note', '<b>Secure Boot</b> has to be off. Debian itself starts with it, but the OpenZFS module is built on this computer and therefore has no signature that Secure Boot knows.'))
 

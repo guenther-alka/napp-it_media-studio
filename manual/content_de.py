@@ -4,7 +4,7 @@ L = 'de'
 TITLE = 'napp-it media-studio'
 SUBTITLE = 'Handbuch v. 0.2'
 TAGLINE = 'AI managed Debian on USB with ZFS Web-GUI, SMB Direct with Windows-alike ACL, server-side copy, snaps as previous versions, LDAP Server, Team Cloud, ArtCraft Apps and Proxmox VM Launcher'
-VERSION = 'Version @VERSION@ - Stand 29. Dezember 2026'
+VERSION = 'Version @VERSION@ - Stand 30. Dezember 2026'
 TOC = 'Inhalt'
 PAGE = 'Seite'
 FOOT = 'napp-it media-studio Handbuch'
@@ -107,7 +107,7 @@ a(('ul', ['<b>studio-imager</b> (Windows, Linux): starten, <b>Image auf Stick sc
 a(('code', 'lsblk -d -o NAME,SIZE,TRAN,MODEL          # Stick suchen (TRAN = usb)\ndd if=media-studio.iso of=/dev/sdX bs=4M oflag=direct conv=fsync status=progress'))
 a(('h2', '3.4 Vom Boot-Stick starten'))
 a(('p', 'Im Startmenü des Rechners (meist F8, F11 oder F12) den Stick wählen. UEFI und das alte BIOS werden unterstützt. Im Bootmenü die <b>Sprache</b> wählen, ohne Eingabe startet nach 15 Sekunden die englische Fassung. Der Eintrag <b>basic graphics</b> hilft, wenn der Bildschirm schwarz bleibt. Alle Menüs vor dem Desktop sind englisch.'))
-a(('note', '<b>Anmeldung im Live-System: Benutzer user, Passwort live.</b> Der Desktop öffnet sich ohne Anmeldung, gebraucht wird es an der Textkonsole und bei gesperrtem Bildschirm. Es steht auch dort. <b>admin</b> ist kein Debian-Benutzer, sondern die Anmeldung der Webseiten von napp-it cs und cs-team. Sein Passwort ist zufällig und bei jedem Start neu, siehe <b>Login data</b> auf dem Desktop.'))
+a(('note', '<b>Anmeldung im Live-System: Benutzer user, Passwort live.</b> Desktop und Textkonsole öffnen sich ohne Anmeldung, gebraucht wird es bei gesperrtem Bildschirm oder nach dem Abmelden. Es steht auch im Anmeldefenster oben rechts und an der Textkonsole. <b>admin</b> ist kein Debian-Benutzer, sondern die Anmeldung der Webseiten von napp-it cs und cs-team. Sein Passwort ist zufällig und bei jedem Start neu, siehe <b>Login data</b> auf dem Desktop.'))
 a(('img', 'boot', 'Das Bootmenü des Boot-Sticks'))
 a(('note', '<b>Secure Boot</b> muss ausgeschaltet sein. Debian selbst startet zwar damit, das OpenZFS-Modul wird aber erst auf diesem Rechner gebaut und trägt deshalb keine Signatur, die Secure Boot kennt.'))
 
