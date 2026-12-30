@@ -2,7 +2,7 @@
 # English version of content_de.py: same blocks in the same order, change both together (see content_de.py for the block types)
 L = 'en'
 TITLE = 'napp-it media-studio'
-SUBTITLE = 'Manual v. 0.2'
+SUBTITLE = 'Manual v. 0.3.0'
 TAGLINE = 'AI managed Debian on USB with ZFS Web-GUI, SMB Direct with Windows-alike ACL, server-side copy, snaps as previous versions, LDAP Server, Team Cloud, ArtCraft Apps and Proxmox VM Launcher'
 VERSION = 'Version @VERSION@ - as of 30 December 2026'
 TOC = 'Contents'
@@ -180,6 +180,7 @@ a(('ul', ['cs-team uses a suitable card by itself. <b>mediastudio-config, item 7
 a(('h2', '5.4 Team cloud and LDAP server'))
 a(('p', 'cs-team offers calendar, files, text, calc, tasks and chat at <b>https://IP-address:9004/</b>. Users and groups are used for the SMB shares too. If you want, cs-team works as an LDAP server where other computers can sign in as well.'))
 a(('img', 'csteam', 'cs-team after the sign in, with the ArtCraft web apps on the left'))
+a(('p', '<b>Appearance:</b> napp-it cs and cs-team are light, on request dark or automatic as the operating system. Switch it in napp-it cs under About > Settings and in cs-team under Settings > Basics > Appearance, there for all users.'))
 a(('p', 'cs-team does not need a pool, its data are on the system disk in /opt/cs-team-data at first. <b>Larger amounts of data belong on a data pool:</b> mediastudio-config, item 8, moves them to pool/cs-team. If the pool is missing later at the start, cs-team stays off instead of beginning again with empty data.'))
 a(('h2', '5.5 ArtCraft apps'))
 a(('p', 'Three media apps are icons on the desktop from the beginning: <b>FilmCraft</b> (video editing), <b>EffectCraft</b> (effects and animation) and <b>PhotoCraft</b> (photos). The first setup loads them together with the web apps. If an app is not there yet, the first click on its icon loads and starts it.'))
@@ -407,7 +408,7 @@ a(('h1', '14. Licenses and status'))
 a(('p', 'napp-it media-studio is a compilation of free software: Debian (different free licenses, firmware passed on unchanged), OpenZFS (CDDL, as source), cs-team (BSD 2-Clause), Goose (Apache 2.0, unchanged original), ZFSBootMenu (MIT) and Ollama (MIT), these two are only loaded when needed, ArtCraft Launcher and web apps (MIT or Apache 2.0, unchanged originals; name and logo belong to ArtCraft). Proxmox is a registered trademark of Proxmox Server Solutions GmbH, this project is not connected with them. For napp-it cs the conditions in its menu About apply (free of charge for a single computer, for private use also for a cluster with up to three computers).'))
 a(('p', '<b>Own parts:</b> The scripts, studio-imager, the status page and this manual are under the license BSD 2-Clause. It does not cover the included programs.'))
 a(('p', '<b>Source code:</b> The source packages of the Debian programs in the image are in the same GitHub release next to the image (media-studio-version-sources-1.tar and following), in exactly the versions of the image. The file media-studio-version.packages.txt names the source of every package.'))
-a(('p', '<b>Versions:</b> 0.2 release candidate. The number is in the file name, in the boot menu and at the top of mediastudio-config.'))
+a(('p', '<b>Versions:</b> 0.3.0 release candidate. The number is in the file name, in the boot menu and at the top of mediastudio-config.'))
 a(('p', '<b>Status of the parts:</b>'))
 a(('table', [('Part', 'Status'), ('Debian 13, OpenZFS', 'stable'), ('Web GUI napp-it cs', 'mature, in use for years'), ('cs-team with its SMB server', 'release candidate'), ('Installation and studio-imager', 'release candidate, new. Tested in virtual machines and on real hardware (Intel, UEFI and BIOS): installation, boot environments and backup to a USB disk'), ('ArtCraft media apps', 'partly alpha'), ('SMB Direct', 'tested with Chelsio T6225 (25G)'), ('Not yet tested', 'other RDMA cards, NVIDIA cards')], [6, 11]))
 a(('p', 'As always, keep a separate backup of important data.'))

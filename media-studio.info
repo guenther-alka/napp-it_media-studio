@@ -28,7 +28,7 @@ Problems: black screen = boot menu "basic graphics" | OpenZFS missing = Secure B
 Never: overwrite a disk without checking size, model, serial number; run commands of an AI unchecked; zpool upgrade on rpool.
 More: Part A = project rules, Part B = details for users. Manuals: napp-it_media-studio_en.pdf and _de.pdf (desktop icon).
 
-Status: 2026-12-29, version 0.2 (release candidate, 0.2rc4). Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
+Status: 2026-12-30, version 0.3.0 (release candidate). Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
 Sources: C:\opt\media-studio-src   Work status: newest C:\opt\last_*.info
 The AI Helpdesk gives a model only about 30 lines from the first hit: keep the short answers above at the top and current.
 
@@ -61,7 +61,7 @@ A2. FIXED DECISIONS (media-studio)
 - cs-status belongs to media-studio. It is no tool of its own and is reachable only from this computer.
 - License of the own parts: BSD 2-Clause (file LICENSE). A release always has the Debian source packages next to the image
   (build-sources.sh, <name>-sources-N.tar, GPL). A build with NO_SOURCES=1 is only for tests.
-- Versions: 0.2rc1, 0.2rc2 ... 0.2 (0.1 was never released). File VERSION, tag of the release "v" + version. Item 10 compares these numbers.
+- Versions: 0.2rc1 ... 0.2rc4, then 0.3.0 (release candidate; 0.1 was never released, 0.2rc5 not published). File VERSION, tag of the release "v" + version. Item 10 compares these numbers.
 - Text about Proxmox VMs stays general, no brand names of guest systems. "Proxmox" is a trademark of its owner.
 
 A3. SAFETY RULES (media-studio)

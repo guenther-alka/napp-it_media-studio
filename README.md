@@ -29,6 +29,14 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 - Debian, OpenZFS, SMB server and cs-team: open source, free to use
 - napp-it cs web GUI: free for a single server, also for commercial use. For noncommercial home use also free for a cluster of up to three servers
 
+## New in 0.3.0
+
+- **New look:** napp-it cs and cs-team have a common interface, light by default, also dark or automatic (napp-it cs: About > Settings, cs-team: Settings > Basics)
+- **napp-it cs 26.12.30:** user menu with user, group and ACL overview, fixes in S3 menus and in the update check
+- **cs-team 0.90.0:** clearer layout, better on small windows and phones
+- The login of the live system (`user` / `live`) is shown at the text console and in the login window
+- **Please update napp-it cs and cs-team on installed systems:** napp-it cs in the browser, About > Frontend Update and CS Tools Download
+
 ## Status
 
 - **Stable:** Debian 13 and OpenZFS
@@ -66,7 +74,7 @@ As always, keep a separate backup of important data.
 
 ## Versions
 
-`0.2rc1`, `0.2rc2` ... are release candidates for tests, `0.2` is the release after them. The number is in the file name, the boot menu and at the top of `mediastudio-config`. For a build it is in the file `VERSION`, the GitHub release gets the tag `v` + number.
+The present version is `0.3.0` (release candidate), the ones before were `0.2rc1` to `0.2rc4`. The number is in the file name, the boot menu and at the top of `mediastudio-config`. For a build it is in the file `VERSION`, the GitHub release gets the tag `v` + number.
 
 ## Please note: answers of the local AI are often wrong
 
@@ -185,7 +193,7 @@ After about 15 minutes `/root/iso-out` has `media-studio-<version>.iso`, `studio
 
 The manual is made with `manual/build_manual.py de out.pdf` (or `en`); it needs Python with reportlab and the DejaVu fonts (Debian package fonts-dejavu) in `manual/fonts`.
 
-`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.2rc4`), item 10 compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
+`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.3.0`), item 10 compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
 
 ## Licenses
 

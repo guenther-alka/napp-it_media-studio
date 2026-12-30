@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-var version = "0.2" // the build sets -X main.version
+var version = "0.3.0" // the build sets -X main.version
 
 var de bool
 var in = bufio.NewReader(os.Stdin)
@@ -60,7 +60,7 @@ Im laufenden media-studio, dieses System auf Platte, Stick oder in eine Image-Da
   studio-imager download [ORDNER]        neuestes media-studio Image laden und prüfen
   studio-imager write IMAGE DISK...      Image auf einen oder mehrere Datenträger schreiben (.iso .img, auch .gz)
   studio-imager save DISK DATEI.img.gz   USB-Datenträger als komprimiertes Image sichern
-Beispiel: studio-imager write media-studio-0.2.iso `+exampleDisk+`
+Beispiel: studio-imager write media-studio-0.3.0.iso `+exampleDisk+`
 Vor dem Schreiben wird immer gefragt. Für Skripte: --yes=SERIENNUMMER (je Datenträger).`,
 		`  studio-imager                          window
   studio-imager --text                   menu in the terminal
@@ -72,7 +72,7 @@ Everywhere, also with Windows:
   studio-imager download [FOLDER]        load and check the newest media-studio image
   studio-imager write IMAGE DISK...      write an image to one or more disks (.iso .img, also .gz)
   studio-imager save DISK FILE.img.gz    save a USB disk as compressed image
-Example: studio-imager write media-studio-0.2.iso `+exampleDisk+`
+Example: studio-imager write media-studio-0.3.0.iso `+exampleDisk+`
 There is always a question before writing. For scripts: --yes=SERIALNUMBER (per disk).`)
 }
 

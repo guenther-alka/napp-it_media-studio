@@ -2,7 +2,7 @@
 # Blocks: ('h1',t) ('h2',t) ('p',t) ('ul',[t..]) ('ol',[t..]) ('code',t) ('img',name,caption) ('table',rows,widths_cm) ('note',t) ('pb',) ('part',title,text)
 L = 'de'
 TITLE = 'napp-it media-studio'
-SUBTITLE = 'Handbuch v. 0.2'
+SUBTITLE = 'Handbuch v. 0.3.0'
 TAGLINE = 'AI managed Debian on USB with ZFS Web-GUI, SMB Direct with Windows-alike ACL, server-side copy, snaps as previous versions, LDAP Server, Team Cloud, ArtCraft Apps and Proxmox VM Launcher'
 VERSION = 'Version @VERSION@ - Stand 30. Dezember 2026'
 TOC = 'Inhalt'
@@ -180,6 +180,7 @@ a(('ul', ['cs-team benutzt eine passende Karte von selbst. <b>mediastudio-config
 a(('h2', '5.4 Team Cloud und LDAP-Server'))
 a(('p', 'cs-team stellt unter <b>https://IP-Adresse:9004/</b> Kalender, Dateien, Text, Tabellen, Aufgaben und Chat bereit. Benutzer und Gruppen gelten zugleich für die SMB-Freigaben. Auf Wunsch arbeitet cs-team als LDAP-Server, an dem sich auch andere Rechner anmelden.'))
 a(('img', 'csteam', 'cs-team nach der Anmeldung, links die ArtCraft Web-Apps'))
+a(('p', '<b>Darstellung:</b> napp-it cs und cs-team sind hell, auf Wunsch dunkel oder automatisch wie das Betriebssystem. Umschalten in napp-it cs unter About > Settings und in cs-team unter Einstellungen > Grundeinstellungen > Darstellung, dort für alle Benutzer.'))
 a(('p', 'cs-team braucht keinen Pool, seine Daten liegen zunächst auf der Systemplatte in /opt/cs-team-data. <b>Größere Datenmengen gehören auf einen Datenpool:</b> mediastudio-config, Punkt 8, verschiebt sie nach pool/cs-team. Fehlt der Pool später beim Start, bleibt cs-team aus, statt mit leeren Daten neu zu beginnen.'))
 a(('h2', '5.5 ArtCraft-Apps'))
 a(('p', 'Drei Medien-Apps liegen von Anfang an als Symbol auf dem Desktop: <b>FilmCraft</b> (Videoschnitt), <b>EffectCraft</b> (Effekte und Animation) und <b>PhotoCraft</b> (Fotos). Die Ersteinrichtung lädt sie zusammen mit den Web-Apps. Fehlt eine App noch, lädt sie der erste Klick auf ihr Symbol und startet sie danach.'))
@@ -407,7 +408,7 @@ a(('h1', '14. Lizenzen und Stand'))
 a(('p', 'napp-it media-studio ist eine Zusammenstellung freier Software: Debian (verschiedene freie Lizenzen, Firmware unverändert weitergegeben), OpenZFS (CDDL, als Quelltext), cs-team (BSD 2-Clause), Goose (Apache 2.0, unverändertes Original), ZFSBootMenu (MIT) und Ollama (MIT), diese beiden werden nur bei Bedarf geladen, ArtCraft Launcher und Web-Apps (MIT oder Apache 2.0, unveränderte Originale; Name und Logo gehören ArtCraft). Proxmox ist eine eingetragene Marke der Proxmox Server Solutions GmbH, mit der dieses Projekt nicht verbunden ist. Für napp-it cs gelten die Bedingungen in dessen Menü About (kostenlos für einen einzelnen Rechner, privat auch für einen Cluster mit bis zu drei Rechnern).'))
 a(('p', '<b>Eigene Teile:</b> Die Skripte, studio-imager, die Statusseite und dieses Handbuch stehen unter der Lizenz BSD 2-Clause. Sie gilt nicht für die mitgelieferten Programme.'))
 a(('p', '<b>Quellcode:</b> Die Quellpakete der Debian-Programme im Image liegen im selben GitHub-Release neben dem Image (media-studio-Version-sources-1.tar und folgende), in genau den Versionen des Images. Die Datei media-studio-Version.packages.txt nennt zu jedem Paket die Quelle.'))
-a(('p', '<b>Versionen:</b> 0.2 release candidate. Die Nummer steht im Dateinamen, im Startmenü und oben in mediastudio-config.'))
+a(('p', '<b>Versionen:</b> 0.3.0 release candidate. Die Nummer steht im Dateinamen, im Startmenü und oben in mediastudio-config.'))
 a(('p', '<b>Stand der einzelnen Teile:</b>'))
 a(('table', [('Baustein', 'Stand'), ('Debian 13, OpenZFS', 'stabil'), ('Web-GUI napp-it cs', 'ausgereift, seit Jahren im Einsatz'), ('cs-team mit SMB-Server', 'Release Candidate'), ('Installation und studio-imager', 'Release Candidate, neu. Getestet in virtuellen Maschinen und auf echter Hardware (Intel, UEFI und BIOS): Installation, Boot Environments und Backup auf eine USB-Platte'), ('ArtCraft Medien-Apps', 'teils Alpha'), ('SMB Direct', 'mit Chelsio T6225 (25G) getestet'), ('Noch nicht getestet', 'andere RDMA-Karten, NVIDIA-Karten')], [6, 11]))
 a(('p', 'Wichtige Daten wie immer zusätzlich sichern.'))
