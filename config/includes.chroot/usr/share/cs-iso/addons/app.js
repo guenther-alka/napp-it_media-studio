@@ -1,6 +1,6 @@
 'use strict';
 const key = location.hash.slice(1), $ = id => document.getElementById(id);
-let S = null, J = null, seen = true;
+let S = null, J = null, seen = true, U = null, tab = 'addons', searching = false;
 const t = (d, e) => S && S.de ? d : e;
 async function api(p, body) {
   const r = await fetch('/api/' + p, { method: body ? 'POST' : 'GET', headers: { 'X-Key': key }, body: body && JSON.stringify(body) });
@@ -39,8 +39,45 @@ function card(a) {
   c.append(mine ? el('div', { class: 'job', 'aria-live': 'polite' }, el('div', { class: 'bar' }, el('div', { id: 'fill' })), el('small', { id: 'line' })) : foot);
   return c;
 }
+const bar = () => el('div', { class: 'job', 'aria-live': 'polite' }, el('div', { class: 'bar' }, el('div', { id: 'fill' })), el('small', { id: 'line' }));
+function row(x) {
+  const off = J && J.running || S.live;
+  return el('div', { class: 'up' }, el('div', {}, el('b', {}, x.name), el('small', {}, x.text)), el('div', { class: 'v' }, x.update ? (x.id === 'system' ? x.new : x.have + '  \u2192  ' + x.new) : x.have + (x.error ? '  (' + x.error + ')' : '')),
+    el('div', { class: 'act' }, x.update && x.url && el('a', { href: '#', onclick: e => { e.preventDefault(); api('open', { url: x.id }).catch(e => message(e.message, true)); } }, t('Änderungen', 'Changes')), x.update && btn(t('Aktualisieren', 'Update'), () => update([x]), '', off)));
+}
+async function update(l) {
+  const has = i => l.some(x => x.id === i), body = [p(t('Vor dem ersten Update einer Sitzung entsteht ein Boot Environment. Damit geht es im Bootmenü zurück auf den Stand davor.', 'A boot environment is made before the first update of a session. With it the boot menu brings you back to the state before.'))];
+  if (has('cs-team')) body.push(p(t('cs-team startet dabei neu, SMB-Freigaben sind kurz unterbrochen. ', 'cs-team restarts, SMB shares are interrupted for a moment. ') + (U.links ? t('Offene SMB-Verbindungen: ' + U.links + '. Bitte dort erst speichern.', 'Open SMB connections: ' + U.links + '. Please save there first.') : '')));
+  if (has('napp-it')) body.push(p(t('napp-it cs startet dabei neu. Laufende Jobs wie eine Replikation werden abgebrochen und laufen beim nächsten Termin wieder.', 'napp-it cs restarts. Running jobs such as a replication are stopped and run again at the next time.')));
+  if (l.length > 1) body.push(p(l.map(x => x.name).join(', ')));
+  if (!await ask(l.length > 1 ? t(l.length + ' Updates installieren?', 'Install ' + l.length + ' updates?') : l[0].name + t(' aktualisieren?', ': update?'), body, t('Aktualisieren', 'Update'))) return;
+  message(''); try { await api('update', { ids: l.map(x => x.id) }); seen = false; await poll(); } catch (e) { message(e.message, true); }
+}
+async function search(fresh) {
+  if (searching) return; searching = true; if (tab === 'updates') drawUpdates();
+  try { U = await api('search', { fresh: !!fresh }); } catch (e) { message(e.message, true); U = U || { items: [], groups: [] }; }
+  searching = false; if (tab === 'updates') drawUpdates(); tabs();
+}
+function drawUpdates() {
+  const run = J && J.running, k = [];
+  if (searching || !U) k.push(el('div', { class: 'none' }, el('div', { class: 'bar' }, el('div', { class: 'wait' })), el('p', { class: 'hint' }, t('Neue Versionen werden gesucht ...', 'Looking for new versions ...'))));
+  else {
+    const n = U.items.filter(x => x.update), ok = U.items.filter(x => !x.update);
+    k.push(el('div', { class: 'top' }, el('p', {}, n.length ? (n.length === 1 ? '1 Update' : n.length + ' Updates') : t('Alles ist aktuell', 'Everything is up to date')), btn(t('Neu suchen', 'Search again'), () => search(true), 'quiet', run), n.length > 1 && btn(t('Alle aktualisieren', 'Update all'), () => update(n), 'go', run || S.live)));
+    if (U.restart) k.push(el('p', { class: 'hint' }, t('Ein Neustart steht noch aus.', 'A restart is still necessary.')));
+    if (run) k.push(el('div', { class: 'rows' }, el('div', { class: 'up' }, bar())));
+    const list = l => U.groups.map(g => [g, l.filter(x => x.group === g.id)]).filter(g => g[1].length).map(([g, l]) => el('section', {}, el('h2', {}, g.name), el('div', { class: 'rows' }, ...l.map(row))));
+    k.push(...list(n)); if (ok.length) k.push(el('details', { open: !n.length }, el('summary', {}, t('Aktuell: ', 'Up to date: ') + ok.length), ...list(ok)));
+  }
+  $('main').replaceChildren(...k); progress();
+}
+function tabs() {
+  const n = U ? U.items.filter(x => x.update).length : 0; $('tabU').textContent = 'Updates' + (n ? '  (' + n + ')' : '');
+  for (const [i, v] of [['tabA', 'addons'], ['tabU', 'updates']]) { $(i).setAttribute('aria-selected', String(tab === v)); $(i).onclick = () => { if (tab === v) return; tab = v; message(''); draw(); if (v === 'updates' && !U) search(); }; }
+}
 function draw() {
-  document.documentElement.lang = S.de ? 'de' : 'en';
+  document.documentElement.lang = S.de ? 'de' : 'en'; tabs();
+  if (tab === 'updates') { $('sub').textContent = S.live ? t('Das Live-System speichert nichts. Updates gibt es nach der Installation.', 'The live system saves nothing. Updates come after the installation.') : t('System, napp-it cs, cs-team, Apps und Add-ons an einer Stelle. Nichts wird von selbst installiert.', 'System, napp-it cs, cs-team, apps and add-ons in one place. Nothing is installed by itself.'); drawUpdates(); return; }
   $('sub').textContent = S.live ? t('Das Live-System speichert nichts. Add-ons gibt es nach der Installation.', 'The live system saves nothing. Add-ons come after the installation.')
     : t('Programme und Server zum Nachladen. Vor jeder Änderung entsteht ein Boot Environment, damit geht es immer zurück. Frei: ', 'Optional programs and servers. A boot environment is made before every change, so there is always a way back. Free: ') + S.free;
   $('main').replaceChildren(...S.groups.map(g => el('section', {}, el('h2', {}, g.name, el('small', {}, g.text)), el('div', { class: 'grid' }, ...S.addons.filter(a => a.group === g.id).map(card)))));
@@ -105,7 +142,7 @@ async function poll() {
   try {
     const was = J && J.running; J = await api('job');
     if (J.running && !was) draw(); else if (J.running) progress();
-    else if (!seen) { seen = true; await load(); message(J.done ? J.log.slice(-3).join('\n') : J.name + ': ' + J.error, !J.done); }
+    else if (!seen) { seen = true; if (J.id === 'updates') { U = null; await load(); await search(); } else await load(); message(J.done ? J.log.slice(J.id === 'updates' ? -30 : -3).filter(x => J.id !== 'updates' || /: (fertig|done)$|neu starten|restart|aktuell|up to date/.test(x)).join('\n') : J.name + ': ' + J.error, !J.done); }
     if (J.running) timer = setTimeout(poll, 700);
   } catch (e) { timer = setTimeout(poll, 2000); }
 }

@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Add-ons
-Comment=Optional programs and servers
-Comment[de]=Programme und Server zum Nachladen
+Name=Add-ons & Updates
+Comment=Optional programs and servers, updates for everything
+Comment[de]=Programme und Server zum Nachladen, Updates für alles
 Exec=/usr/sbin/cs-addon
 Icon=/usr/share/cs-iso/icons/cs-addon.svg
 Terminal=false

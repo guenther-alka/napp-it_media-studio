@@ -336,38 +336,6 @@ settings() {
 }
 
 be_once() { [ $BE = 0 ] || [ -n "$BE_NEW" ] && return 0; BE_NEW=update-$(date +%Y%m%d-%H%M%S); /usr/sbin/cs-install be new $BE_NEW; }   # way back: state before the update
-self_update() {   # mediastudio-config, cs-install, cs-vm and their services from the release on GitHub
-    local j v u h now=$(awk '{print $3}' /usr/share/cs-iso/version 2>/dev/null) f=/run/cs-iso/update.tgz
-    j=$(curl -fsSL "${CS_UPDATE_URL:-https://api.github.com/repos/guenther-alka/napp-it_media-studio/releases/latest}" 2>/dev/null) && read -r v u h < <(echo "$j" | python3 -c 'import json,sys
-j=json.load(sys.stdin)
-for a in j["assets"]:
-    if a["name"]=="@PROJECT@-update.tgz": print(j["tag_name"].lstrip("v"), a["browser_download_url"], (a.get("digest") or ":").split(":")[1])' 2>/dev/null)
-    if [ -z "$h" ] || ! dpkg --compare-versions "${v/rc/~rc}" gt "${now/rc/~rc}"; then   # 0.1rc1 < 0.1rc2 < 0.1
-         echo "napp-it @PROJECT@ $now: $(t 'keine neuere Version' 'no newer version')"; return; fi
-    yes_no "napp-it @PROJECT@ $now -> $v: $(t 'installieren?' 'install?')" || return; be_once || return
-    curl -fL -# -o $f "$u" && echo "$h  $f" | sha256sum -c --quiet - && tar -xzf $f -C / --no-same-owner && systemctl daemon-reload && systemctl -q enable cs-status && systemctl restart cs-status && t 'Fertig, gilt ab dem naechsten Aufruf von mediastudio-config.' 'Done, used from the next start of mediastudio-config.' || t 'Fehler, nichts installiert.' 'Error, nothing installed.'; rm -f $f
-}
-kernel_check() {   # system on ZFS: a new kernel without the OpenZFS module in its start file would not start
-    local k ok=1
-    for k in $(ls /boot/vmlinuz-* | sed 's|.*/vmlinuz-||'); do
-        lsinitramfs /boot/initrd.img-$k 2>/dev/null | grep -q '/zfs\.ko' && continue
-        dkms autoinstall -k $k >/dev/null 2>&1; update-initramfs -c -k $k >/dev/null 2>&1; lsinitramfs /boot/initrd.img-$k 2>/dev/null | grep -q '/zfs\.ko' || { ok=0; echo "Kernel $k: $(t 'OpenZFS fehlt in der Startdatei.' 'OpenZFS is missing in the start file.')"; }
-    done
-    [ $ok = 1 ] || t 'NICHT neu starten, bevor das behoben ist, oder mit Punkt 12 das Boot Environment von vor dem Update waehlen.' 'Do NOT restart before this is fixed, or choose the boot environment made before the update with item 12.'
-}
-
-update() {
-    [ $LIVE = 1 ] && { t 'Das Live-System speichert nichts. Updates gibt es nach der Installation (Punkt 9) oder mit dem neuen Image.' 'The live system saves nothing. Updates come after the installation (item 9) or with the new image.'; return; }
-    self_update; ai_update
-    apt-get update || { t 'Keine Verbindung zu den Paketquellen.' 'No connection to the package sources.'; return; }
-    title "$(t 'Verfuegbare Updates' 'Available updates')"; apt list --upgradable 2>/dev/null | grep -c upgradable; df -h --output=avail / | tail -1 | sed "s/^ */$(t 'freier Platz: ' 'free space: ')/"
-    yes_no "$(t 'Jetzt installieren?' 'Install now?')" || return
-    be_once || return
-    apt-get -y --with-new-pkgs upgrade; /usr/lib/cs-iso/cs-icon-names; /usr/sbin/cs-craft update; [ $BE = 0 ] || kernel_check; /usr/sbin/cs-smb update; /usr/sbin/cs-print install; /usr/sbin/cs-addon update --ask; apt-get clean
-    t 'napp-it cs und cs-team: napp-it cs im Browser, Menue About > Frontend Update, Backend Update und CS Tools Download.' 'napp-it cs and cs-team: napp-it cs in the browser, menu About > Frontend Update, Backend Update and CS Tools Download.'
-    if [ -f /var/run/reboot-required ] || ! modinfo -F version zfs 2>/dev/null | grep -qxF "$(cat /sys/module/zfs/version 2>/dev/null)"; then t 'Bitte neu starten.' 'Please restart.'; fi
-}
-
 auto_n() { systemctl -q is-enabled napp-it_cs 2>/dev/null; }
 auto_t() { grep -q '^autostart=yes' $B/_cfg/team/team.par 2>/dev/null; }
 onoff() { if "$1"; then t 'an' 'on'; else t 'aus' 'off'; fi; }
@@ -455,25 +423,7 @@ ai_get() {   # class [model]: load Ollama if necessary and one model
     /usr/lib/cs-iso/cs-ai-use "$m"   # AI Helpdesk and cs-team use this model
     /usr/sbin/goose-config setup "$m"   # Goose uses it too, unless the user has selected another one
 }
-ai_update() {   # with item 10: newer Ollama, better model of the list of this version, newer state of the same model
-    local c m o n v w; [ -x /usr/local/bin/ollama ] && systemctl -q is-active ollama || return
-    title "$(t 'Lokale KI' 'Local AI')"; c=$(cat $I/ai-class 2>/dev/null); m=$(ml "${c:-none}" 2)
-    v=$(HOME=/root ollama --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+' | head -1); w=$(curl -fsSL -m 20 https://api.github.com/repos/ollama/ollama/releases/latest 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"].lstrip("v"))' 2>/dev/null)
-    if [ -n "$v" ] && [ -n "$w" ] && dpkg --compare-versions "$w" gt "$v"; then
-        yes_no "Ollama $v -> $w (1.8 GB): $(t 'laden?' 'load?')" && { systemctl stop ollama; ollama_bin; systemctl start ollama; sleep 3; }
-    fi
-    o=$(HOME=/root ollama list 2>/dev/null | awk 'NR>1{print $1}')
-    if [ -n "$m" ] && ! grep -qxF "$m" <<< "$o"; then   # the list has another model for this class now
-        yes_no "$(t 'Neues empfohlenes Modell:' 'New suggested model:') $(ml $c 4) ($(ml $c 5) GB). $(t 'Laden?' 'Load?')" && FIRST=1 ai_get $c &&
-            for n in $o; do yes_no "$(t 'Altes Modell loeschen:' 'Delete the old model:') $n?" && HOME=/root ollama rm "$n"; done
-        return
-    fi
-    for n in $o; do case $n in */*) continue ;; esac   # same name, newer content: the ID is the checksum of the manifest
-        w=$(curl -fsSL -m 20 -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' "https://registry.ollama.ai/v2/library/${n%%:*}/manifests/${n#*:}" 2>/dev/null | sha256sum | cut -c1-12); [ "$w" = e3b0c44298fc ] && continue
-        HOME=/root ollama list | awk -v n="$n" '$1==n{print $2}' | grep -qx "$w" && { echo "$n: $(t 'aktuell' 'up to date')"; continue; }
-        yes_no "$n: $(t 'neuerer Stand, laden?' 'newer state, load?')" && HOME=/root ollama pull "$n"
-    done
-}
+ollama_new() { systemctl stop ollama; ollama_bin; local r=$?; systemctl start ollama; return $r; }   # called by cs-update
 
 nvidia_card() { lspci -nn 2>/dev/null | grep -iE '(VGA|3D|Display).*\[10de:' | head -1 | sed 's/^[^:]*:[^:]*: //; s/ \[10de:.*//'; }
 vram() {   # memory of the largest NVIDIA card in MB: from its driver, before the restart from the message of the free driver
@@ -565,6 +515,7 @@ case "$1" in
     --status) status; exit 0 ;;
     --save) save "$2"; exit ;;
     --ai) ai; exit ;;
+    --ollama) ollama_new; exit ;;
     --restore) restore; exit ;;
     --remote) remote_do "$2" "$3" "$4"; exit ;;
     --first)  [ -f $I/config.done ] || first ;;
@@ -577,20 +528,20 @@ while :; do
     t '  4) Name, Sprache, Tastatur, Zeit    9) Installieren, Backup, Master, Images (studio-imager)' '  4) name, language, keyboard, time   9) install, backup, master, images (studio-imager)'
     t '  5) ZFS-Pool importieren' '  5) import ZFS pool'
     echo
-    t ' 10) System und KI aktualisieren     11) Lokale KI (Ollama): Modell waehlen' ' 10) update the system and the AI    11) local AI (Ollama): choose the model'
+    t ' 10) Add-ons und Updates             11) Lokale KI (Ollama): Modell waehlen' ' 10) add-ons and updates             11) local AI (Ollama): choose the model'
     [ $BE = 1 ] && echo ' 12) Boot Environments'
     t ' 13) Virtuelle Maschinen: Import aus Proxmox-Replikation, starten, stoppen' ' 13) virtual machines: import from a Proxmox replication, start, stop'
     t ' 14) Einstellungen sichern / uebernehmen (neues System)' ' 14) save / take over settings (new system)'
     t ' 15) Programme laden: Medien-Apps, Web-Apps, KI-Assistent' ' 15) load programs: media apps, web apps, AI assistant'
     t ' 16) Autostart von napp-it cs und cs-team an / aus' ' 16) autostart of napp-it cs and cs-team on / off'
     t ' 17) SMB-Freigaben anderer Server verbinden (mit RDMA-Karte: SMB Direct)' ' 17) connect SMB shares of other servers (with an RDMA card: SMB Direct)'
-    t ' 18) Drucker                         19) Add-ons: Kdenlive, darktable, digiKam, Jellyfin, Immich ...' ' 18) printers                        19) add-ons: Kdenlive, darktable, digiKam, Jellyfin, Immich ...'
+    t ' 18) Drucker' ' 18) printers'
     echo
     t '  0) Ende                            Enter = Anzeige erneuern' '  0) quit                            Enter = refresh'; echo
     read -r -p "$(t 'Auswahl: ' 'Choice: ')" x || exit 0
     case $x in
-        1) set_rootpw ;; 2) remote ;; 3) set_net ;; 4) set_sys ;; 5) pools ;; 6) share ;; 7) rdma_show ;; 8) csteam ;; 9) studio-imager --text; continue ;; 10) update ;;
-        11) ai ;; 12) /usr/sbin/cs-install be ;; 13) /usr/sbin/cs-vm menu; continue ;; 14) settings ;; 15) first_load menu ;; 16) autostart ;; 17) /usr/sbin/cs-smb menu ;; 18) /usr/sbin/cs-print menu ;; 19) /usr/sbin/cs-addon --text; continue ;;
+        1) set_rootpw ;; 2) remote ;; 3) set_net ;; 4) set_sys ;; 5) pools ;; 6) share ;; 7) rdma_show ;; 8) csteam ;; 9) studio-imager --text; continue ;; 10) /usr/sbin/cs-addon --text; continue ;;
+        11) ai ;; 12) /usr/sbin/cs-install be ;; 13) /usr/sbin/cs-vm menu; continue ;; 14) settings ;; 15) first_load menu ;; 16) autostart ;; 17) /usr/sbin/cs-smb menu ;; 18) /usr/sbin/cs-print menu ;;
         0|q) exit 0 ;; *) continue ;;
     esac; pause
 done

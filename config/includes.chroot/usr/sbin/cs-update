@@ -1,0 +1,250 @@
+#!/usr/bin/python3
+"""cs-update: all updates of napp-it @PROJECT@ in one place (desktop icon "Add-ons & Updates", mediastudio-config item 10)
+  cs-update                list: installed and newest version, then select (terminal)
+  cs-update list|json      only the list, as text or for the window, also without administrator rights
+  cs-update run ID ...     install these updates, "all" for everything that is newer
+Before the first update of a session a boot environment is made (the last three are kept). Nothing is installed without a click."""
+import concurrent.futures, glob, hashlib, importlib.machinery, importlib.util, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.request, zipfile
+l = importlib.machinery.SourceFileLoader('cs_addon', '/usr/sbin/cs-addon'); s = importlib.util.spec_from_loader('cs_addon', l); A = importlib.util.module_from_spec(s); sys.dont_write_bytecode = True; l.exec_module(A)
+t, Stop, say, out, run, have = A.t, A.Stop, A.say, A.out, A.run, os.path.exists
+W = '/opt/csweb-gui'; T = W + '/_my/tools'; WEB = W + '/_my/wwwroot/webcraft'; GH = 'https://github.com/'; NAPP = 'https://www.napp-it.org/doc/downloads/napp-it_cs.zip'; SELF = 'guenther-alka/napp-it_media-studio'; SESSION = '/run/cs-iso/update.be'
+TOOLS = [('cs-sync', 'version', 'Synchronisierung', 'Synchronization'), ('cs-aihelp', 'version', 'KI-Helpdesk', 'AI helpdesk'), ('cs-send', 'version', 'Meldungen per Mail und Chat', 'Alerts by mail and chat'), ('cs-sleeper', 'version', 'Bereitschaft', 'Standby'), ('cs-console', '--version', 'Konsole im Browser', 'Console in the browser'),
+    ('cs-freeze4snap', '--version', 'Konsistente Snapshots', 'Consistent snapshots'), ('cs-s3gateway', '--version', 'S3-Zugriff auf Snapshots', 'S3 access to snapshots'), ('cs-stream', '--version', 'Verschlüsselte Replikation', 'Encrypted replication')]
+TAR = ('cs-sync', 'cs-aihelp', 'cs-send', 'cs-sleeper')
+APPS = [('filmcraft', 'FilmCraft'), ('effectcraft', 'EffectCraft'), ('photocraft', 'PhotoCraft'), ('gridcraft', 'GridCraft'), ('wordcraft', 'WordCraft'), ('pdfcraft', 'PDFCraft'), ('deckcraft', 'DeckCraft')]
+
+def num(v): return [int(x) for x in re.findall(r'\d+', re.sub(r'.*cs_rc_', '', v))] + ([0] if 'rc' in re.sub(r'.*cs_rc_', '', v) else [10**6])   # 0.4.0rc1 < 0.4.0
+def newer(a, b): return bool(a and b) and num(a) > num(b)
+def first(s): m = re.search(r'\d+(\.\d+)+', s); return m.group(0) if m else ''
+def tag(repo):   # newest release without the GitHub API (it allows only 60 questions per hour)
+    r = urllib.request.urlopen(urllib.request.Request(GH + repo + '/releases/latest', method='HEAD', headers={'User-Agent': 'cs-update'}), timeout=15).geturl()
+    return r.rsplit('/tag/', 1)[1].lstrip('v') if '/tag/' in r else ''
+def asset(repo, name):   # file of the newest release with checksum
+    j = json.loads(A.get(os.environ.get('CS_UPDATE_URL') if repo == SELF and os.environ.get('CS_UPDATE_URL') else 'https://api.github.com/repos/%s/releases/latest' % repo))
+    for x in j['assets']:
+        if re.fullmatch(name, x['name']) and (x.get('digest') or '').startswith('sha256:'):
+            b = A.get(x['browser_download_url'], 600)
+            if hashlib.sha256(b).hexdigest() != x['digest'][7:]: raise Stop(x['name'] + ': ' + t('Prüfsumme falsch, nichts installiert.', 'checksum wrong, nothing installed.'))
+            return b
+    raise Stop(repo + ': ' + t('Datei nicht im Release.', 'file not in the release.'))
+def pkg(p): return out('dpkg-query', '-W', '-f', '${db:Status-Status} ${Version}', p).replace('installed ', '', 1) if out('dpkg-query', '-W', '-f', '${db:Status-Status}', p) == 'installed' else ''
+
+class Web(io.RawIOBase):   # file on a web server that answers parts: the version of napp-it cs without loading 55 MB
+    def __init__(s, u): s.u, s.p = u, 0; s.size = int(urllib.request.urlopen(urllib.request.Request(u, method='HEAD'), timeout=15).headers['Content-Length'])
+    def seekable(s): return True
+    def readable(s): return True
+    def tell(s): return s.p
+    def seek(s, o, w=0): s.p = o + (0, s.p, s.size)[w]; return s.p
+    def readinto(s, b):
+        if s.p >= s.size: return 0
+        r = urllib.request.urlopen(urllib.request.Request(s.u, headers={'Range': 'bytes=%d-%d' % (s.p, min(s.size, s.p + len(b)) - 1)}), timeout=20)
+        if r.status != 206: raise OSError('no ranges')
+        d = r.read(); b[:len(d)] = d; s.p += len(d); return len(d)
+VER = re.compile(r'\$sys\{"version"\}="([^"]*)"')
+def napp_have():
+    try: return VER.search(open(W + '/data/wwwroot/cgi-bin/admin.pl', encoding='latin-1').read()).group(1)
+    except (OSError, AttributeError): return ''
+def napp_new(): return VER.search(zipfile.ZipFile(io.BufferedReader(Web(NAPP), 1 << 18)).read('csweb-gui/data/wwwroot/cgi-bin/admin.pl').decode('latin-1')).group(1)
+def debian():   # packages with a newer version; without administrator rights with package lists of its own
+    o = []; d = ''
+    try:
+        if os.geteuid():
+            d = tempfile.mkdtemp(prefix='cs-update-', dir=os.path.expanduser('~/.cache') if os.path.isdir(os.path.expanduser('~/.cache')) else None); os.makedirs(d + '/lists/partial'); os.makedirs(d + '/cache/archives/partial')
+            o = ['-o', 'Dir::State::Lists=' + d + '/lists', '-o', 'Dir::Cache=' + d + '/cache', '-o', 'Debug::NoLocking=1', '-o', 'Acquire::Languages=none', '-o', 'Acquire::GzipIndexes=true']
+        if subprocess.run(['apt-get', '-q'] + o + ['-o', 'DPkg::Lock::Timeout=300', 'update'], capture_output=True).returncode: raise Stop(t('keine Verbindung zu den Paketquellen', 'no connection to the package sources'))
+        x = out('apt-get', '-s', *o, '--with-new-pkgs', 'upgrade', env=dict(os.environ, LC_ALL='C')); return {m[0]: (m[1], m[2]) for m in re.findall(r'(?m)^Inst (\S+) (?:\[(\S+)\] )?\((\S+)', x)}
+    finally:
+        if d: shutil.rmtree(d, ignore_errors=True)
+def smb_links(): return len(out('ss', '-Htn', 'state', 'established', '( sport = :445 )').splitlines())
+def ollama(*c): return out('/usr/local/bin/ollama', *c, env=dict(os.environ, HOME='/root' if os.geteuid() == 0 else os.path.expanduser('~')))
+def model_new(n):   # same name, newer content: the ID is the checksum of the manifest
+    a, _, b = n.partition(':'); r = urllib.request.Request('https://registry.ollama.ai/v2/library/%s/manifests/%s' % (a, b or 'latest'), headers={'Accept': 'application/vnd.docker.distribution.manifest.v2+json', 'User-Agent': 'cs-update'})
+    return hashlib.sha256(urllib.request.urlopen(r, timeout=15).read()).hexdigest()[:12]
+
+GROUPS = [('system', 'System', 'System'), ('napp', 'napp-it cs und cs-team', 'napp-it cs and cs-team'), ('apps', 'ArtCraft und Goose', 'ArtCraft and Goose'), ('addons', 'Add-ons', 'Add-ons'), ('ai', 'Lokale KI', 'Local AI')]
+def items():
+    r = []; job = {}; ex = concurrent.futures.ThreadPoolExecutor(12)
+    def add(i, group, name, have_, new, text='', url='', cmp=newer): r.append(dict(id=i, group=group, name=name, have=have_, text=text, url=url, error='')); job[i] = (ex.submit(new), cmp)
+    deb = ex.submit(debian); own = {a['pkgs'][0]: a for a in A.CAT if a.get('pkgs') and a['id'] != 'sunshine'}
+    def system():
+        p = [x for x in deb.result() if x not in own]; k = [x for x in p if re.match(r'linux-image|zfs', x)]
+        return '' if not p else (t('1 Paket', '1 package') if len(p) == 1 else t('%d Pakete', '%d packages') % len(p)) + (t(', mit Kernel oder OpenZFS', ', with kernel or OpenZFS') if k else '')
+    add('system', 'system', 'Debian', open('/etc/debian_version').read().strip(), system, t('Pakete, Kernel, OpenZFS, Firefox', 'Packages, kernel, OpenZFS, Firefox'), cmp=lambda n, h: bool(n))
+    v = (re.search(r'\d+\.\d+\S*', open('/usr/share/cs-iso/version').read()) or [''])[0]
+    add('studio', 'system', 'napp-it @PROJECT@', v, lambda: tag(SELF), t('Werkzeuge auf dem Desktop, mediastudio-config, Handbuch', 'Tools on the desktop, mediastudio-config, manual'), GH + SELF + '/releases/latest')
+    if napp_have(): add('napp-it', 'napp', 'napp-it cs', napp_have().replace('4ai/', ''), lambda: napp_new().replace('4ai/', ''), 'ZFS Web-GUI', 'https://www.napp-it.org/')
+    if have(T + '/cs-team/linux.amd64/cs-team'): add('cs-team', 'napp', 'cs-team', first(out(T + '/cs-team/linux.amd64/cs-team', 'version')), lambda: tag('guenther-alka/cs-team'), t('SMB-Server, Team Cloud, LDAP. Beim Update kurz unterbrochen', 'SMB server, team cloud, LDAP. Interrupted for a moment'), GH + 'guenther-alka/cs-team/releases/latest')
+    for n, a, de, en in TOOLS:
+        b = '%s/%s/linux.amd64/%s' % (T, n, n)
+        if os.access(b, os.X_OK): add(n, 'napp', n, first(out(b, a)), lambda n=n: tag('guenther-alka/' + n), t(de, en), GH + 'guenther-alka/%s/releases/latest' % n)
+    if have(T + '/cs-imageindex/linux.amd64/cs-imageindex'): add('imageindex', 'napp', 'cs-imageindex', first(out(T + '/cs-imageindex/linux.amd64/cs-imageindex', '--version')), lambda: tag('guenther-alka/cs-imageindex'), 'Media Indexer', GH + 'guenther-alka/cs-imageindex/releases/latest')
+    sums = {}
+    def craft(n, pat):   # file names with versions, one question for program and web app
+        if n not in sums: sums[n] = ex2.submit(lambda: A.get(GH + 'storytold/%s/releases/latest/download/SHA256SUMS.txt' % n, 15).decode())
+        m = re.search(pat, sums[n].result()); return m.group(1) if m else ''
+    ex2 = concurrent.futures.ThreadPoolExecutor(8)
+    for n, name in APPS:
+        if pkg(n): add(n, 'apps', name, first(pkg(n)), lambda n=n: craft(n, n + r'-([0-9][^\s/]*?)-linux-x86_64\.deb'), t('Programm', 'Program'), GH + 'storytold/%s/releases/latest' % n)
+    for f in sorted(glob.glob(WEB + '/*/.cs-version')):
+        n = f.split('/')[-2]; name = dict(APPS).get(n, n[:-5].capitalize() + 'Craft')
+        if n.endswith('craft'): add('web:' + n, 'apps', name, open(f).read().strip().lstrip('v'), lambda n=n: craft(n, n + r'-web-v?([0-9][^\s/]*?)\.zip'), t('Web-App', 'Web app'), GH + 'storytold/%s/releases/latest' % n)
+    if pkg('goose'): add('goose', 'apps', 'Goose', first(pkg('goose')), lambda: tag('aaif-goose/goose'), t('KI-Assistent', 'AI assistant'), GH + 'aaif-goose/goose/releases/latest')
+    for a in A.CAT:
+        st = A.state(a)
+        if not st['installed']: continue
+        u = a['use_de' if A.DE else 'use_en']
+        if a['id'] == 'immich': add('immich', 'addons', a['name'], st['version'].lstrip('v'), lambda: tag('immich-app/immich'), u, GH + 'immich-app/immich/releases/latest')
+        elif a['id'] == 'portainer': add('portainer', 'addons', a['name'], st['version'], lambda: tag('portainer/portainer'), u, GH + 'portainer/portainer/releases/latest')
+        elif a['id'] == 'sunshine': add('sunshine', 'addons', a['name'], st['version'], lambda: tag('LizardByte/Sunshine'), u, GH + 'LizardByte/Sunshine/releases/latest')
+        else: add(a['id'], 'addons', a['name'], st['version'], lambda p=a['pkgs'][0]: (lambda x: A.short(x[1]) if x else '')(deb.result().get(p)), u, cmp=lambda n, h: bool(n))
+    if have('/usr/local/bin/ollama'):
+        add('ollama', 'ai', 'Ollama', first(ollama('--version')), lambda: tag('ollama/ollama'), t('1,8 GB Download', '1.8 GB download'), GH + 'ollama/ollama/releases/latest')
+        for l in ollama('list').splitlines()[1:]:
+            x = l.split()
+            if len(x) > 1 and '/' not in x[0]: add('model:' + x[0], 'ai', x[0], x[1], lambda n=x[0]: model_new(n), t('Modell, %s %s Download', 'Model, %s %s download') % tuple(x[2:4]) if len(x) > 3 else '', 'https://ollama.com/library/' + x[0].split(':')[0], cmp=lambda n, h: bool(n) and n != h)
+    for x in r:
+        f, c = job[x['id']]
+        try: x['new'] = f.result(180)
+        except Exception as e: x['new'] = ''; x['error'] = str(e) if isinstance(e, Stop) else t('nicht erreichbar', 'not reachable')
+        x['update'] = c(x['new'], x['have'])
+    return r
+
+# ---------------------------------------------------------------- installation, root
+def session():   # one boot environment for a session: until the restart or for two hours
+    if out('findmnt', '-no', 'FSTYPE', '/') != 'zfs': return ''
+    p = os.path.dirname(out('findmnt', '-no', 'SOURCE', '/'))
+    try:
+        n = open(SESSION).read().strip()
+        if n and time.time() - os.path.getmtime(SESSION) < 7200 and A.have_fs(p + '/' + n): return n
+    except OSError: pass
+    n = 'update-' + time.strftime('%Y%m%d-%H%M%S'); say('1% Boot Environment ' + n); run('cs-install', 'be', 'new', n); os.makedirs('/run/cs-iso', exist_ok=True); open(SESSION, 'w').write(n)
+    l = [x.split('/')[-1] for x in out('zfs', 'list', '-H', '-d', '1', '-o', 'name', '-s', 'creation', p).splitlines()[1:]]
+    for x in [x for x in l if re.fullmatch(r'update-\d{8}-\d{6}', x)][:-3]: subprocess.run(['cs-install', 'be', 'del', x], capture_output=True)
+    return n
+def kernel_check():   # system on ZFS: a new kernel without the OpenZFS module in its start file would not start
+    bad = []
+    for k in [f[14:] for f in glob.glob('/boot/vmlinuz-*')]:
+        ok = lambda: '/zfs.ko' in out('lsinitramfs', '/boot/initrd.img-' + k)
+        if ok(): continue
+        subprocess.run(['dkms', 'autoinstall', '-k', k], capture_output=True); subprocess.run(['update-initramfs', '-c', '-k', k], capture_output=True)
+        if not ok(): bad.append(k)
+    if bad: raise Stop(t('NICHT neu starten: Kernel %s ohne OpenZFS. Bitte erst beheben oder im Bootmenü das Boot Environment von vor dem Update wählen.', 'Do NOT restart: kernel %s without OpenZFS. Please fix this first or choose the boot environment made before the update in the boot menu.') % ', '.join(bad))
+def system(lo, hi):
+    A.apt_lists(); A.apt(['--with-new-pkgs', 'upgrade'], lo, hi)
+    for c in (['/usr/lib/cs-iso/cs-icon-names'], ['/usr/sbin/cs-smb', 'update'], ['/usr/sbin/cs-print', 'install']): subprocess.run(c, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    if out('findmnt', '-no', 'FSTYPE', '/') == 'zfs': kernel_check()
+def studio(lo, hi):
+    b = asset(SELF, r'@PROJECT@-update\.tgz')
+    with tempfile.NamedTemporaryFile(dir='/run/cs-iso', suffix='.tgz') as f: f.write(b); f.flush(); run('tar', '-xzf', f.name, '-C', '/', '--no-same-owner')
+    run('systemctl', 'daemon-reload'); subprocess.run(['systemctl', '-q', 'enable', 'cs-status'], capture_output=True); run('systemctl', 'restart', 'cs-status')
+def napp(lo, hi):   # the same steps as About > Frontend Update (start.pl), inside of its service
+    z = W + '/tmp/napp-it_cs.zip'; n = W + '/tmp/csweb-gui'; os.makedirs(W + '/tmp', exist_ok=True); say('%d%% %s' % (lo, t('Laden', 'Loading'))); b = A.get(NAPP, 600); open(z, 'wb').write(b); shutil.rmtree(n, ignore_errors=True)
+    with zipfile.ZipFile(z) as f:
+        if f.testzip() or 'csweb-gui/data/wwwroot/cgi-bin/admin.pl' not in f.namelist(): raise Stop(t('Datei beschädigt, nichts installiert.', 'File damaged, nothing installed.'))
+    run('unzip', '-q', '-o', z, 'csweb-gui/data/*', 'csweb-gui/start.pl', '-d', W + '/tmp'); os.remove(z); say('%d%% %s' % ((lo + hi) // 2, t('Einrichten', 'Setting up')))
+    on = A.active('napp-it_cs'); info = W + '/data/howto.ai/media-studio.info'; keep = open(info, 'rb').read() if have(info) else b''
+    run('systemctl', 'stop', 'napp-it_cs')
+    try:
+        run('cp', '-a', W + '/data', W + '/data_%d' % time.time()); run('rsync', '-a', '--delete', n + '/data/', W + '/data/'); shutil.copy(n + '/start.pl', W + '/start.pl')
+        if keep: open(info, 'wb').write(keep)
+        for d in sorted((x for x in glob.glob(W + '/data_*') if os.path.isdir(x)), reverse=True)[5:]: shutil.rmtree(d, ignore_errors=True)
+        subprocess.run('chmod 755 %s/data/cs_server/proxy/linux.amd64/*' % W, shell=True, capture_output=True)
+    finally:
+        shutil.rmtree(n, ignore_errors=True)
+        if on: run('systemctl', 'start', 'napp-it_cs')
+def team(lo, hi):
+    b = asset('guenther-alka/cs-team', 'cs-team-linux-amd64'); p = T + '/cs-team/linux.amd64/cs-team'; open(p + '.new', 'wb').write(b); os.chmod(p + '.new', 0o755)
+    if not first(out(p + '.new', 'version')): os.remove(p + '.new'); raise Stop(t('Das neue Programm startet nicht, nichts geändert.', 'The new program does not start, nothing changed.'))
+    on = subprocess.run(['pgrep', '-x', 'cs-team'], capture_output=True).returncode == 0
+    if on:
+        subprocess.run(['systemctl', 'stop', 'cs-team-start'], capture_output=True); subprocess.run(['pkill', '-x', 'cs-team'])
+        for _ in range(60):
+            if subprocess.run(['pgrep', '-x', 'cs-team'], capture_output=True).returncode: break
+            time.sleep(0.5)
+    shutil.copy2(p, p + '.old'); os.replace(p + '.new', p)
+    if not on: return
+    run('systemctl', 'start', 'cs-team-start')
+    if not up(): os.replace(p + '.old', p); subprocess.run(['pkill', '-x', 'cs-team']); time.sleep(3); run('systemctl', 'restart', 'cs-team-start'); raise Stop(t('Die neue Version startet nicht, die alte läuft wieder.', 'The new version does not start, the old one is running again.') if up() else t('cs-team startet nicht, siehe team.log.', 'cs-team does not start, see team.log.'))
+def up():
+    for _ in range(40):
+        if ':9004 ' in out('ss', '-ltn'): return True
+        time.sleep(1)
+    return False
+def tool(n):
+    d = '%s/%s/linux.amd64' % (T, n); p = d + '/' + n
+    if n in TAR:
+        with tarfile.open(fileobj=io.BytesIO(asset('guenther-alka/' + n, re.escape(n) + r'-linux\.amd64\.tar\.gz'))) as f:
+            m = [x for x in f.getmembers() if x.isfile() and x.name.split('/')[-1] == n]
+            if not m: raise Stop(n + ': tar')
+            b = f.extractfile(m[0]).read()
+    else: b = asset('guenther-alka/' + n, re.escape(n) + '-linux-amd64')
+    open(p + '.new', 'wb').write(b); os.chmod(p + '.new', 0o755); os.replace(p + '.new', p)
+    if n == 'cs-aihelp' and subprocess.run(['pgrep', '-x', n], capture_output=True).returncode == 0: subprocess.run(['pkill', '-x', n]); time.sleep(1); run('systemd-run', '--collect', '-q', '-p', 'Type=forking', p, 'start')
+def craft(*c):
+    with A.log() as f:
+        if subprocess.run(['/usr/sbin/cs-craft', 'install'] + list(c), stdout=f, stderr=f, stdin=subprocess.DEVNULL).returncode: raise Stop(t('nicht geladen, Protokoll: ', 'not loaded, log: ') + A.LOG)
+def do(i, lo, hi):
+    if i == 'system': system(lo, hi)
+    elif i == 'studio': studio(lo, hi)
+    elif i == 'napp-it': napp(lo, hi)
+    elif i == 'cs-team': team(lo, hi)
+    elif i in [x[0] for x in TOOLS]: tool(i)
+    elif i.startswith('model:'): run('/usr/local/bin/ollama', 'pull', i[6:], env=dict(os.environ, HOME='/root'))
+    elif i == 'ollama': run('/usr/sbin/mediastudio-config', '--ollama')
+    elif i in ('goose', 'imageindex') or i.startswith('web:') or i in dict(APPS): craft(i)
+    else: A.be = lambda n: None; A.do('update', i, {})   # add-on; the boot environment is there already
+def install(ids):
+    if A.live(): raise Stop(t('Das Live-System speichert nichts. Updates gibt es nach der Installation.', 'The live system saves nothing. Updates come after the installation.'))
+    say('0% ' + t('Versionen werden geprüft', 'Checking the versions')); l = items(); order = ['system', 'addons', 'apps', 'ai', 'napp']; known = {x['id']: x for x in l}
+    for i in ids:
+        if i != 'all' and i not in known: raise Stop(t('Unbekannt: ', 'Unknown: ') + i)
+    todo = [x for x in l if x['update'] and ('all' in ids or x['id'] in ids)]
+    if not todo: say(t('Alles ist aktuell.', 'Everything is up to date.')); return
+    todo.sort(key=lambda x: (x['id'] == 'studio', order.index(x['group'])))   # this program itself last
+    session(); bad = []; done = []
+    for k, x in enumerate(todo):
+        lo, hi = 3 + 95 * k // len(todo), 3 + 95 * (k + 1) // len(todo); say('%d%% %s' % (lo, x['name']))
+        try: do(x['id'], lo, hi); done.append('%s %s' % (x['name'], x['new'] if x['id'] != 'system' and not x['id'].startswith('model:') else '')); say(done[-1].strip() + ': ' + t('fertig', 'done'))
+        except (Stop, OSError, ValueError, KeyError) as e: bad.append('%s: %s' % (x['name'], e)); say(bad[-1])
+    subprocess.run(['apt-get', 'clean'], capture_output=True)
+    if restart(): say(t('Bitte neu starten, damit alles wirksam wird.', 'Please restart so that everything takes effect.'))
+    if bad: raise Stop(t('Nicht aktualisiert: ', 'Not updated: ') + '; '.join(bad))
+def restart():
+    try: z = open('/sys/module/zfs/version').read().strip()
+    except OSError: z = ''
+    return have('/run/reboot-required') or bool(z) and out('modinfo', '-F', 'version', 'zfs') not in ('', z)
+
+def text(l):
+    for g, de, en in GROUPS:
+        x = [x for x in l if x['group'] == g]
+        if x: say('\n' + t(de, en))
+        for a in x: say(' %2s  %-22s %-24s %s' % (a.get('nr', ''), a['name'][:22], a['have'][:24], '-> ' + a['new'] if a['update'] else a['error'] or t('aktuell', 'up to date')))
+def menu():
+    while True:
+        say(t('Versionen werden geprüft ...', 'Checking the versions ...')); l = items(); k = 0
+        for g, _, _ in GROUPS:
+            for x in l:
+                if x['group'] == g and x['update']: k += 1; x['nr'] = str(k)
+        text(l)
+        if not k: say('\n' + t('Alles ist aktuell.', 'Everything is up to date.')); return
+        a = A.ask('\n' + t('a = alle, Nummern mit Leerzeichen, Enter = zurück: ', 'a = all, numbers with spaces, Enter = back: ')).lower()
+        ids = ['all'] if a == 'a' else [x['id'] for x in l if x.get('nr') in a.split()]
+        if not ids: return
+        try: locked(ids)
+        except Stop as e: say(str(e))
+def locked(ids):
+    f = open('/run/cs-addon.lock', 'w')
+    try: A.fcntl.flock(f, A.fcntl.LOCK_EX | A.fcntl.LOCK_NB)
+    except OSError: raise Stop(t('Es läuft schon eine Aufgabe.', 'A job is running already.'))
+    install(ids)
+def main():
+    c = [x for x in sys.argv[1:] if not x.startswith('--')]
+    for x in ('de', 'en'):
+        if '--lang=' + x in sys.argv: A.DE = x == 'de'
+    if c == ['json']: print(json.dumps(dict(items=items(), groups=[dict(id=g, name=t(d, e)) for g, d, e in GROUPS], restart=restart(), links=smb_links())))
+    elif c == ['list']: text(items())
+    elif not c or c[0] == 'run' and len(c) > 1:
+        if os.geteuid(): os.execvp('sudo', ['sudo', '--preserve-env=LANG,CS_UPDATE_URL', sys.argv[0]] + sys.argv[1:])
+        locked(c[1:]) if c else menu()
+    else: print(__doc__); sys.exit(1)
+if __name__ == '__main__': A.start(main)
