@@ -505,12 +505,12 @@ snapjobs() {   # two ordinary snap jobs of napp-it cs for the data on the system
 }
 first() {
     clear; title "$(t 'Willkommen bei napp-it @PROJECT@' 'Welcome to napp-it @PROJECT@')"
-    t 'Kurze Fragen zu Zeitzone, Passwoertern und Programmen, danach kommt das Menue. Spaeter jederzeit mit: mediastudio-config' 'Short questions about time zone, passwords and programs, then the menu. Later at any time with: mediastudio-config'; echo
+    t 'Kurze Fragen zu Zeitzone, Passwoertern und Programmen, danach kommt das Menue. Spaeter: mediastudio-config' 'Short questions about time zone, passwords and programs, then the menu. Later: mediastudio-config'; echo
     set_tz; echo
     if admin_user; then   # one user, one password: set at the installation, a copy of a master asks for it
         if [ -f $I/admin.same ] || [ -s /opt/cs-team-data/.admin.new ]; then t 'Benutzer admin: das Passwort der Installation gilt auch fuer napp-it cs und cs-team.' 'User admin: the password of the installation is also valid for napp-it cs and cs-team.'; else set_admin; fi; echo
     elif [ -f $I/master ]; then set_userpw; echo; fi
-    set_rootpw; echo; admin_user || set_admin; first_load; echo; snapjobs; touch $I/config.done; echo
+    set_rootpw; admin_user || { echo; set_admin; }; first_load; echo; snapjobs; touch $I/config.done; echo
     t 'SSH, Remotedesktop und Sunshine sind aus. Einschalten: Symbol Remote Access auf dem Desktop oder hier Punkt 2.' 'SSH, remote desktop and Sunshine are off. Switch them on with the icon Remote Access on the desktop or here with item 2.'; pause
 }
 

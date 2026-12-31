@@ -31,11 +31,16 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 
 ## New in 0.4.0
 
-- **Add-ons:** new desktop icon (also `mediastudio-config`, item 19) that installs, updates and removes optional programs, sorted by the effort of the setup: Kdenlive, mpv, Audacity, darktable, digiKam (simple), DisplayCAL, Jellyfin, Sunshine (medium), Immich, Portainer (complex)
-- **Remote Access:** new desktop icon that shows cs-team, SMB server and web apps and switches cs-team, SSH, remote desktop (RDP, for example from a Windows laptop) and Sunshine (smooth video and sound for editing, with the app Moonlight) on and off and shows address, user and state. Everything is off by default, the first setup asks for SSH and remote desktop. In the live system the user gets a random password when remote access is switched on, the window shows it
+- **Add-ons & Updates:** new desktop icon (also `mediastudio-config`, item 10). It installs and removes the ArtCraft apps, the local AI (Ollama), the NVIDIA driver and optional programs: Kdenlive, mpv, Audacity, darktable, digiKam (simple), DisplayCAL, Jellyfin, Sunshine (medium), Immich, Portainer (complex). The tab Updates shows installed and newest versions of everything (Debian, kernel, OpenZFS, media-studio, napp-it cs, cs-team, tools, apps, add-ons, AI models) and installs them. Once a week Status shows whether there are updates, nothing is installed by itself
+- **Remote Access:** new desktop icon that shows cs-team, SMB server and web apps and switches cs-team, SSH, remote desktop (RDP, for example from a Windows laptop) and Sunshine (smooth video and sound for editing, with the app Moonlight) on and off and shows address, user and state. Everything is off by default. In the live system the user gets a random password when remote access is switched on, the window shows it
+- **Firewall** in Remote Access: block single services in the network for a while, also the ports of Docker. With an RDMA card blocking SMB also switches off SMB Direct
 - **One user, one password:** the installation creates the user `admin` (another name is possible). Its password is valid for the desktop, SSH, napp-it cs, cs-team and Portainer and is changed in one place: `mediastudio-config`, item 8
-- **VM Launcher:** new desktop icon, a window for `cs-vm`: state, start, stop, restart, screen, autostart and import of VMs from a Proxmox replication, plus state and start of Portainer. New VMs are in `<pool>/media-studio/vms` if there is a file system media-studio
+- **VM Launcher:** new desktop icon, a window for `cs-vm`: state, start, stop, restart, screen, autostart and import of VMs from a Proxmox replication, plus state and start of Portainer
+- **LXC containers** of a Proxmox server start from a replication too, with a terminal in the window (Debian packages lxc, dnsmasq-base, loaded with the first import)
 - **Portainer** (Community Edition) as add-on for your own Docker services: user admin with the password of cs-team, HTTPS only, four templates, settings and volumes on the data pool in `media-studio/docker`. Docker starts only when this pool is there
+- **Security:** the key of a window and the screens of VMs can no longer be read by other services of the computer, AppArmor is active for Docker and containers, every computer gets its own iSCSI name, a master keeps no paired Bluetooth devices and no files of root
+- **Snapshots and scrub:** hourly snapshots of /home and the cs-team data (two ordinary jobs in napp-it cs), a scrub that was missed because the computer was off is made up for
+- New data are always below `<pool>/media-studio/`, file systems of earlier versions are used further on. The first setup asks fewer questions
 - A boot environment is made before every change. Jellyfin only reads the media folders. Immich keeps photos and database together on the data pool and is found again after a new installation
 
 ## New in 0.3.0
@@ -61,7 +66,7 @@ As always, keep a separate backup of important data.
 ## What is inside
 
 - **Desktop:** XFCE, Firefox, VLC, ffmpeg, Midnight Commander
-- **Printing:** CUPS. Network printers (AirPrint, IPP) and most USB printers are found without a driver; `mediastudio-config`, item 18, sets up a printer and loads additional drivers for older ones. Nothing is shared in the network
+- **Printing:** CUPS. Network printers (AirPrint, IPP) and most USB printers are found without a driver; `mediastudio-config`, item 17, sets up a printer and loads additional drivers for older ones. Nothing is shared in the network
 - **ArtCraft apps:** FilmCraft (video editor), EffectCraft (motion graphics) and PhotoCraft (photos) as icons on the desktop, loaded from the internet at the first start or with the first click. The ArtCraft Launcher loads all other apps. WordCraft, GridCraft, DeckCraft, PdfCraft, DesignCraft, PhotoCraft, FilmCraft, EffectCraft and SoundCraft are loaded as web versions for the browser and cs-team
 - **napp-it cs tools:** cs-sync, cs-stream, cs-send, cs-freeze4snap, cs-sleeper, cs-console, cs-s3gateway and cs-aihelp (AI Helpdesk) are included, cs-imageindex is loaded with the web apps
 - **NVIDIA cards:** the free driver works at once. If `mediastudio-config` finds an NVIDIA card while loading the programs, it offers the NVIDIA driver from Debian (150 MB, Secure Boot off, not yet tested on real hardware)
@@ -102,7 +107,7 @@ The model for computers without a graphics card is very small. **Simple models l
 | media apps controlled by the local AI too | rather 24 GB | Qwen 3.8 27B | 18 GB |
 | important projects | | large cloud LLM | |
 
-- Other models: `goose-config`, item 1, enter the name as on ollama.com/library. The four suggestions are in `usr/share/cs-iso/models.txt` and are checked for every new version; `mediastudio-config`, item 10, then offers the new model.
+- Other models: `goose-config`, item 1, enter the name as on ollama.com/library. The four suggestions are in `usr/share/cs-iso/models.txt` and are checked for every new version.
 - Goose can run commands on this computer. Keep the questions before every action on, read every command and use "Allow once", not "Always allow". Administrator rights are off by default: Goose is started with "no new privileges", so `sudo` cannot work even if the model tries it.
 
 ## Two kinds of boot media
@@ -146,7 +151,7 @@ It copies the **running** system: programs, updates, settings and the OpenZFS mo
 - **Target:** a disk, an SSD, a USB stick, a mirror of two disks, or an image file `.img.gz`. Only free disks are shown, never the running system or a disk of an imported pool. The target can be smaller than the original, the data have to fit.
 - **Image files** are as small as possible. Written to a stick they grow to its size at the first start.
 - **copies=2** (option): ZFS stores everything twice and repairs single bad sectors, also with only one disk or stick.
-- **Boot environments:** `mediastudio-config`, item 12: create, choose, delete. An update (item 10) creates one automatically, so the state before the update can be started again. Users (/home), cs-team data and AI models are outside of the boot environments and are not changed by going back.
+- **Boot environments:** `mediastudio-config`, item 12: create, choose, delete. An update or an add-on creates one automatically, so the state before the update can be started again. Users (/home), cs-team data and AI models are outside of the boot environments and are not changed by going back.
 - **Image of a plugged in stick:** 1:1. It fits on sticks of the same size or larger. For a smaller one start from the stick and copy the system there.
 - **ZFSBootMenu** (about 80 MB) is not in the image, it is loaded from github.com/zbm-dev/zfsbootmenu when needed. Without internet: put `zfsbootmenu-release-x86_64-...EFI` on the partition `CSPACKAGES` of the boot stick (made at the first start) or on any stick with this label.
 - Do not run `zpool upgrade` on rpool or usbpool, the boot manager has to know all features of the pool.
@@ -155,29 +160,29 @@ It copies the **running** system: programs, updates, settings and the OpenZFS mo
 
 ## Run a VM of a Proxmox server
 
-Desktop icon **VM Launcher**, `mediastudio-config`, item 13, or `cs-vm`: starts full virtual machines (KVM/QEMU) of a Proxmox server from a napp-it replication. Not for containers (LXC).
+Desktop icon **VM Launcher**, `mediastudio-config`, item 13, or `cs-vm`: starts virtual machines (KVM/QEMU) and LXC containers of a Proxmox server from a napp-it replication. Containers need ZFS storage; folders of the server, passed-through devices and own lxc lines are not taken over.
 
 1. On Proxmox: napp-it cs replication job, **recursive**, "Include regular folders" = `/etc/pve`, target is a pool of this computer. The same works with a pool moved here that has such snaps.
-2. `cs-vm setup` installs QEMU, UEFI, TPM and a viewer (about 40 MB).
+2. The first import loads QEMU, UEFI, TPM and a viewer (about 40 MB) or LXC (3 MB); `cs-vm setup` does it separately.
 3. `cs-vm import`: choose the snap and the VM. The disks are clones of the snap (at once, nearly no space) or full copies. The replication goes on unchanged.
 4. `cs-vm start ID`: **test** (own NAT network, the original may run), **moved** (same MAC and IP, the original must be off) or **copied** (new MAC, new IP by DHCP; change a static IP inside the VM).
-5. `cs-vm stop ID`, `restart ID`, `view ID`, `auto ID` (start with the computer), `destroy ID` (deletes only the imported copy).
+5. `cs-vm stop ID`, `restart ID`, `view ID`, `shell ID` (terminal in a container), `auto ID` (start with the computer), `destroy ID` (deletes only the imported copy).
 
 Passed-through cards are not taken over, ISO files have to be copied to `/<pool>/media-studio/vms/iso` (or `/<pool>/vm/iso` without a file system media-studio). Proxmox is a registered trademark of Proxmox Server Solutions GmbH, this project is not connected with them.
 
 ## SMB shares and cs-team data
 
 - `mediastudio-config`, item 6 creates a ZFS share. Default: open for everybody in the network (`guest` / `guest`, no signing, no encryption, fastest way for a protected editing network), or only for cs-team users with password and ACL. Change it per share in cs-team: Settings > SMB. Without a share nothing is open.
-- **Workgroup:** `mediastudio-config`, item 17, connects a share of another server (media-studio, cs-team, Samba, Windows) as a folder in `/media`, also after every restart. If both computers have an RDMA card, it offers the SMB Direct client: Debian builds its kernel without it, so `cs-smb` compiles the module `cifs` from the Debian source of the installed kernel (150 MB download, 2 minutes, once). **A new kernel needs a new module:** item 10 builds it after an update, otherwise item 17. Until then the connection uses normal SMB. Measured between two media-studio systems with Chelsio T6225 (25G), reading with 8 requests of 1 MB: 2.98 GB/s with SMB Direct, 1.58 GB/s with normal SMB.
+- **Workgroup:** `mediastudio-config`, item 16, connects a share of another server (media-studio, cs-team, Samba, Windows) as a folder in `/media`, also after every restart. If both computers have an RDMA card, it offers the SMB Direct client: Debian builds its kernel without it, so `cs-smb` compiles the module `cifs` from the Debian source of the installed kernel (150 MB download, 2 minutes, once). **A new kernel needs a new module:** the update in Add-ons & Updates builds it, otherwise item 16. Until then the connection uses normal SMB. Measured between two media-studio systems with Chelsio T6225 (25G), reading with 8 requests of 1 MB: 2.98 GB/s with SMB Direct, 1.58 GB/s with normal SMB.
 - cs-team works without a ZFS pool, its data are in `/opt/cs-team-data` on the system disk. For many data move them to a data pool: `mediastudio-config`, item 8.
 
 ## Updates
 
-**Installed system:** `mediastudio-config`, item 10: first the programs of this project (mediastudio-config, studio-imager and others), then the local AI (newer Ollama, better model of the new list), then Debian, kernel and OpenZFS. A boot environment with the old state is made before, the boot menu starts it again if something goes wrong.
+**Installed system:** desktop icon Add-ons & Updates, or `mediastudio-config`, item 10, then u: Debian with kernel and OpenZFS, the programs of this project, napp-it cs, cs-team and tools, apps, add-ons and AI models, single ones or all. A boot environment with the old state is made before, the boot menu starts it again if something goes wrong.
 
 **Boot stick:** nothing to update, write the new image.
 
-**napp-it cs, cs-team and web apps** have their own versions: napp-it cs in the browser, About > Frontend Update, Backend Update, CS Tools Download and Webcraft Downloads. `mediastudio-config`, item 10, also updates the media and web apps, the ArtCraft launcher its own apps.
+**napp-it cs, cs-team and web apps** can still be updated in napp-it cs in the browser too: About > Frontend Update, Backend Update, CS Tools Download and Webcraft Downloads.
 
 **New installation** with the old settings: `mediastudio-config`, item 14, saves them on a data pool; on the new system item 5 (import the pool) and item 14.
 
@@ -191,7 +196,7 @@ git clone https://github.com/guenther-alka/napp-it_media-studio
 cd napp-it_media-studio && ./build.sh
 ```
 
-After about 15 minutes `/root/iso-out` has `media-studio-<version>.iso`, `studio-imager` for Linux and Windows, `media-studio-update.tgz` (for item 10 of installed systems), checksums, the list of versions, the list of all packages and the Debian source packages (`-sources-1.tar` ..., about 3.5 GB more to download; `NO_SOURCES=1` leaves them out for a test). All are below the 2 GB limit of GitHub releases.
+After about 15 minutes `/root/iso-out` has `media-studio-<version>.iso`, `studio-imager` for Linux and Windows, `media-studio-update.tgz` (for Add-ons & Updates of installed systems), checksums, the list of versions, the list of all packages and the Debian source packages (`-sources-1.tar` ..., about 3.5 GB more to download; `NO_SOURCES=1` leaves them out for a test). All are below the 2 GB limit of GitHub releases.
 
 | Part | Source |
 |---|---|
@@ -202,7 +207,7 @@ After about 15 minutes `/root/iso-out` has `media-studio-<version>.iso`, `studio
 
 The manual is made with `manual/build_manual.py de out.pdf` (or `en`); it needs Python with reportlab and the DejaVu fonts (Debian package fonts-dejavu) in `manual/fonts`.
 
-`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.4.0`), item 10 compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
+`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.4.0`), cs-update compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
 
 ## Licenses
 

@@ -9,19 +9,21 @@ Start: write the .iso to a stick (studio-imager, balenaEtcher, Rufus in DD mode;
 studio-imager (desktop icon, terminal: studio-imager --text): copies the RUNNING system to a disk, mirror (2 disks), stick or image
  file .img.gz as installation, backup (everything stays) or master (no passwords, users, data; for more computers of the same
  house). Smaller target possible if the data fit. Option copies=2. Also writes images to several sticks at once (Linux, Windows).
-Settings: desktop icon "mediastudio config" (sudo mediastudio-config): 1 root password, 2 remote access (SSH, RDP, Sunshine), 3 network, 5 import pool,
- 6 SMB share, 7 RDMA, 8 admin password, 9 studio-imager, 10 update, 11 local AI model, 12 boot environments,
- 13 virtual machines from Proxmox, 14 save/take over settings, 15 load programs, 16 autostart napp-it cs and cs-team,
-  17 connect SMB shares of other servers (SMB Direct client), 18 printers, 19 add-ons.
-Add-ons (desktop icon "Add-ons", terminal: cs-addon list|install|remove|update NAME): Kdenlive, mpv, Audacity, darktable, digiKam = simple |
- DisplayCAL, Jellyfin (port 8096, reads media folders only), Sunshine = medium | Immich (port 2283, Docker, photos + database in POOL/immich, back up with
+Settings: desktop icon "mediastudio config" (sudo mediastudio-config): 1 root password, 2 remote access (SSH, RDP, Sunshine) and firewall, 3 network, 5 import pool,
+ 6 SMB share, 7 RDMA, 8 admin password, 9 studio-imager, 10 add-ons, programs, updates, 11 local AI model, 12 boot environments,
+ 13 virtual machines and LXC containers from Proxmox, 14 save/take over settings, 15 autostart napp-it cs and cs-team,
+  16 connect SMB shares of other servers (SMB Direct client), 17 printers.
+Add-ons & Updates (desktop icon, terminal: cs-addon list|install|remove NAME, cs-update list|run ID|all): FilmCraft, EffectCraft, PhotoCraft, web apps, Ollama, NVIDIA driver = basic equipment | Kdenlive, mpv, Audacity, darktable, digiKam = simple |
+ DisplayCAL, Jellyfin (port 8096, reads media folders only), Sunshine = medium | Immich (port 2283, Docker, photos + database in POOL/media-studio/docker/immich, back up with
  napp-it snapshots and replication, NOT in the studio-imager backup) = complex. Open the servers at once and create the account.
 Remote access (desktop icon "Remote Access" = cs-remote, terminal: mediastudio-config item 2). The window also shows cs-team, SMB server and open SMB
- connections and stops or starts cs-team with SMB (also at boot, as item 16). SSH, RDP and Sunshine are off by default:
+ connections and stops or starts cs-team with SMB (also at boot, as item 15). SSH, RDP and Sunshine are off by default:
  SSH port 22 | remote desktop RDP port 3389 (xrdp, a desktop of its own; Windows: Remote Desktop Connection) for administration |
  Sunshine (add-on, ports 47984-48010, app Moonlight on the laptop) = same screen as video with sound, for editing; a new device is admitted with a PIN in the window.
  Sign in as the user of the installation with its password, become root with: sudo -i. Direct root login only if root has a password and it is allowed there.
  Live system: switching on gives the user "user" a random password until power off, shown in the window. Never open the ports to the internet, use a VPN.
+Firewall (bottom of Remote Access, terminal: cs-firewall list|on|off|block ID|allow ID): off by default, blocks single services in the network, also after a restart, they keep
+ running for this computer. "Cannot be reached from another computer although it runs" = check cs-firewall list. SMB with an RDMA card: SMB Direct is switched off in cs-team too.
 AI assistant Goose: desktop icon Goose, settings with goose-config: 1 local model (Ollama), 2 large LLM with API key
  (recommended), 3 safety rules and root rights, 4 connect ArtCraft apps (video, photos, XLSX, DOCX, PDF), 5 MCP servers.
 Local model by graphics card (all understand pictures): none = Qwen 3.5 4B, only for tests | 8 GB = Qwen 3.5 9B, simple
@@ -30,7 +32,7 @@ Local model by graphics card (all understand pictures): none = Qwen 3.5 4B, only
 Web: napp-it cs https://localhost/  cs-team https://localhost:9004/  status http://localhost:9010/ (only this computer)
 Login: user admin (Debian, napp-it cs, cs-team, Portainer), one password, set at the installation. Change it only with mediastudio-config item 8: it sets all of them.
 Live system, locked screen or after logging out: user "user", password "live" (Debian user). In the live system admin is only the login of the web pages.
-Update: item 10, makes a boot environment before (way back in the boot menu). Boot stick: write the new .iso.
+Update: Add-ons & Updates, tab Updates, makes a boot environment before (way back in the boot menu). Status shows once a week whether there are updates. Boot stick: write the new .iso.
 Problems: black screen = boot menu "basic graphics" | OpenZFS missing = Secure Boot off, see /var/log/cs-zfs-setup.log |
  settings lost = started from the boot stick (live), install first | Goose slow or wrong = small model, use goose-config 2 |
  Goose without sudo = intended, allow it for a while in goose-config 3 | no NVIDIA in Ollama = restart, nvidia-smi.
@@ -68,14 +70,14 @@ A2. FIXED DECISIONS (media-studio)
 - Desktop background: "napp-it 4ai", "media-studio", below it the subtitle in small type.
 - AI assistant is Goose. AionUi was removed (newer versions need an account of the manufacturer), do not bring it back.
 - Add-ons (decision 2026-12-31): optional programs are not in the image, cs-addon loads them. List: usr/share/cs-iso/addons/addons.json, sorted by setup complexity
-  (simple, medium, complex), every entry has a use case. No add-on may write to media folders without need; data of servers go to the data pool, not to the system.
+  (base, simple, medium, complex), every entry has a use case. No add-on may write to media folders without need; data of servers go to the data pool, not to the system.
   Immich: without its AI by default, started only by cs-immich.service when the pool is mounted (restart: on-failure, otherwise Docker would start it with empty folders).
 - Remote access (decision 2026-12-31): RDP for administration in the base system, Sunshine for editing as add-on, no VNC (no advantage, 8 character passwords).
   cs-remote = window, root part is mediastudio-config --remote ssh|rdp on|off [root], Sunshine belongs to the desktop user (cs-addon sunshine on|off, no root).
   Measured in a VM (4 cores, no GPU, 1080p): RDP 41 ms, 24 of 30 pictures/s, CPU 49 % | Sunshine 47 ms, 30 of 30, CPU 77 % | VNC 43 ms, 20 of 30, CPU 37 %.
 - VM Launcher (built 2026-12-31, stage 1) = cs-vms, a window for cs-vm (which stays the text way): state, start, stop, restart, screen, autostart, import from a
   replication with /etc/pve, detach, delete; plus state and start of Portainer. The list is read without root (cs-vm json, folder 755, *.conf 600), changes run cs-vm
-  with pkexec. New VMs: POOL/media-studio/vms if POOL/media-studio exists, otherwise POOL/vm; both places are read.
+  with pkexec. New VMs: POOL/media-studio/vms, POOL/vm of older versions is used if it exists.
 - Users (decision Gea 2026-12-31): admin = user 1000 of the installation and administrator of everything, root only for SSH as root and emergencies (the first setup
   still asks for its password), all other users are cs-team/LDAP users and do not sign in at the desktop. One place to change the password of admin: mediastudio-config
   item 8 (set_admin -> usr/lib/cs-iso/cs-team-guest): cs-team first (if it refuses, nothing is changed), then napp-it cs (cs-firstpw), Debian (chpasswd); Portainer follows
@@ -89,7 +91,15 @@ A2. FIXED DECISIONS (media-studio)
 - PLANNED, not built: stage 2: import directly from a Proxmox server of the same napp-it cs group (copy while it runs, or move with a last sync); disks on ZFS only.
   Option: Proxmox VE itself as a VM on media-studio, to create and test VMs and LXC. cs-vm can run it (cpu: host, nested virtualization), but cannot create a VM
   from an ISO yet. Needs the bridge vmbr0 if its VMs shall reach the LAN. Finished VMs come over with stage 2. For tests, not for production.
-  LXC containers of Proxmox are not supported by cs-vm. Possible later with the Debian package lxc, not examined.
+- LXC (built 2026-12-31): cs-vm runs containers of Proxmox with the Debian packages lxc, dnsmasq-base and apparmor, each as service cs-vm@ID (lxc-start -F, settings made new
+  at every start in /run/cs-vm/ID.lxc from the Proxmox file). Test network = lxc-net (lxcbr0), started on demand, never at boot; with Docker it needs two rules in DOCKER-USER.
+- Security (audit 2026-12-31): the address of a window contains its key and must never be an argument of a program (every service can read arguments); it goes in the
+  environment (CS_URL) and a private file. Screens of VMs are sockets of the desktop user. AppArmor and nftables are in the base system.
+- Firewall (decision Gea 2026-12-31): off by default, only blocks what the user selects. cs-firewall, one nftables table in prerouting before Docker (its ports pass by a normal
+  firewall). RDMA passes by every firewall: SMB Direct is switched off in the data of cs-team (.csteam/system/smb.json, directOff). CS_SMB_DIRECT in team.cfg only works at the first start.
+- All programs and updates in one window (decision Gea 2026-12-31); the first setup asks only for time zone, passwords and programs. New data always below POOL/media-studio.
+- No scrub at night: cs-scrub.timer looks once a day whether the last one is older than 35 days. Hourly snap jobs for /home and cs-team are ordinary jobs in _cfg/jobs.
+- usr/lib/cs-iso/lib.sh = language, questions, stop of cs-team for all shell tools. What a new version needs on installed systems: cs-update after().
 - cs-status belongs to media-studio. It is no tool of its own and is reachable only from this computer.
 - License of the own parts: BSD 2-Clause (file LICENSE). A release always has the Debian source packages next to the image
   (build-sources.sh, <name>-sources-N.tar, GPL). A build with NO_SOURCES=1 is only for tests.
@@ -112,7 +122,7 @@ A4. RULES FOR LOCAL AI MODELS (media-studio)
     media apps controlled by a local AI: rather 24 GB  |  important projects: a large cloud LLM stays the best choice
 - The models are in one file, usr/share/cs-iso/models.txt. Before every media-studio release check on
   ollama.com/library if there is a better model per class (vision + tools, fits into the memory of the card with
-  32k context) and update the file, README and manual. mediastudio-config item 10 then offers the new model.
+  32k context) and update the file, README and manual. the choice of models then offers it.
 - Another model by name is possible as a text field, only in the menu of the models, not in the first setup.
 - Always say honestly that small models often give wrong answers that sound convincing.
 
@@ -124,7 +134,7 @@ A5. SOURCE TREE AND BUILD (media-studio)
 - Programs in usr/sbin: mediastudio-config (short name cs-config), goose-config, cs-install (does the copy for studio-imager), cs-vm, cs-craft.
   Services and helpers in usr/lib/cs-iso: cs-firstboot, cs-grow, cs-zfs-setup, cs-welcome, cs-ai-use, cs-status-window.
 - Every text for the user in German and English (function t 'de' 'en' in shell, t(de, en) in Python).
-- media-studio-update.tgz must contain every file that item 10 shall bring to installed systems.
+- media-studio-update.tgz must contain every file that cs-update shall bring to installed systems.
 
 A6. TESTS BEFORE A NEW IMAGE IS USED (media-studio)
 - Size of the image below 2 GiB. Start as CD and as USB stick, UEFI and BIOS. Services: napp-it cs, cs-team, cs-status, OpenZFS.
@@ -133,9 +143,9 @@ A6. TESTS BEFORE A NEW IMAGE IS USED (media-studio)
 - Goose starts, asks, sudo is blocked.
 - Tested on real hardware (0.2rc2, Intel PC, UEFI and BIOS): boot stick, installation, boot environments, backup to a USB disk,
   FilmCraft edit and export, SMB Direct server with Chelsio T6225 (25G). Not tested until now: NVIDIA cards, other RDMA cards.
-- SMB Direct client (cs-smb, menu item 17): the Debian kernel is built without CONFIG_CIFS_SMB_DIRECT. cs-smb builds the module cifs from
+- SMB Direct client (cs-smb, menu item 16): the Debian kernel is built without CONFIG_CIFS_SMB_DIRECT. cs-smb builds the module cifs from
   linux-source of exactly the installed kernel -> /lib/modules/KERNEL/updates/cs/cifs.ko, with a fix for computers with an active IOMMU.
-  AFTER EVERY KERNEL UPDATE THE CLIENT HAS TO BE BUILT AGAIN. mediastudio-config item 10 does it (cs-smb update). After a plain apt upgrade:
+  AFTER EVERY KERNEL UPDATE THE CLIENT HAS TO BE BUILT AGAIN. cs-update does it (cs-smb update). After a plain apt upgrade:
   item 17, then 3. Until then the connection falls back to normal SMB (half the read speed), nothing breaks. With a new major Debian kernel
   check that cs-smb still finds the place of the fix (log /var/log/cs-smb.log: "fix applied" or "fix not needed any more").
 - Tested with two media-studio VMs with one Chelsio T6225 each: read 2.98 GB/s with SMB Direct, 1.58 GB/s with SMB; restart of client and server.
@@ -171,10 +181,10 @@ B1. USUAL WAY (media-studio; Ablauf, Erste Schritte, Installieren)
 6. Recommended: enter a large LLM with an API key (goose-config 2) and let the AI help with special setup steps.
 
 B2. MENU mediastudio-config (media-studio; Einstellungen, desktop icon "mediastudio config", as root)
-1 root password, 2 remote access (SSH, RDP, Sunshine), 3 network, 4 name/language/keyboard/time, 5 import ZFS pool, 6 create SMB share, 7 check RDMA,
-8 admin password and cs-team data on a pool, 9 studio-imager (install, backup, master, images), 10 update system and AI,
-11 local AI (Ollama), 12 boot environments, 13 virtual machines, 14 save/take over settings, 15 load programs, 16 autostart of
-napp-it cs and cs-team on/off. Without questions, for scripts and the AI: mediastudio-config --status
+1 root password, 2 remote access (SSH, RDP, Sunshine) and firewall, 3 network, 4 name/language/keyboard/time, 5 import ZFS pool, 6 create SMB share, 7 check RDMA,
+8 admin password and cs-team data on a pool, 9 studio-imager (install, backup, master, images), 10 add-ons, programs, updates,
+11 local AI (Ollama), 12 boot environments, 13 virtual machines and LXC containers, 14 save/take over settings, 15 autostart of
+napp-it cs and cs-team on/off, 16 SMB shares of other servers, 17 printers. Without questions, for scripts and the AI: mediastudio-config --status
 
 B3. AI ASSISTANT GOOSE AND goose-config (media-studio; KI-Assistent)
 - Goose is a free assistant without an account. It knows this system (/usr/share/cs-iso/ai-help.md) and asks before
@@ -233,31 +243,32 @@ B6. STUDIO-IMAGER (media-studio; Installieren, Backup, Master, Image, klonen, Re
 - Never start with a stick and its backup plugged in at the same time.
 
 B6b. WORKGROUP / SMB DIRECT CLIENT (media-studio; Arbeitsgruppe, anderer Server, verbinden, SMB Direct langsam nach Update)
-- One media-studio is the server (item 6 share), the others connect with item 17: address of the RDMA card of the server, user, share.
-- Folder in /media, comes back after every restart. Item 17 shows "SMB Direct" or "SMB".
-- Only "SMB" after an update: the new kernel needs a new SMB Direct client: item 17, then 3 (internet, 150 MB, 2 minutes).
+- One media-studio is the server (item 6 share), the others connect with item 16: address of the RDMA card of the server, user, share.
+- Folder in /media, comes back after every restart. Item 16 shows "SMB Direct" or "SMB".
+- Only "SMB" after an update: the new kernel needs a new SMB Direct client: item 16, then 3 (internet, 150 MB, 2 minutes).
 - RDMA cards need static addresses in their own network (item 3), MTU 9000 on all computers and the switch.
 - By hand: cs-smb list, cs-smb up, cs-smb build. Log: /var/log/cs-smb.log
 
 B6c. PRINTING (media-studio; Drucker, drucken, Druckertreiber, Testseite, cs-print)
 - CUPS, driverless: network printers with AirPrint / IPP and most USB printers appear by themselves in the print dialog.
-- Set up and default: desktop Applications > Settings > Print Settings, or mediastudio-config item 18 (also takes an IP address).
-- Older printers: item 18, then 3 (HP = hplip; Epson, Canon, Brother, Samsung and others), then add it in Print Settings.
+- Set up and default: desktop Applications > Settings > Print Settings, or mediastudio-config item 17 (also takes an IP address).
+- Older printers: item 17, then 3 (HP = hplip; Epson, Canon, Brother, Samsung and others), then add it in Print Settings.
 - Printer not found: same network? IPP / AirPrint switched on in the printer? Then use its IP address. Printers are not shared.
 
 B7. UPDATE (media-studio; Aktualisieren)
-- Item 10. First the programs of media-studio itself, then the AI model if there is a better one for this class, then Debian, kernel,
-  OpenZFS and the ArtCraft apps. A boot environment with the old state is made before. To go back: press a key in ZFSBootMenu and
+- Desktop icon Add-ons & Updates, tab Updates, or item 10, then u: Debian, kernel, OpenZFS, media-studio, napp-it cs, cs-team, tools,
+  apps, add-ons, AI models, single ones or all. A boot environment with the old state is made before. To go back: press a key in ZFSBootMenu and
   choose it, or item 12. /home, cs-team data and AI models are not changed by going back.
 - Never run zpool upgrade on rpool or usbpool. Boot stick: write the new .iso, nothing has to be saved.
 - New installation with the old settings: item 14 saves them on a data pool; new system: item 5, then item 14.
-- napp-it cs and cs-team: in napp-it cs, About > Frontend Update, Backend Update, CS Tools Download.
+- napp-it cs and cs-team also in napp-it cs, About > Frontend Update, Backend Update, CS Tools Download.
 
-B8. PROXMOX VMS ON MEDIA-STUDIO (cs-vm, Proxmox VM Launcher)
+B8. PROXMOX VMS AND LXC CONTAINERS ON MEDIA-STUDIO (cs-vm, Proxmox VM Launcher)
 - Recommended: napp-it cs replication of the Proxmox pool, recursive, "Include regular folders" = /etc/pve, target is a
   pool of media-studio. Then VM Launcher (desktop icon) or cs-vm import (item 13): choose snap and VM. Clone = at once and without extra space.
 - cs-vm start asks: test (own NAT network, the original may run), moved (same MAC and IP, original must be off) or
-  copied (new MAC). cs-vm list, stop, restart, view, auto, destroy (deletes only the imported copy). KVM VMs only, no LXC.
+  copied (new MAC). cs-vm list, stop, restart, view, auto, destroy (deletes only the imported copy). LXC containers in the same way
+  (cs-vm shell ID = terminal). Not taken over: folders of the Proxmox server, passed-through devices, own lxc lines.
 
 B9. PORTS, LOGIN AND FILES (media-studio)
 - napp-it cs https://localhost/   cs-team https://localhost:9004/   status page http://localhost:9010/ (local only)

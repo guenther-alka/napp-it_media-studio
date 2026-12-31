@@ -11,6 +11,7 @@ user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("browser.aboutwelcome.enabled", false);
 user_pref("browser.sessionstore.resume_from_crash", false);
 user_pref("browser.sessionstore.interval", 3600000);
+user_pref("toolkit.startup.max_resumed_crashes", -1);
 user_pref("datareporting.policy.dataSubmissionEnabled", false);
 user_pref("browser.cache.disk.enable", false);
 user_pref("signon.rememberSignons", false);
