@@ -221,7 +221,14 @@ def docker_home(p):   # POOL/media-studio/docker: one file system per service, r
     return n
 def docker_on(lo, hi):
     root = out('findmnt', '-no', 'SOURCE', '/').split('/')[0] if out('findmnt', '-no', 'FSTYPE', '/') == 'zfs' else ''
-    if root and not os.path.exists('/var/lib/docker'): run('zfs', 'create', '-o', 'mountpoint=/var/lib/docker', '-o', PROP + '=docker', '-o', 'com.sun:auto-snapshot=false', root + '/docker')   # programs only, not in backups and boot environments
+    v = marked('volumes')   # a pool with volumes of an earlier installation is mounted already, also before Docker is there
+    if root and not have_fs(root + '/docker') and (not os.path.isdir('/var/lib/docker') or os.listdir('/var/lib/docker') in ([], ['volumes'])):
+        if v[1] == VOL: run('zfs', 'unmount', v[0])
+        for d in (VOL, '/var/lib/docker'):
+            if os.path.isdir(d): os.rmdir(d)   # only empty ones
+        run('zfs', 'create', '-o', 'mountpoint=/var/lib/docker', '-o', PROP + '=docker', '-o', 'com.sun:auto-snapshot=false', root + '/docker')   # programs only, not in backups and boot environments
+        if v[1] == VOL: os.makedirs(VOL); run('zfs', 'mount', v[0])
+    if v[1] == VOL: volumes_wait()
     # Docker blocks forwarded traffic, also between VMs on a bridge of this computer: allow what only passes a bridge
     os.makedirs(os.path.dirname(DDROP), exist_ok=True); open(DDROP, 'w').write("[Service]\nExecStartPost=-/bin/sh -c 'iptables -C DOCKER-USER -m physdev --physdev-is-bridged -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER -m physdev --physdev-is-bridged -j ACCEPT'\n")
     apt_install(['docker.io', 'docker-cli', 'docker-compose'], lo, hi)
@@ -335,14 +342,15 @@ def portainer_pw(only_check=False):   # takes over the password of admin after a
     subprocess.run(['docker', 'stop', 'portainer'], capture_output=True)
     if subprocess.run(['docker', 'run', '--rm', '--network', 'none', '-v', m + '/data:/data', PHELP, '-password-hash', h], capture_output=True).returncode: raise Stop(t('Passwort von admin nicht übernommen.', 'Password of admin not taken over.'))
     private(f, s); return True
+def volumes_wait():
+    os.makedirs(os.path.dirname(VDROP), exist_ok=True); open(VDROP, 'w').write('# volumes are on the data pool, without it nothing starts\n[Unit]\nAfter=zfs-mount.service cs-zfs-setup.service\nConditionPathIsMountPoint=%s\n' % VOL); run('systemctl', 'daemon-reload')
 def volumes_on(home):   # volumes of all containers on the data pool; Docker starts only when they are there
     v = home + '/volumes'
     if marked('volumes')[1] == VOL: return
     im = active('cs-immich'); subprocess.run(['systemctl', 'stop', 'docker.service', 'docker.socket'], capture_output=True); os.makedirs(VOL, exist_ok=True)
     if not have_fs(v): run('zfs', 'create', '-o', PROP + '=volumes', '-o', 'casesensitivity=sensitive', v); os.chmod(mountpoint(v), 0o701)
     run('cp', '-an', VOL + '/.', mountpoint(v) + '/'); shutil.rmtree(VOL); os.makedirs(VOL); run('zfs', 'set', 'mountpoint=' + VOL, v)
-    os.makedirs(os.path.dirname(VDROP), exist_ok=True); open(VDROP, 'w').write('# volumes are on the data pool, without it nothing starts\n[Unit]\nAfter=zfs-mount.service cs-zfs-setup.service\nConditionPathIsMountPoint=%s\n' % VOL)
-    run('systemctl', 'daemon-reload'); run('systemctl', 'start', 'docker')
+    volumes_wait(); run('systemctl', 'start', 'docker')
     if im: run('systemctl', 'start', 'cs-immich')
 def portainer_files(m, v):
     hide = ''.join(' --hide-label com.docker.compose.project=' + x for x in DOCKER)   # these belong to the add-ons, not to be deleted by accident
