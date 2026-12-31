@@ -1,6 +1,6 @@
 #!/bin/sh
 # studio-imager-window URL [NAME WIDTH HEIGHT]: studio-imager (or cs-addon) in a window of its own, without tabs and address bar (own Firefox profile), ends with the window
-N=${2:-studio-imager}; P=$HOME/.local/share/$N-window; mkdir -p "$P/chrome"
+N=${2:-studio-imager}; P=$HOME/.local/share/$N-window${XRDP_SESSION:+-rdp}; mkdir -p "$P/chrome"
 echo '#navigator-toolbox { visibility: collapse !important; }' > "$P/chrome/userChrome.css"
 cat > "$P/user.js" <<'E'
 user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
@@ -13,4 +13,4 @@ user_pref("browser.cache.disk.enable", false);
 user_pref("signon.rememberSignons", false);
 user_pref("places.history.enabled", false);
 E
-exec firefox-esr --no-remote --profile "$P" --name "$N" --class "$N" -width ${3:-1020} -height ${4:-900} "$1"
+exec /usr/bin/firefox-esr --no-remote --profile "$P" --name "$N" --class "$N" -width ${3:-1020} -height ${4:-900} "$1"

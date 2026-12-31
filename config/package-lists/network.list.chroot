@@ -25,3 +25,7 @@ firmware-mediatek
 firmware-brcm80211
 amd64-microcode
 intel-microcode
+xrdp
+xorgxrdp
+xauth
+ssl-cert

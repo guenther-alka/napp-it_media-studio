@@ -2,6 +2,7 @@
 # mediastudio-config: status and basic settings of napp-it @PROJECT@ (media workstation, video server, NAS) (text menu, German and English)
 #   mediastudio-config           status and menu        mediastudio-config --status   status only
 #   mediastudio-config --save [POOL]   settings to POOL/media-studio-backup (for a new stick or a job)   mediastudio-config --restore
+#   mediastudio-config --remote ssh|rdp on|off [root]   used by cs-remote (desktop icon Remote Access)
 #   mediastudio-config --first   questions of the first start (root password, ssh), then the menu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin; export PATH
 if [ "$(id -u)" != 0 ]; then exec sudo --preserve-env=LANG "$0" "$@"; fi
@@ -55,6 +56,7 @@ status() {
     if systemctl -q is-active ollama 2>/dev/null; then echo "  $(t 'Lokale KI ' 'Local AI  ')   $(HOME=/root ollama list 2>/dev/null | awk 'NR>1{printf "%s%s (%s %s)", (NR>2?", ":""), $1, $3, $4}')"; fi
     if systemctl -q is-active ssh; then echo "  SSH          $(t 'an' 'on'), root: $(if grep -qs '^PermitRootLogin yes' $SSHC; then t 'erlaubt' 'allowed'; else t 'nicht erlaubt' 'not allowed'; fi)"
     else echo "  SSH          $(t 'aus' 'off')"; fi
+    on_rdp && echo "  $(t 'Remotedesktop' 'Remote desktop') $(t 'an' 'on') (RDP, port 3389)"
 }
 
 set_rootpw() {
@@ -85,21 +87,83 @@ set_admin() {   # password of the cs-team administrator, at once or as soon as c
     else t 'Wird gesetzt, sobald cs-team laeuft.' 'Is set as soon as cs-team runs.'; fi
 }
 
+live_user() { getent passwd 1000 | cut -d: -f1; }
+live_pw() {   # live system: the password of its user is known to everybody, so remote access gets a random one, valid until power off (letters that are the same on all keyboards)
+    local f=/run/cs-iso/live.pw u a; [ $LIVE = 1 ] || return 0; [ -s $f ] && return 0; u=$(live_user); [ -n "$u" ] || return 1
+    a=$(LC_ALL=C tr -dc 'abcdefghkmnpqrstuvwx23456789' < /dev/urandom | head -c 10); [ ${#a} = 10 ] && printf '%s:%s\n' "$u" "$a" | chpasswd || return 1
+    mkdir -p /run/cs-iso; (umask 077; echo "$a" > $f); chown "$u" $f
+}
+live_pw_show() { [ $LIVE = 1 ] && [ -s /run/cs-iso/live.pw ] && echo "$(t 'Passwort bis zum Ausschalten, Benutzer' 'Password until power off, user') $(live_user): $(cat /run/cs-iso/live.pw)"; }
+ssh_off() { systemctl disable --now ssh.service >/dev/null 2>&1; t 'SSH ist aus.' 'SSH is off.'; }
 set_ssh() {
     local r=no u
     if ! yes_no "$(t 'SSH-Server einschalten?' 'Switch on the SSH server?')"; then
-        systemctl disable --now ssh.service >/dev/null 2>&1; t 'SSH ist aus.' 'SSH is off.'; return; fi
+        ssh_off; return; fi
     if yes_no "$(t 'Anmeldung als root per SSH mit Passwort erlauben?' 'Allow root to sign in over SSH with a password?')"; then
         r=yes; [ "$(passwd -S root | awk '{print $2}')" = P ] || { t 'root hat noch kein Passwort.' 'root has no password yet.'; set_rootpw || r=no; }
     fi
-    mkdir -p "$(dirname $SSHC)"
+    ssh_on $r; live_pw_show
+}
+ssh_on() {   # yes|no = root may sign in
+    local r=${1:-no} u; live_pw || return 1; mkdir -p "$(dirname $SSHC)"
     { echo "# written by mediastudio-config"; echo "PermitRootLogin $r"; echo "PasswordAuthentication yes"   # the live system switches passwords off in sshd_config
-      # the password of the live user is known to everybody
-      u=$(getent passwd 1000 | cut -d: -f1); { [ $LIVE = 1 ] || [ -f $I/master ]; } && [ -n "$u" ] && echo "DenyUsers $u"; } > $SSHC
+      # new system from a master: the first password is known to everybody
+      u=$(getent passwd 1000 | cut -d: -f1); [ $LIVE = 0 ] && [ -f $I/master ] && [ -n "$u" ] && echo "DenyUsers $u"; } > $SSHC
     systemctl enable ssh.service >/dev/null 2>&1
     # an sshd that systemd does not know any more keeps port 22 busy: end it (open sessions stay) and start again
     if systemctl restart ssh.service 2>/dev/null || { pkill -f 'sshd -D \[listener\]'; sleep 1; systemctl reset-failed ssh.service; systemctl restart ssh.service; }; then echo "$(t 'SSH ist an, root:' 'SSH is on, root:') $(if [ $r = yes ]; then t 'erlaubt' 'allowed'; else t 'nicht erlaubt' 'not allowed'; fi)"; fi
 }
+
+rdp_on() {   # [true|false = root may sign in] Windows remote desktop: certificate and keys are made here, so every computer has its own
+    local s=/etc/xrdp f; live_pw || return 1
+    [ -x /usr/sbin/xrdp ] && [ -x /usr/bin/xauth ] || { apt-get -qq update; DEBIAN_FRONTEND=noninteractive apt-get -y -qq -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=300 --no-install-recommends install xrdp xorgxrdp xauth ssl-cert >/dev/null || return 1; }
+    [ -s /etc/ssl/private/ssl-cert-snakeoil.key ] || make-ssl-cert generate-default-snakeoil --force-overwrite || return 1
+    [ -s $s/rsakeys.ini ] || xrdp-keygen xrdp $s/rsakeys.ini >/dev/null 2>&1; chown xrdp:xrdp $s/rsakeys.ini 2>/dev/null; chmod 600 $s/rsakeys.ini 2>/dev/null
+    ln -sf /etc/ssl/certs/ssl-cert-snakeoil.pem $s/cert.pem; ln -sf /etc/ssl/private/ssl-cert-snakeoil.key $s/key.pem; adduser -q xrdp ssl-cert >/dev/null 2>&1
+    sed -i 's/^[#;]*security_layer=.*/security_layer=tls/; s/^[#;]*crypt_level=.*/crypt_level=high/' $s/xrdp.ini; sed -i "s/^[#;]*AllowRootLogin=.*/AllowRootLogin=${1:-false}/; s/^FuseMountName=.*/FuseMountName=Laptop/" $s/sesman.ini
+    # a session of its own beside the one at the screen, with a browser profile of its own (Firefox allows only one window system per profile)
+    grep -q mediastudio $s/startwm.sh || sed -i '1a # mediastudio-config\n[ -n "$CS_RDP" ] || { export CS_RDP=1; exec dbus-run-session -- /bin/sh "$0" "$@"; }' $s/startwm.sh
+    systemctl enable xrdp >/dev/null 2>&1; systemctl restart xrdp-sesman xrdp
+}
+rdp_note() {   # [1 = on] desktop icon "Login data": address and user, never the password
+    local f=$I/cs-team-login.txt; [ -f $f ] || return; sed -i '/^Remotedesktop/,$d' $f; [ "$1" = 1 ] || return
+    printf 'Remotedesktop / remote desktop (RDP):  %s  (%s)\nBenutzer / user:  %s, mit dem Passwort dieses Benutzers / with the password of this user\n' "$(ip -4 -o addr show scope global | awk '{split($4,a,"/"); print a[1]; exit}')" "$(hostname)" "$(getent passwd 1000 | cut -d: -f1)" >> $f
+}
+rdp_ready() { [ $LIVE = 1 ] || [ ! -f $I/master ] || { t 'Der Benutzer hat noch das Startpasswort "live". Bitte zuerst ein eigenes setzen: passwd' 'The user still has the first password "live". Please set an own one first: passwd'; return 1; }; }
+rdp_off() { systemctl disable --now xrdp xrdp-sesman >/dev/null 2>&1; rdp_note 0; t 'Remotedesktop ist aus.' 'Remote desktop is off.'; }
+remote_do() {   # ssh|rdp on|off [root]
+    local r=no; [ "$3" = root ] && r=yes
+    [ $r = no ] || [ "$(passwd -S root | awk '{print $2}')" = P ] || { t 'root hat noch kein Passwort. Bitte zuerst setzen: mediastudio-config, Punkt 1' 'root has no password yet. Please set it first: mediastudio-config, item 1'; return 1; }
+    case "$1 $2" in
+        'ssh on') ssh_on $r && on_ssh ;;
+        'ssh off') ssh_off ;;
+        'rdp on') rdp_ready && rdp_on $([ $r = yes ] && echo true || echo false) && sleep 1 && on_rdp && rdp_note 1 ;;
+        'rdp off') rdp_off ;;
+        *) return 2 ;;
+    esac
+}
+set_rdp() {
+    local r=false
+    rdp_ready || return
+    if ! yes_no "$(t 'Remotedesktop einschalten (RDP, zum Beispiel vom Windows-Laptop)?' 'Switch on remote desktop (RDP, for example from a Windows laptop)?')"; then
+        rdp_off; return; fi
+    if yes_no "$(t 'Anmeldung als root per Remotedesktop erlauben? Meist nicht noetig, der Benutzer kann alles mit seinem Passwort.' 'Allow root to sign in over remote desktop? Mostly not necessary, the user can do everything with his password.')"; then
+        r=true; [ "$(passwd -S root | awk '{print $2}')" = P ] || { t 'root hat noch kein Passwort.' 'root has no password yet.'; set_rootpw || r=false; }
+    fi
+    rdp_on $r && systemctl -q is-active xrdp || { t 'Remotedesktop startet nicht: journalctl -u xrdp' 'Remote desktop does not start: journalctl -u xrdp'; return; }
+    rdp_note 1
+    echo "$(t 'Remotedesktop ist an. Unter Windows: Remotedesktopverbindung, Computer' 'Remote desktop is on. On Windows: Remote Desktop Connection, computer') $(ip -4 -o addr show scope global | awk '{split($4,a,"/"); print a[1]; exit}'), $(t 'Benutzer' 'user') $(getent passwd 1000 | cut -d: -f1), root: $(if [ $r = true ]; then t 'erlaubt' 'allowed'; else t 'nicht erlaubt' 'not allowed'; fi)"
+    live_pw_show; t 'Es oeffnet sich ein eigener Desktop. Fuer Video und Schnitt ist das Add-on Sunshine besser.' 'A desktop of its own is opened. For video and editing the add-on Sunshine is better.'
+}
+remote() { local a; echo "  1) SSH            $(onoff on_ssh)"; echo "  2) $(t 'Remotedesktop' 'Remote desktop')  $(onoff on_rdp)"; echo "  3) Sunshine       $(onoff on_sunshine)"; a=$(ask "$(t 'Auswahl, Enter = zurueck: ' 'Selection, Enter = back: ')"); case $a in 1) set_ssh ;; 2) set_rdp ;; 3) set_sunshine ;; esac; }
+on_sunshine() { pgrep -x sunshine >/dev/null; }
+set_sunshine() {   # picture of the screen as video for Moonlight
+    local u; u=$(live_user); [ -x /usr/bin/sunshine ] || { yes_no "$(t 'Sunshine ist noch nicht installiert. Jetzt laden (25 MB)?' 'Sunshine is not installed yet. Load it now (25 MB)?')" && /usr/sbin/cs-addon install sunshine --yes; return; }
+    if yes_no "$(t 'Sunshine einschalten?' 'Switch on Sunshine?')"; then a=on; else a=off; fi
+    runuser -u "$u" -- env HOME="$(getent passwd "$u" | cut -d: -f6)" XDG_RUNTIME_DIR=/run/user/1000 LANG="$LANG" /usr/sbin/cs-addon sunshine $a; if on_sunshine; then t 'Sunshine ist an. Geraete mit PIN zulassen: Symbol Remote Access.' 'Sunshine is on. Admit devices with a PIN: icon Remote Access.'; else t 'Sunshine ist aus.' 'Sunshine is off.'; fi
+}
+on_ssh() { systemctl -q is-active ssh; }
+on_rdp() { systemctl -q is-active xrdp; }
 
 set_net() {
     local i l c a g d m k=0
@@ -220,7 +284,7 @@ save() {   # $1 = pool
     p=$1; [ -n "$p" ] || { zpool list -o name,size,free,health; p=$(ask "Pool [$(datapool | head -1)]: "); p=${p:-$(datapool | head -1)}; }
     d=$p/media-studio-backup; zfs list "$d" >/dev/null 2>&1 || zfs create -p -o sharesmb=off "$d" || return 1
     d=$(zfs get -H -o value mountpoint "$d"); chmod 700 "$d"; f=$d/settings-$(hostname)-$(date +%Y%m%d-%H%M).tgz
-    x=$(mktemp -d); mkdir -p $x/cs-save; getent shadow root | cut -d: -f2 > $x/cs-save/root.hash; systemctl -q is-enabled ssh 2>/dev/null && touch $x/cs-save/ssh.on
+    x=$(mktemp -d); mkdir -p $x/cs-save; getent shadow root | cut -d: -f2 > $x/cs-save/root.hash; systemctl -q is-enabled ssh 2>/dev/null && touch $x/cs-save/ssh.on; systemctl -q is-enabled xrdp 2>/dev/null && sed -n 's/^AllowRootLogin=//p' /etc/xrdp/sesman.ini > $x/cs-save/rdp.on
     zpool list -H -o name | grep -vE '^(rpool|usbpool)[0-9]*$' > $x/cs-save/pools; cp /usr/share/cs-iso/version $x/cs-save/ 2>/dev/null; systemctl list-unit-files --no-legend 'cs-vm@*' 2>/dev/null | awk '$2=="enabled"{print $1}' > $x/cs-save/vms
     l=; for s in $SAVE $(cd /; ls etc/ssh/ssh_host_* 2>/dev/null); do [ -e "/$s" ] && l="$l $s"; done
     s=$(sed -n 's/^CS_DIR=//p' $TCFG 2>/dev/null); [ "$s" = /opt/cs-team-data ] && [ -d $s ] && l="$l opt/cs-team-data"   # data still on the stick
@@ -242,7 +306,7 @@ restore() {
     for p in $(zpool list -H -o name | grep -vE '^(rpool|usbpool)[0-9]*$'); do zpool export "$p" 2>/dev/null && zpool import "$p" 2>&1 | grep -v SMB; done
     while read -r p; do [ -n "$p" ] && { zpool list "$p" >/dev/null 2>&1 || zpool import "$p" || t "Pool $p bitte mit Punkt 5 importieren." "Please import pool $p with item 5."; }; done < $x/cs-save/pools
     while read -r p; do [ -n "$p" ] && systemctl enable "$p" >/dev/null 2>&1; done < $x/cs-save/vms
-    if [ -f $x/cs-save/ssh.on ]; then systemctl enable ssh.service >/dev/null 2>&1; systemctl restart ssh.service; fi; rm -rf $x
+    if [ -f $x/cs-save/ssh.on ]; then systemctl enable ssh.service >/dev/null 2>&1; systemctl restart ssh.service; fi; [ $LIVE = 0 ] && [ -f $x/cs-save/rdp.on ] && rdp_on "$(grep -x true $x/cs-save/rdp.on)" && rdp_note 1; rm -rf $x
     # the live user of a stick has no SSH access, on an installed system this line is not wanted
     [ $LIVE = 0 ] && [ ! -f $I/master ] && [ -f $SSHC ] && sed -i '/^DenyUsers/d' $SSHC
     systemctl start napp-it_cs; systemctl start cups 2>/dev/null; systemctl start cs-team-start; if [ $LIVE = 1 ]; then t 'Fertig, gilt bis zum Ausschalten.' 'Done, valid until power off.'; else t 'Fertig. Bitte einmal neu starten.' 'Done. Please restart once.'; fi
@@ -470,8 +534,8 @@ set_userpw() {   # system from a master image: user "user" with the password "li
 
 first() {
     clear; title "$(t 'Willkommen bei napp-it @PROJECT@' 'Welcome to napp-it @PROJECT@')"
-    t 'Kurze Fragen zu Zeitzone, root, SSH und admin, danach kommt das Menue. Spaeter jederzeit mit: mediastudio-config' 'Short questions about time zone, root, SSH and admin, then the menu. Later at any time with: mediastudio-config'; echo
-    set_tz; echo; [ -f $I/master ] && { set_userpw; echo; }; set_rootpw; echo; set_ssh; echo; set_admin; first_load; touch $I/config.done; echo pause
+    t 'Kurze Fragen zu Zeitzone, root, SSH, Remotedesktop und admin, danach kommt das Menue. Spaeter jederzeit mit: mediastudio-config' 'Short questions about time zone, root, SSH, remote desktop and admin, then the menu. Later at any time with: mediastudio-config'; echo
+    set_tz; echo; [ -f $I/master ] && { set_userpw; echo; }; set_rootpw; echo; set_ssh; echo; set_rdp; echo; set_admin; first_load; touch $I/config.done; echo pause
 }
 
 case "$1" in
@@ -479,12 +543,13 @@ case "$1" in
     --save) save "$2"; exit ;;
     --ai) ai; exit ;;
     --restore) restore; exit ;;
+    --remote) remote_do "$2" "$3" "$4"; exit ;;
     --first)  [ -f $I/config.done ] || first ;;
 esac
 while :; do
     clear; status; echo
     t '  1) root-Passwort                    6) SMB-Freigabe anlegen' '  1) root password                    6) create SMB share'
-    t '  2) SSH                              7) RDMA pruefen' '  2) SSH                              7) check RDMA'
+    t '  2) Fernzugriff: SSH, RDP, Sunshine  7) RDMA pruefen' '  2) remote: SSH, RDP, Sunshine       7) check RDMA'
     t '  3) Netzwerk                         8) admin Passwort, cs-team Daten auf Pool' '  3) network                          8) admin password, cs-team data to pool'
     t '  4) Name, Sprache, Tastatur, Zeit    9) Installieren, Backup, Master, Images (studio-imager)' '  4) name, language, keyboard, time   9) install, backup, master, images (studio-imager)'
     t '  5) ZFS-Pool importieren' '  5) import ZFS pool'
@@ -501,7 +566,7 @@ while :; do
     t '  0) Ende                            Enter = Anzeige erneuern' '  0) quit                            Enter = refresh'; echo
     read -r -p "$(t 'Auswahl: ' 'Choice: ')" x || exit 0
     case $x in
-        1) set_rootpw ;; 2) set_ssh ;; 3) set_net ;; 4) set_sys ;; 5) pools ;; 6) share ;; 7) rdma_show ;; 8) csteam ;; 9) studio-imager --text; continue ;; 10) update ;;
+        1) set_rootpw ;; 2) remote ;; 3) set_net ;; 4) set_sys ;; 5) pools ;; 6) share ;; 7) rdma_show ;; 8) csteam ;; 9) studio-imager --text; continue ;; 10) update ;;
         11) ai ;; 12) /usr/sbin/cs-install be ;; 13) /usr/sbin/cs-vm menu; continue ;; 14) settings ;; 15) first_load menu ;; 16) autostart ;; 17) /usr/sbin/cs-smb menu ;; 18) /usr/sbin/cs-print menu ;; 19) /usr/sbin/cs-addon --text; continue ;;
         0|q) exit 0 ;; *) continue ;;
     esac; pause

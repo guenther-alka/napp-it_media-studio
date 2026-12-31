@@ -26,7 +26,7 @@ function card(a) {
   const run = J && J.running, mine = run && J.id === a.id, off = run || S.live;
   const web = a.port ? 'http://' + S.host + ':' + a.port + '/' : '';
   let info = a.load + t(' Download, ', ' download, ') + a.disk + t(' auf der Platte', ' on the disk'), cls = '';
-  if (a.installed) [info, cls] = a.running ? [a.port ? t('Läuft: ', 'Running: ') + web : t('Installiert', 'Installed'), 'on'] : [t('Läuft nicht', 'Not running'), 'off'];
+  if (a.installed) [info, cls] = a.running ? [a.local ? t('Läuft', 'Running') : a.port ? t('Läuft: ', 'Running: ') + web : t('Installiert', 'Installed'), 'on'] : [t('Läuft nicht', 'Not running'), 'off'];
   const foot = el('div', { class: 'foot' }, el('small', { class: cls }, info));
   if (a.installed) {
     foot.append(btn(t('Entfernen', 'Remove'), () => remove(a), 'quiet', off));
@@ -64,7 +64,8 @@ function select(label, hint, list) {
 }
 async function install(a) {
   const o = { action: 'install', id: a.id }, body = [];
-  if (a.port) body.push(p(t('Der Server ist im ganzen Netz erreichbar. Bitte danach gleich öffnen und das Benutzerkonto anlegen.', 'The server can be reached in the whole network. Please open it right after that and create the user account.')));
+  if (a.id === 'sunshine') body.push(p(t('Wer sich mit Moonlight verbindet, sieht und bedient diesen Desktop. Jedes Gerät muss einmal mit einer PIN zugelassen werden.', 'Whoever connects with Moonlight sees and controls this desktop. Every device has to be admitted once with a PIN.')));
+  else if (a.port) body.push(p(t('Der Server ist im ganzen Netz erreichbar. Bitte danach gleich öffnen und das Benutzerkonto anlegen.', 'The server can be reached in the whole network. Please open it right after that and create the user account.')));
   if (a.id === 'immich') {
     let l; const [ai, la] = select(t('Ausstattung', 'Features'), v => v ? t('Zusätzlich Gesichter und Suche nach Bildinhalt. 4 GB mehr, 8 GB RAM empfohlen.', 'Also faces and search by content. 4 GB more, 8 GB RAM recommended.') : t('Handy-Backup, Zeitachse, Alben und Karte.', 'Phone backup, timeline, albums and map.'), [['', t('Light, ohne KI', 'Light, without AI')], ['1', t('Mit KI', 'With AI')]]);
     body.push(la); let pool, media;

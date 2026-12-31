@@ -9,13 +9,18 @@ Start: write the .iso to a stick (studio-imager, balenaEtcher, Rufus in DD mode;
 studio-imager (desktop icon, terminal: studio-imager --text): copies the RUNNING system to a disk, mirror (2 disks), stick or image
  file .img.gz as installation, backup (everything stays) or master (no passwords, users, data; for more computers of the same
  house). Smaller target possible if the data fit. Option copies=2. Also writes images to several sticks at once (Linux, Windows).
-Settings: desktop icon "mediastudio config" (sudo mediastudio-config): 1 root password, 2 SSH, 3 network, 5 import pool,
+Settings: desktop icon "mediastudio config" (sudo mediastudio-config): 1 root password, 2 remote access (SSH, RDP, Sunshine), 3 network, 5 import pool,
  6 SMB share, 7 RDMA, 8 admin password, 9 studio-imager, 10 update, 11 local AI model, 12 boot environments,
  13 virtual machines from Proxmox, 14 save/take over settings, 15 load programs, 16 autostart napp-it cs and cs-team,
   17 connect SMB shares of other servers (SMB Direct client), 18 printers, 19 add-ons.
 Add-ons (desktop icon "Add-ons", terminal: cs-addon list|install|remove|update NAME): Kdenlive, mpv, Audacity, darktable, digiKam = simple |
- DisplayCAL, Jellyfin (port 8096, reads media folders only) = medium | Immich (port 2283, Docker, photos + database in POOL/immich, back up with
+ DisplayCAL, Jellyfin (port 8096, reads media folders only), Sunshine = medium | Immich (port 2283, Docker, photos + database in POOL/immich, back up with
  napp-it snapshots and replication, NOT in the studio-imager backup) = complex. Open the servers at once and create the account.
+Remote access (desktop icon "Remote Access" = cs-remote, terminal: mediastudio-config item 2), everything is off by default:
+ SSH port 22 | remote desktop RDP port 3389 (xrdp, a desktop of its own; Windows: Remote Desktop Connection) for administration |
+ Sunshine (add-on, ports 47984-48010, app Moonlight on the laptop) = same screen as video with sound, for editing; a new device is admitted with a PIN in the window.
+ Sign in as the user of the installation with its password, become root with: sudo -i. Direct root login only if root has a password and it is allowed there.
+ Live system: switching on gives the user "user" a random password until power off, shown in the window. Never open the ports to the internet, use a VPN.
 AI assistant Goose: desktop icon Goose, settings with goose-config: 1 local model (Ollama), 2 large LLM with API key
  (recommended), 3 safety rules and root rights, 4 connect ArtCraft apps (video, photos, XLSX, DOCX, PDF), 5 MCP servers.
 Local model by graphics card (all understand pictures): none = Qwen 3.5 4B, only for tests | 8 GB = Qwen 3.5 9B, simple
@@ -64,6 +69,9 @@ A2. FIXED DECISIONS (media-studio)
 - Add-ons (decision 2026-12-31): optional programs are not in the image, cs-addon loads them. List: usr/share/cs-iso/addons/addons.json, sorted by setup complexity
   (simple, medium, complex), every entry has a use case. No add-on may write to media folders without need; data of servers go to the data pool, not to the system.
   Immich: without its AI by default, started only by cs-immich.service when the pool is mounted (restart: on-failure, otherwise Docker would start it with empty folders).
+- Remote access (decision 2026-12-31): RDP for administration in the base system, Sunshine for editing as add-on, no VNC (no advantage, 8 character passwords).
+  cs-remote = window, root part is mediastudio-config --remote ssh|rdp on|off [root], Sunshine belongs to the desktop user (cs-addon sunshine on|off, no root).
+  Measured in a VM (4 cores, no GPU, 1080p): RDP 41 ms, 24 of 30 pictures/s, CPU 49 % | Sunshine 47 ms, 30 of 30, CPU 77 % | VNC 43 ms, 20 of 30, CPU 37 %.
 - cs-status belongs to media-studio. It is no tool of its own and is reachable only from this computer.
 - License of the own parts: BSD 2-Clause (file LICENSE). A release always has the Debian source packages next to the image
   (build-sources.sh, <name>-sources-N.tar, GPL). A build with NO_SOURCES=1 is only for tests.
@@ -76,7 +84,7 @@ A3. SAFETY RULES (media-studio)
   started with "setpriv --no-new-privs", so sudo cannot work unless the user allows it in goose-config, item 3.
 - An API key is typed by the user in goose-config, stored only in ~/.config/goose/secrets.yaml (mode 0600) and never
   sent to another provider. Never ask for keys or passwords in a chat, never write them into files or commands.
-- No remote access without a decision of the user: SSH is off, Ollama and cs-status listen on localhost only.
+- No remote access without a decision of the user: SSH, RDP and Sunshine are off, the public password "live" is never usable over the network, Ollama and cs-status listen on localhost only.
 - Downloads are always checked with a checksum. Never disable TLS verification.
 - Before a disk is overwritten: show size, model and serial number and ask. Never offer the running boot stick.
 
@@ -145,7 +153,7 @@ B1. USUAL WAY (media-studio; Ablauf, Erste Schritte, Installieren)
 6. Recommended: enter a large LLM with an API key (goose-config 2) and let the AI help with special setup steps.
 
 B2. MENU mediastudio-config (media-studio; Einstellungen, desktop icon "mediastudio config", as root)
-1 root password, 2 SSH, 3 network, 4 name/language/keyboard/time, 5 import ZFS pool, 6 create SMB share, 7 check RDMA,
+1 root password, 2 remote access (SSH, RDP, Sunshine), 3 network, 4 name/language/keyboard/time, 5 import ZFS pool, 6 create SMB share, 7 check RDMA,
 8 admin password and cs-team data on a pool, 9 studio-imager (install, backup, master, images), 10 update system and AI,
 11 local AI (Ollama), 12 boot environments, 13 virtual machines, 14 save/take over settings, 15 load programs, 16 autostart of
 napp-it cs and cs-team on/off. Without questions, for scripts and the AI: mediastudio-config --status
@@ -182,7 +190,7 @@ B5. BOOT STICK AND ZFS BOOT DISK (media-studio; Live, Notfall, Speichern)
 - The only thing written to the boot stick: a small partition CSPACKAGES (256 MB) with the finished OpenZFS module, so that the next
   start takes seconds. ZFSBootMenu (*.EFI) may be put there for an installation without internet.
 - Passwords and autostart on the boot stick: nothing is saved. napp-it cs and cs-team start by themselves, admin gets a new random
-  password at every start (desktop icon "Login data"), SSH is off.
+  password at every start (desktop icon "Login data"), SSH and remote desktop are off.
 - Boot stick as server in an emergency: item 5 (import the data pool), item 14 (take over the settings saved on the pool before:
   passwords, users, shares, network, SSH). Valid until power off. Tip: start the stick once after writing it (keeps the ZFS module).
 - To keep settings, programs or users: install to a disk or a second stick.

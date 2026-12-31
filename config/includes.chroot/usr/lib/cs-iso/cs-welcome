@@ -4,9 +4,10 @@ case "${LANG:-en}" in de*) de=1 ;; *) de=0 ;; esac
 t() { [ $de = 1 ] && echo "$1" || echo "$2"; }
 D=$(xdg-user-dir DESKTOP 2>/dev/null); [ -n "$D" ] || D=$HOME/Desktop; mkdir -p "$D"
 for f in /usr/share/cs-iso/desktop/*.desktop; do
-    b=$D/$(basename "$f"); [ -e "$b" ] && continue
-    install -m 755 "$f" "$b"; gio set "$b" metadata::xfce-exe-checksum "$(sha256sum "$b" | cut -d' ' -f1)" 2>/dev/null
+    b=$D/$(basename "$f"); [ -e "$b" ] || install -m 755 "$f" "$b"
+    cmp -s "$f" "$b" && gio set "$b" metadata::xfce-exe-checksum "$(sha256sum "$b" | cut -d' ' -f1)" 2>/dev/null
 done
+[ -z "$XRDP_SESSION" ] || exit 0   # remote desktop: only the icons, no questions and no start page
 /usr/sbin/goose-config setup >/dev/null 2>&1 &   # AI assistant: first settings, present local model, newest rules
 busy() { for u in cs-zfs-setup napp-it_cs cs-firstboot cs-team-start; do case $(systemctl is-active $u) in activating) return 0 ;; esac; systemctl list-jobs --no-legend 2>/dev/null | grep -q "$u" && return 0; done; return 1; }
 LIVE=0; [ -d /run/live/medium ] && LIVE=1; DONE=$LIVE; [ -f /var/lib/cs-iso/config.done ] && DONE=1

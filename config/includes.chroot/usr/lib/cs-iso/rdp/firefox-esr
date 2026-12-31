@@ -1,0 +1,5 @@
+#!/bin/sh
+# remote desktop session: Firefox with its own profile, the other one may be open at the screen
+# (not below ~/.mozilla: if that folder exists, Firefox at the screen looks for its profile there)
+p=${XDG_CONFIG_HOME:-$HOME/.config}/cs-iso/firefox-remote; mkdir -p "$p"
+exec /usr/bin/firefox-esr --profile "$p" "$@"

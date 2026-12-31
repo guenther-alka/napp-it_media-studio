@@ -4,8 +4,9 @@
   cs-addon list                    add-ons and their state
   cs-addon install NAME [--pool=POOL] [--media=FOLDER] [--ai] [--yes]       cs-addon remove NAME [--yes]
   cs-addon update [NAME] [--ask]   newer version          cs-addon start NAME
+  cs-addon sunshine on|off         as the user of the desktop: Sunshine with autostart (also used by cs-remote)
 The list is /usr/share/cs-iso/addons/addons.json. Before every change of the system a boot environment is made."""
-import fcntl, hashlib, http.server, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, urllib.request
+import base64, fcntl, hashlib, http.server, json, os, pwd, re, secrets, shutil, socket, ssl, subprocess, sys, threading, time, urllib.request
 
 D = '/usr/share/cs-iso/addons'; STATE = '/var/lib/cs-iso/addons.json'; LOG = '/var/log/cs-addon.log'; PROP = 'napp-it:addon'
 os.environ['PATH'] = '/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin'
@@ -55,7 +56,8 @@ def state(a):
         return r
     i, c = versions(a['pkgs'][0]); r['installed'] = bool(i); r['version'] = short(i)
     if i and c and i != c: r['newer'] = short(c) if short(c) != short(i) else c
-    if a['id'] == 'jellyfin': r['running'] = active('jellyfin')
+    if a['id'] == 'jellyfin': r['running'] = active(a['id'])
+    if a['id'] == 'sunshine': r['running'] = subprocess.run(['pgrep', '-x', 'sunshine'], capture_output=True).returncode == 0; v = KNOWN.get('sunshine', ''); r['version'] = re.sub(r'-.*', '', i); r['newer'] = v if i and v and v != r['version'] else ''
     return r
 KNOWN = {}
 def latest_known(): return KNOWN.get('immich', '')
@@ -146,6 +148,59 @@ def jellyfin_remove(a, o):
     apt_remove(a['pkgs'] + ['jellyfin-ffmpeg7', 'jellyfin-ffmpeg8']); jellyfin_source_off(); run('systemctl', 'daemon-reload')
     for d in ('/var/lib/jellyfin', '/var/cache/jellyfin', '/var/log/jellyfin', '/etc/jellyfin'): shutil.rmtree(d, ignore_errors=True)
     say(t('Ihre Filme und Ordner sind unverändert.', 'Your films and folders are unchanged.'))
+
+# ---------------------------------------------------------------- Sunshine: package of its GitHub release, runs in the session of the desktop user
+SUNIT = 'app-dev.lizardbyte.app.Sunshine.service'
+def sunshine_latest():
+    j = json.loads(get('https://api.github.com/repos/LizardByte/Sunshine/releases/latest'))
+    for x in j['assets']:
+        if re.fullmatch(r'sunshine_.*debiantrixie_amd64\.deb', x['name']): return j['tag_name'].lstrip('v'), x['browser_download_url'], (x.get('digest') or ':').split(':')[1]
+    raise Stop(t('Kein Paket für Debian 13 gefunden.', 'No package for Debian 13 found.'))
+def desktop_user(): p = pwd.getpwuid(1000); return p.pw_name, p.pw_dir
+def sunshine_install(a, o):
+    v, url, h = sunshine_latest(); say('3% ' + t('Laden', 'Loading')); d = get(url, 300)
+    if not h or hashlib.sha256(d).hexdigest() != h: raise Stop(t('Prüfsumme falsch, nichts installiert.', 'Checksum wrong, nothing installed.'))
+    p = '/var/cache/apt/archives/cs-sunshine.deb'; open(p, 'wb').write(d); os.chmod(p, 0o644)
+    try: apt_lists(); apt_install([p], 10, 90)
+    finally: os.remove(p)
+    for m in ('uinput', 'uhid'): subprocess.run(['modprobe', m], capture_output=True)
+    open('/etc/modules-load.d/cs-sunshine.conf', 'w').write('uinput\n'); as_user('/usr/sbin/cs-addon', 'sunshine', 'on')
+    say(t('Fertig. Auf dem Laptop Moonlight installieren und dort diesen Rechner wählen.', 'Done. Install Moonlight on the laptop and choose this computer there.'))
+    say(t('Die angezeigte PIN hier in „Remote Access“ eintragen (Symbol auf dem Desktop).', 'Enter the PIN it shows here in "Remote Access" (icon on the desktop).'))
+def as_user(*c):
+    u = desktop_user()[0]; return subprocess.run(['runuser', '-u', u, '--', 'env', 'HOME=' + desktop_user()[1], 'XDG_RUNTIME_DIR=/run/user/1000', 'LANG=' + os.environ.get('LANG', 'C.UTF-8')] + list(c), capture_output=True, cwd='/').returncode
+# from here as the user of the desktop, without administrator rights
+def sfile(): return os.path.expanduser('~/.config/cs-iso/sunshine.pw')
+def private(f, s):
+    os.makedirs(os.path.dirname(f), exist_ok=True); h = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.write(h, s.encode()); os.close(h)
+def my_service(*a): return subprocess.run(['systemctl', '--user'] + list(a), capture_output=True, env=dict(os.environ, XDG_RUNTIME_DIR='/run/user/%d' % os.getuid())).returncode
+def sunshine_auto(): return os.path.expanduser('~/.config/autostart/cs-sunshine.desktop')
+def sunshine_switch(on):
+    if not on:
+        if os.path.exists(sunshine_auto()): os.remove(sunshine_auto())
+        my_service('stop', SUNIT); return
+    c = os.path.expanduser('~/.config/sunshine')
+    if not os.path.exists(c + '/sunshine.conf'): private(c + '/sunshine.conf', 'sunshine_name = %s\norigin_web_ui_allowed = pc\nupnp = disabled\n' % socket.gethostname())   # settings page only on this computer, no holes in the router
+    try: own = json.load(open(c + '/sunshine_state.json')).get('username')
+    except (OSError, ValueError): own = ''
+    if not own:   # access for the window Remote Access, so nobody has to think of one more password
+        p = secrets.token_urlsafe(18); private(sfile(), p); subprocess.run(['sunshine', '--creds', 'media-studio', p], capture_output=True)
+    os.makedirs(os.path.dirname(sunshine_auto()), exist_ok=True)   # only at the screen, a remote desktop session has no picture for it
+    open(sunshine_auto(), 'w').write('[Desktop Entry]\nType=Application\nName=Sunshine\nExec=sh -c \'[ -n "$XRDP_SESSION" ] || systemctl --user start %s\'\nNoDisplay=true\n' % SUNIT)
+    my_service('daemon-reload'); my_service('restart', SUNIT)
+    for _ in range(40):
+        try: socket.create_connection(('127.0.0.1', 47990), 1).close(); return
+        except OSError: time.sleep(0.5)
+    raise Stop(t('Sunshine startet nicht. Es muss jemand am Bildschirm angemeldet sein.', 'Sunshine does not start. Somebody has to be signed in at the screen.'))
+def sunshine_api(path, body=None):   # settings interface of Sunshine on this computer
+    x = ssl.create_default_context(); x.check_hostname = False; x.verify_mode = ssl.CERT_NONE   # own certificate, loopback only
+    h = {'Authorization': 'Basic ' + base64.b64encode(('media-studio:' + open(sfile()).read().strip()).encode()).decode()}
+    def call(p, d=None): return json.loads(urllib.request.urlopen(urllib.request.Request('https://127.0.0.1:47990/api/' + p, data=d, headers=h), timeout=8, context=x).read())
+    if body is not None: h['X-CSRF-Token'] = call('csrf-token')['csrf_token']; h['Content-Type'] = 'application/json'; body = json.dumps(body).encode()
+    return call(path, body)
+def sunshine_remove(a, o):
+    as_user('/usr/sbin/cs-addon', 'sunshine', 'off'); apt_remove(a['pkgs'])
+    if os.path.exists('/etc/modules-load.d/cs-sunshine.conf'): os.remove('/etc/modules-load.d/cs-sunshine.conf')
 
 # ---------------------------------------------------------------- Immich: Docker; photos, database and settings in POOL/immich
 AI = 'immich-machine-learning'; UNIT = '/etc/systemd/system/cs-immich.service'; DDROP = '/etc/systemd/system/docker.service.d/cs-addon.conf'
@@ -245,29 +300,37 @@ def immich_remove(a, o):
     if n: say(t('Fotos, Datenbank und Einstellungen bleiben in %s. Eine neue Installation benutzt sie wieder. Endgültig löschen: napp-it cs, Filesystems.', 'Photos, database and settings stay in %s. A new installation uses them again. To delete them for good: napp-it cs, Filesystems.') % n)
 
 # ---------------------------------------------------------------- actions
+OWN = ('jellyfin', 'immich', 'sunshine')
 def do(act, i, o):
     a = addon(i); s = state(a)
-    if live(): raise Stop(t('Das Live-System speichert nichts. Add-ons gibt es nach der Installation.', 'The live system saves nothing. Add-ons come after the installation.'))
+    if live() and i != 'sunshine': raise Stop(t('Das Live-System speichert nichts. Add-ons gibt es nach der Installation.', 'The live system saves nothing. Add-ons come after the installation.'))
     if act == 'install':
         if s['installed'] and s['running']: say(a['name'] + ': ' + t('ist schon installiert.', 'is already installed.')); return
         be(i)
-        if i in ('jellyfin', 'immich'): globals()[i + '_install'](a, o)
+        if i in OWN: globals()[i + '_install'](a, o)
         else: apt_lists(); apt_install(a['pkgs']); say(t('Fertig, auch im Menü der Programme.', 'Done, also in the menu of the programs.'))
     elif act == 'remove':
         if not s['installed']: say(a['name'] + ': ' + t('ist nicht installiert.', 'is not installed.')); return
         be(i)
-        if i in ('jellyfin', 'immich'): globals()[i + '_remove'](a, o)
+        if i in OWN: globals()[i + '_remove'](a, o)
         else: apt_remove([p for p in a['pkgs'] if p not in [q for x in CAT if x is not a and x.get('pkgs') and versions(x['pkgs'][0])[0] for q in x['pkgs']]])   # not what another add-on needs
         say(a['name'] + ': ' + t('entfernt.', 'removed.'))
     elif act == 'update':
         if not s['installed']: return
         if i == 'immich': immich_update(a, o); return
+        if i == 'sunshine':
+            v = sunshine_latest()[0]
+            if v == s['version']: say('%s %s: %s' % (a['name'], v, t('aktuell', 'up to date')))
+            elif not o.get('ask') or yes('Sunshine %s -> %s: %s' % (s['version'], v, t('installieren?', 'install?'))): be(i); sunshine_install(a, o)
+            return
         apt_lists(); s = state(a)
         if not s['newer']: say('%s %s: %s' % (a['name'], s['version'], t('aktuell', 'up to date'))); return
         be(i); apt_install(['--only-upgrade'] + [p for p in a['pkgs'] if p in installed_pkgs()]); say('%s %s' % (a['name'], state(a)['version']))
     elif act == 'start':
-        run('systemctl', 'restart', {'immich': 'cs-immich', 'jellyfin': 'jellyfin'}[i])
-        if not active({'immich': 'cs-immich', 'jellyfin': 'jellyfin'}[i]): raise Stop(t('Nicht gestartet. Ist der Pool mit den Daten importiert?', 'Not started. Is the pool with the data imported?'))
+        if i == 'sunshine': as_user('/usr/sbin/cs-addon', 'sunshine', 'on')
+        else: run('systemctl', 'restart', {'immich': 'cs-immich'}.get(i, i))
+        if i == 'sunshine' and not state(a)['running']: raise Stop(t('Nicht gestartet. Es muss jemand am Desktop angemeldet sein.', 'Not started. Somebody has to be signed in at the desktop.'))
+        if i != 'sunshine' and not active({'immich': 'cs-immich'}.get(i, i)): raise Stop(t('Nicht gestartet. Ist der Pool mit den Daten importiert?', 'Not started. Is the pool with the data imported?'))
         say(t('Gestartet.', 'Started.'))
 def root(args):   # changes need administrator rights
     if os.geteuid(): os.execvp('sudo', ['sudo', '--preserve-env=LANG', sys.argv[0]] + args)
@@ -332,7 +395,7 @@ def start_job(q):
         JOB.update(title=a['name'] + ' ' + w, running=True, percent=-1, line='', log=[], error='', done=False, id=i, name=a['name'], action=act)
     threading.Thread(target=job, args=([] if os.geteuid() == 0 else ['sudo', '-n'] if subprocess.run(['sudo', '-n', 'true'], capture_output=True).returncode == 0 else ['pkexec'], c), daemon=True).start()
 def job(pre, c):
-    p = subprocess.Popen(pre + [os.path.realpath(sys.argv[0])] + c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, errors='replace', start_new_session=not pre or pre[0] != 'pkexec')
+    p = subprocess.Popen(pre + ['/usr/sbin/cs-addon'] + c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, errors='replace', start_new_session=not pre or pre[0] != 'pkexec')
     for l in p.stdout:
         l = l.strip(); m = re.match(r'(\d+)% ?(.*)', l)
         if m: JOB['percent'] = int(m.group(1)); JOB['line'] = m.group(2)
@@ -341,15 +404,16 @@ def job(pre, c):
     JOB['done'] = r == 0; JOB['percent'] = 100 if r == 0 else JOB['percent']; JOB['running'] = False
 def open_app(i):
     a = addon(i)
-    if a.get('port'): c = ['xdg-open', 'http://localhost:%d/' % a['port']]
+    if i == 'sunshine': c = ['/usr/sbin/cs-remote']
+    elif a.get('port'): c = ['xdg-open', '%s://localhost:%d/' % (a.get('scheme', 'http'), a['port'])]
     else: c = ['gio', 'launch', '/usr/share/applications/' + a['desktop']]
     subprocess.Popen(c, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
 def overview():
     n, m = immich(); sys_free = free_mb('/var/lib')
     return dict(de=DE, live=live(), host=host(), free=size(sys_free), freeMB=sys_free, ram=ram_mb(), pools=pools(), folders=folders(), immich=n or '', groups=[dict(id=g, name=t(d, e), text=t(x, y)) for g, d, e, x, y in LEVELS],
-        addons=[dict(id=a['id'], name=a['name'], group=a['level'], use=a['use_de' if DE else 'use_en'], text=a['de' if DE else 'en'], load=size(a['load']), disk=size(a['disk']), port=a.get('port', 0), **state(a)) for a in CAT])
-def window():
-    if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')): raise Stop(t('kein Desktop, bitte: cs-addon --text', 'no desktop, please use: cs-addon --text'))
+        addons=[dict(id=a['id'], name=a['name'], group=a['level'], use=a['use_de' if DE else 'use_en'], text=a['de' if DE else 'en'], load=size(a['load']), disk=size(a['disk']), port=a.get('port', 0), local=a.get('local', False), **state(a)) for a in CAT])
+def window(name='cs-addon', folder=D, gets={}, posts={}, w=1060, h=860):   # also used by cs-remote with its own page and actions
+    if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')): raise Stop(t('kein Desktop, bitte: mediastudio-config', 'no desktop, please use: mediastudio-config'))
     key = secrets.token_hex(24); types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml'}
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a): pass
@@ -360,18 +424,17 @@ def window():
             p = self.path.split('?')[0]
             if self.headers.get('Host') != host_: return self.send(403, b'{}')
             if not p.startswith('/api/'):   # page without data; the key is behind # and never sent
-                f = {'/': 'index.html'}.get(p, p[1:])
-                if post or not re.fullmatch(r'[a-z0-9-]+\.(html|js|css|svg)', f) or not os.path.exists(D + '/' + f): return self.send(404, b'{}')
-                return self.send(200, open(D + '/' + f, 'rb').read(), types[os.path.splitext(f)[1]])
+                f = {'/': 'index.html'}.get(p, p[1:]); g = folder if os.path.exists(folder + '/' + f) else D
+                if post or not re.fullmatch(r'[a-z0-9-]+\.(html|js|css|svg)', f) or not os.path.exists(g + '/' + f): return self.send(404, b'{}')
+                return self.send(200, open(g + '/' + f, 'rb').read(), types[os.path.splitext(f)[1]])
             if not secrets.compare_digest(self.headers.get('X-Key', ''), key): return self.send(403, b'{}')
             try:
                 if post:
                     q = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 65536)) or b'{}')
-                    if p == '/api/start': start_job(q)
-                    elif p == '/api/open': open_app(q.get('id'))
-                    else: return self.send(404, b'{}')
-                    r = {'ok': True}
-                else: r = overview() if p == '/api/list' else JOB if p == '/api/job' else {}
+                    f = {'/api/start': start_job, '/api/open': lambda q: open_app(q.get('id')), **posts}.get(p)
+                    if not f: return self.send(404, b'{}')
+                    r = f(q) or {'ok': True}
+                else: r = {'/api/list': overview, '/api/job': lambda: JOB, **gets}.get(p, dict)()
                 self.send(200, json.dumps(r).encode())
             except (Stop, ValueError) as e: self.send(400, json.dumps({'error': str(e)}).encode())
         def do_GET(self): self.handle_req(False)
@@ -380,9 +443,10 @@ def window():
     def newest():
         try:
             if os.path.exists(UNIT): KNOWN['immich'] = latest()[0]
+            if os.path.exists('/usr/bin/sunshine'): KNOWN['sunshine'] = sunshine_latest()[0]
         except Exception: pass
     threading.Thread(target=newest, daemon=True).start(); threading.Thread(target=s.serve_forever, daemon=True).start()
-    subprocess.run(['/usr/lib/cs-iso/studio-imager-window', 'http://%s/#%s' % (host_, key), 'cs-addon', '1060', '860'])
+    subprocess.run(['/usr/lib/cs-iso/studio-imager-window', 'http://%s/#%s' % (host_, key), name, str(w), str(h)])
     while JOB['running']: time.sleep(1)
 
 def main():
@@ -391,15 +455,20 @@ def main():
     if 'lang' in o: DE = o['lang'] == 'de'
     if not c and not o or c == ['window']: window()
     elif 'text' in o: root(sys.argv[1:]); menu()
+    elif c in (['sunshine', 'on'], ['sunshine', 'off']):
+        if os.geteuid() == 0: raise Stop('as user')
+        sunshine_switch(c[1] == 'on')
     elif c == ['list']:
         for _, _, x in listing(): say(x)
     elif c and c[0] in ('install', 'remove', 'start', 'update') and (len(c) == 2 or c == ['update']):
         root(sys.argv[1:])
-        if len(c) == 1: [locked('update', a['id'], o) for a in CAT if a['id'] == 'immich' and state(a)['installed']]   # packages come with the normal update
+        if len(c) == 1: [locked('update', a['id'], o) for a in CAT if a['id'] in ('immich', 'sunshine') and state(a)['installed']]   # packages come with the normal update
         elif c[0] == 'remove' and 'yes' not in o and not yes(addon(c[1])['name'] + ' ' + t('entfernen?', 'remove?')): return
         else: locked(c[0], c[1], o)
     else: print(__doc__); sys.exit(1)
-try: main()
-except Stop as e: say(str(e)); sys.exit(1)
-except KeyboardInterrupt: sys.exit(1)
-except OSError as e: say('%s: %s' % (t('Fehler', 'Error'), e)); sys.exit(1)
+def start(f):
+    try: f()
+    except Stop as e: say(str(e)); sys.exit(1)
+    except KeyboardInterrupt: sys.exit(1)
+    except OSError as e: say('%s: %s' % (t('Fehler', 'Error'), e)); sys.exit(1)
+if __name__ == '__main__': start(main)

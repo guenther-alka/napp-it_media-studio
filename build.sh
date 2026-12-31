@@ -69,7 +69,7 @@ grep -rlIE --exclude-dir=csweb-gui '@(PROJECT|VERSION)@' config | xargs -r sed -
 cp $SRC/media-studio.info $B/data/howto.ai/media-studio.info   # knowledge for the AI Helpdesk: the state of this version, not the one in the napp-it cs package
 echo "napp-it $PROJECT $VER ($(date +%F))" > config/includes.chroot/usr/share/cs-iso/version
 chmod -R go-w,u+rwX config/includes.chroot; find config/includes.chroot -name '*.lock' -delete; chown -R root:root config/includes.chroot
-chmod 755 config/includes.chroot/usr/lib/cs-iso/* config/includes.chroot/usr/sbin/* config/includes.chroot/usr/bin/*
+chmod 755 config/includes.chroot/usr/lib/cs-iso/* config/includes.chroot/usr/lib/cs-iso/rdp/* config/includes.chroot/usr/sbin/* config/includes.chroot/usr/bin/*
 [ -n "$ZFS_PREBUILT" ] && { mkdir -p config/includes.chroot/root; : > config/includes.chroot/root/zfs.prebuilt; }
 lb build 2>&1 | tee $W/build.log | grep -E '^P: |^E: |cs-iso|ERROR' || true
 [ -n "$ZFS_PREBUILT" ] || [ -z "$(find chroot -xdev \( -name 'zfs.ko*' -o -name 'zfs-modules-*.deb' \) | head -1)" ] || { echo "BUILD FAILED: finished OpenZFS module in the image"; exit 1; }
@@ -82,5 +82,5 @@ SI linux $OUT/studio-imager-linux-amd64; SI windows $OUT/studio-imager-windows-a
 # source packages for the release (NO_SOURCES=1: not for a test)
 [ -n "$NO_SOURCES" ] && echo "NOTE: no source packages, only for tests, do not publish" || bash $SRC/build-sources.sh $W/chroot $OUT/$NAME
 # update package for installed systems (mediastudio-config, item 10)
-(cd $W/config/includes.chroot; tar -czf $OUT/$PROJECT-update.tgz --owner=0 --group=0 usr/sbin/cs-* usr/sbin/mediastudio-config usr/sbin/goose-config usr/bin/studio-imager usr/lib/cs-iso usr/share/cs-iso usr/share/applications/cs-iso-* usr/share/polkit-1/actions/org.napp-it.* usr/local/share/icons usr/local/share/applications etc/systemd/system/cs-* etc/systemd/system/napp-it_cs.service etc/systemd/system.conf.d/cs-stop.conf etc/systemd/user.conf.d/cs-stop.conf etc/systemd/system/user@.service.d/cs-stop.conf etc/udev/rules.d/80-cs-zvol.rules etc/modprobe.d/cs-media-studio.conf etc/xdg/autostart/cs-welcome.desktop)
+(cd $W/config/includes.chroot; tar -czf $OUT/$PROJECT-update.tgz --owner=0 --group=0 usr/sbin/cs-* usr/sbin/mediastudio-config usr/sbin/goose-config usr/bin/studio-imager usr/lib/cs-iso usr/share/cs-iso usr/share/applications/cs-iso-* usr/share/polkit-1/actions/org.napp-it.* usr/local/share/icons usr/local/share/applications etc/systemd/system/cs-* etc/profile.d/cs-rdp.sh etc/systemd/system/napp-it_cs.service etc/systemd/system.conf.d/cs-stop.conf etc/systemd/user.conf.d/cs-stop.conf etc/systemd/system/user@.service.d/cs-stop.conf etc/udev/rules.d/80-cs-zvol.rules etc/modprobe.d/cs-media-studio.conf etc/xdg/autostart/cs-welcome.desktop)
 (cd $OUT; sha256sum $NAME.iso studio-imager-* $PROJECT-update.tgz $(ls $NAME-sources-*.tar 2>/dev/null) > $NAME.sha256; ls -la; [ $(stat -c %s $NAME.iso) -lt 2147483648 ] || echo "NOTE: $NAME.iso is over 2 GB (limit of GitHub releases)"); echo BUILD-DONE

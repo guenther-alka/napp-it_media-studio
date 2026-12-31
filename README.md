@@ -31,7 +31,8 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 
 ## New in 0.4.0
 
-- **Add-ons:** new desktop icon (also `mediastudio-config`, item 19) that installs, updates and removes optional programs, sorted by the effort of the setup: Kdenlive, mpv, Audacity, darktable, digiKam (simple), DisplayCAL, Jellyfin (medium), Immich (complex)
+- **Add-ons:** new desktop icon (also `mediastudio-config`, item 19) that installs, updates and removes optional programs, sorted by the effort of the setup: Kdenlive, mpv, Audacity, darktable, digiKam (simple), DisplayCAL, Jellyfin, Sunshine (medium), Immich (complex)
+- **Remote Access:** new desktop icon that switches SSH, remote desktop (RDP, for example from a Windows laptop) and Sunshine (smooth video and sound for editing, with the app Moonlight) on and off and shows address, user and state. Everything is off by default, the first setup asks for SSH and remote desktop. In the live system the user gets a random password when remote access is switched on, the window shows it
 - A boot environment is made before every change. Jellyfin only reads the media folders. Immich keeps photos and database together on the data pool and is found again after a new installation
 
 ## New in 0.3.0
@@ -126,7 +127,7 @@ Keep the boot stick: it is always clean and starts every PC in an emergency, for
 4. **Switch off, remove the boot stick, start from the new disk.** Now the first setup asks for time zone, passwords and SSH and loads the programs, Enter is enough: FilmCraft, EffectCraft, PhotoCraft, the web apps and the local AI, about 6.5 GB.
 5. **Recommended: enter a large cloud model** with your own API key (`goose-config`, item 2) and let the AI help with special setup steps, for example pools, shares, network, RDMA, VMs or replication.
 
-napp-it cs and cs-team: user `admin` with the password of the first setup. If none was set, the random start password is on the desktop in "Login data". The live user is `user`, password `live`; it cannot sign in over SSH.
+napp-it cs and cs-team: user `admin` with the password of the first setup. If none was set, the random start password is on the desktop in "Login data". The live user is `user`, password `live`; for remote access it gets a random password (desktop icon "Remote Access").
 
 ## studio-imager: install, backup, master
 
