@@ -81,10 +81,22 @@ new_pw() {   # $1 = what for, $2 = file; asks twice, returns 1 if empty
     mkdir -p /run/cs-iso; (umask 077; printf '%s\n' "$a" > "$2")
 }
 
-set_admin() {   # password of the cs-team administrator, at once or as soon as cs-team runs
-    new_pw "$(t 'Neues Passwort fuer admin in napp-it cs und cs-team (leer = ueberspringen): ' 'New password for admin in napp-it cs and cs-team (empty = skip): ')" /run/cs-iso/admin.new || { t 'Nicht geaendert.' 'Not changed.'; return 1; }
-    if pgrep -x cs-team >/dev/null; then /usr/lib/cs-iso/cs-team-guest | sed "s/^admin password set.*/$(t 'admin Passwort gesetzt (napp-it cs und cs-team), Gastfreigaben sind moeglich.' 'admin password set (napp-it cs and cs-team), guest shares are possible.')/"
-    else t 'Wird gesetzt, sobald cs-team laeuft.' 'Is set as soon as cs-team runs.'; fi
+admin_user() { [ $LIVE = 0 ] && [ "$(live_user)" = admin ]; }   # the user of the desktop is admin: one password for everything
+set_admin() {   # the only place to change it: Debian, napp-it cs, cs-team; Portainer follows cs-team
+    local P=$B/_cfg/team/team.par i=0 off=0 r w
+    if admin_user; then w="$(t 'Neues Passwort fuer admin: Desktop, SSH, napp-it cs, cs-team (leer = ueberspringen): ' 'New password for admin: desktop, SSH, napp-it cs, cs-team (empty = skip): ')"
+    else w="$(t 'Neues Passwort fuer admin in napp-it cs und cs-team (leer = ueberspringen): ' 'New password for admin in napp-it cs and cs-team (empty = skip): ')"; fi
+    new_pw "$w" /run/cs-iso/admin.new || { t 'Nicht geaendert.' 'Not changed.'; return 1; }
+    if [ -f $P ] && grep -q '^autostart=no' $P && ! pgrep -x cs-team >/dev/null; then off=1; mv /run/cs-iso/admin.new /run/cs-iso/admin.wait; team_do on; mv /run/cs-iso/admin.wait /run/cs-iso/admin.new; fi
+    pgrep -x cs-team >/dev/null || t 'cs-team startet noch, bitte warten ...' 'cs-team is still starting, please wait ...'
+    while [ $i -lt 90 ] && ! pgrep -x cs-team >/dev/null; do sleep 1; i=$((i+1)); done
+    if ! pgrep -x cs-team >/dev/null; then t 'cs-team laeuft nicht. Das Passwort wird gesetzt, sobald es startet, sonst ist es nach dem Neustart verfallen.' 'cs-team is not running. The password is set as soon as it starts, otherwise it is dropped at the restart.'; return 1; fi
+    t 'Einen Moment, das dauert bis zu 40 Sekunden ...' 'One moment, this takes up to 40 seconds ...'
+    r=$(/usr/lib/cs-iso/cs-team-guest); [ $off = 1 ] && team_do off
+    case $r in *2FA*) t 'Der zweite Faktor von admin in cs-team wurde dabei entfernt, bitte dort neu einrichten.' 'The second factor of admin in cs-team was removed, please set it up there again.' ;; esac
+    case $r in *'ok all') t 'Passwort von admin gesetzt: Desktop, SSH, napp-it cs, cs-team und Portainer.' 'Password of admin set: desktop, SSH, napp-it cs, cs-team and Portainer.' ;;
+        *'ok web') t 'admin Passwort gesetzt (napp-it cs, cs-team, Portainer), Gastfreigaben sind moeglich.' 'admin password set (napp-it cs, cs-team, Portainer), guest shares are possible.' ;;
+        *) t 'Nicht geaendert:' 'Not changed:'; echo "$r"; return 1 ;; esac
 }
 
 live_user() { getent passwd 1000 | cut -d: -f1; }
@@ -129,7 +141,7 @@ rdp_note() {   # [1 = on] desktop icon "Login data": address and user, never the
     local f=$I/cs-team-login.txt; [ -f $f ] || return; sed -i '/^Remotedesktop/,$d' $f; [ "$1" = 1 ] || return
     printf 'Remotedesktop / remote desktop (RDP):  %s  (%s)\nBenutzer / user:  %s, mit dem Passwort dieses Benutzers / with the password of this user\n' "$(ip -4 -o addr show scope global | awk '{split($4,a,"/"); print a[1]; exit}')" "$(hostname)" "$(getent passwd 1000 | cut -d: -f1)" >> $f
 }
-rdp_ready() { [ $LIVE = 1 ] || [ ! -f $I/master ] || { t 'Der Benutzer hat noch das Startpasswort "live". Bitte zuerst ein eigenes setzen: passwd' 'The user still has the first password "live". Please set an own one first: passwd'; return 1; }; }
+rdp_ready() { [ $LIVE = 1 ] || [ ! -f $I/master ] || { t 'Der Benutzer hat noch das Startpasswort "live". Bitte zuerst ein eigenes setzen: Punkt 8' 'The user still has the first password "live". Please set an own one first: item 8'; return 1; }; }
 rdp_off() { systemctl disable --now xrdp xrdp-sesman >/dev/null 2>&1; rdp_note 0; t 'Remotedesktop ist aus.' 'Remote desktop is off.'; }
 team_do() {   # on|off: cs-team with its SMB server, now and at boot
     local P=$B/_cfg/team/team.par i; [ -f $P ] || { t 'cs-team ist noch nicht eingerichtet, bitte kurz warten.' 'cs-team is not set up yet, please wait a moment.'; return 1; }
@@ -277,11 +289,9 @@ csteam() {
     if [ -f $I/cs-team-login.txt ]; then echo; cat $I/cs-team-login.txt; else t 'cs-team ist noch nicht eingerichtet.' 'cs-team is not set up yet.'; fi
     [ -f $TCFG ] || return
     d=$(sed -n 's/^CS_DIR=//p' $TCFG); echo "$(t 'Daten:' 'Data:') $d"; echo
-    a=$(ask "$(t '1) neues admin Passwort (napp-it cs und cs-team)   2) cs-team-Daten auf einen ZFS-Pool verschieben   Enter = zurueck: ' '1) new admin password (napp-it cs and cs-team)   2) move the cs-team data to a ZFS pool   Enter = back: ')")
+    a=$(ask "$(t '1) neues Passwort fuer admin (gilt ueberall)   2) cs-team-Daten auf einen ZFS-Pool verschieben   Enter = zurueck: ' '1) new password for admin (valid everywhere)   2) move the cs-team data to a ZFS pool   Enter = back: ')")
     case $a in 1) ;; 2) csteam_move "$d"; return ;; *) return ;; esac
-    if [ -f $I/guest.done ]; then   # already set once: the present password is needed
-        read -r -s -p "$(t 'Jetziges admin Passwort: ' 'Present admin password: ')" a; echo; (umask 077; printf '%s\n' "$a" > /run/cs-iso/admin.old); fi
-    set_admin; rm -f /run/cs-iso/admin.old
+    set_admin
 }
 
 # --- settings of this system in one file: for a new installation with a newer version
@@ -292,7 +302,7 @@ save() {   # $1 = pool
     p=$1; [ -n "$p" ] || { zpool list -o name,size,free,health; p=$(ask "Pool [$(datapool | head -1)]: "); p=${p:-$(datapool | head -1)}; }
     d=$p/media-studio-backup; zfs list "$d" >/dev/null 2>&1 || zfs create -p -o sharesmb=off "$d" || return 1
     d=$(zfs get -H -o value mountpoint "$d"); chmod 700 "$d"; f=$d/settings-$(hostname)-$(date +%Y%m%d-%H%M).tgz
-    x=$(mktemp -d); mkdir -p $x/cs-save; getent shadow root | cut -d: -f2 > $x/cs-save/root.hash; systemctl -q is-enabled ssh 2>/dev/null && touch $x/cs-save/ssh.on; systemctl -q is-enabled xrdp 2>/dev/null && sed -n 's/^AllowRootLogin=//p' /etc/xrdp/sesman.ini > $x/cs-save/rdp.on
+    x=$(mktemp -d); mkdir -p $x/cs-save; getent shadow root | cut -d: -f2 > $x/cs-save/root.hash; admin_user && getent shadow admin | cut -d: -f2 > $x/cs-save/admin.hash; systemctl -q is-enabled ssh 2>/dev/null && touch $x/cs-save/ssh.on; systemctl -q is-enabled xrdp 2>/dev/null && sed -n 's/^AllowRootLogin=//p' /etc/xrdp/sesman.ini > $x/cs-save/rdp.on
     zpool list -H -o name | grep -vE '^(rpool|usbpool)[0-9]*$' > $x/cs-save/pools; cp /usr/share/cs-iso/version $x/cs-save/ 2>/dev/null; systemctl list-unit-files --no-legend 'cs-vm@*' 2>/dev/null | awk '$2=="enabled"{print $1}' > $x/cs-save/vms
     l=; for s in $SAVE $(cd /; ls etc/ssh/ssh_host_* 2>/dev/null); do [ -e "/$s" ] && l="$l $s"; done
     s=$(sed -n 's/^CS_DIR=//p' $TCFG 2>/dev/null); [ "$s" = /opt/cs-team-data ] && [ -d $s ] && l="$l opt/cs-team-data"   # data still on the stick
@@ -309,7 +319,7 @@ restore() {
     yes_no "$(t 'Fortfahren?' 'Continue?')" || return
     systemctl stop cs-team-start 2>/dev/null; pkill -x cs-team; systemctl stop napp-it_cs cups 2>/dev/null; sleep 1; x=$(mktemp -d)
     tar -xzpf "$f" -C / --exclude=cs-save && tar -xzf "$f" -C $x cs-save || { t 'Fehler beim Einlesen.' 'Reading failed.'; systemctl start napp-it_cs cs-team-start; return; }
-    p=$(cat $x/cs-save/root.hash 2>/dev/null); [ -n "$p" ] && usermod -p "$p" root; hostname -F /etc/hostname; nmcli con reload 2>/dev/null; setupcon -k --force 2>/dev/null
+    p=$(cat $x/cs-save/root.hash 2>/dev/null); [ -n "$p" ] && usermod -p "$p" root; p=$(cat $x/cs-save/admin.hash 2>/dev/null); [ -n "$p" ] && admin_user && usermod -p "$p" admin; hostname -F /etc/hostname; nmcli con reload 2>/dev/null; setupcon -k --force 2>/dev/null
     # the host ID has changed: pools imported before get the new one, otherwise they would not be imported at the next start
     for p in $(zpool list -H -o name | grep -vE '^(rpool|usbpool)[0-9]*$'); do zpool export "$p" 2>/dev/null && zpool import "$p" 2>&1 | grep -v SMB; done
     while read -r p; do [ -n "$p" ] && { zpool list "$p" >/dev/null 2>&1 || zpool import "$p" || t "Pool $p bitte mit Punkt 5 importieren." "Please import pool $p with item 5."; }; done < $x/cs-save/pools
@@ -543,7 +553,11 @@ set_userpw() {   # system from a master image: user "user" with the password "li
 first() {
     clear; title "$(t 'Willkommen bei napp-it @PROJECT@' 'Welcome to napp-it @PROJECT@')"
     t 'Kurze Fragen zu Zeitzone, root, SSH, Remotedesktop und admin, danach kommt das Menue. Spaeter jederzeit mit: mediastudio-config' 'Short questions about time zone, root, SSH, remote desktop and admin, then the menu. Later at any time with: mediastudio-config'; echo
-    set_tz; echo; [ -f $I/master ] && { set_userpw; echo; }; set_rootpw; echo; set_ssh; echo; set_rdp; echo; set_admin; first_load; touch $I/config.done; echo pause
+    set_tz; echo
+    if admin_user; then   # one user, one password: set at the installation, a copy of a master asks for it
+        if [ -f $I/admin.same ] || [ -s /opt/cs-team-data/.admin.new ]; then t 'Benutzer admin: das Passwort der Installation gilt auch fuer napp-it cs und cs-team.' 'User admin: the password of the installation is also valid for napp-it cs and cs-team.'; else set_admin; fi; echo
+    elif [ -f $I/master ]; then set_userpw; echo; fi
+    set_rootpw; echo; set_ssh; echo; set_rdp; echo; admin_user || set_admin; first_load; touch $I/config.done; echo pause
 }
 
 case "$1" in

@@ -33,6 +33,7 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 
 - **Add-ons:** new desktop icon (also `mediastudio-config`, item 19) that installs, updates and removes optional programs, sorted by the effort of the setup: Kdenlive, mpv, Audacity, darktable, digiKam (simple), DisplayCAL, Jellyfin, Sunshine (medium), Immich, Portainer (complex)
 - **Remote Access:** new desktop icon that shows cs-team, SMB server and web apps and switches cs-team, SSH, remote desktop (RDP, for example from a Windows laptop) and Sunshine (smooth video and sound for editing, with the app Moonlight) on and off and shows address, user and state. Everything is off by default, the first setup asks for SSH and remote desktop. In the live system the user gets a random password when remote access is switched on, the window shows it
+- **One user, one password:** the installation creates the user `admin` (another name is possible). Its password is valid for the desktop, SSH, napp-it cs, cs-team and Portainer and is changed in one place: `mediastudio-config`, item 8
 - **VM Launcher:** new desktop icon, a window for `cs-vm`: state, start, stop, restart, screen, autostart and import of VMs from a Proxmox replication, plus state and start of Portainer. New VMs are in `<pool>/media-studio/vms` if there is a file system media-studio
 - **Portainer** (Community Edition) as add-on for your own Docker services: user admin with the password of cs-team, HTTPS only, four templates, settings and volumes on the data pool in `media-studio/docker`. Docker starts only when this pool is there
 - A boot environment is made before every change. Jellyfin only reads the media folders. Immich keeps photos and database together on the data pool and is found again after a new installation
@@ -123,13 +124,13 @@ Keep the boot stick: it is always clean and starts every PC in an emergency, for
 2. **Start from it.** Secure Boot has to be off. The OpenZFS module is not part of the image, it is built from the included source at the first start, without internet, in about 2 to 5 minutes. The stick keeps the finished module, later starts take seconds.
 
    **Login of the live system: user `user`, password `live`** (desktop and text console open without it, you need it with a locked screen or after logging out). `sudo -i` gives a root shell.
-   `admin` is not a Debian user: it is the login of the web pages of napp-it cs and cs-team. Its password is random and new at every start, see "Login data" on the desktop, in a console `sudo cat /var/lib/cs-iso/cs-team-login.txt`.
+   In the live system `admin` is only the login of the web pages of napp-it cs and cs-team. Its password is random and new at every start, see "Login data" on the desktop, in a console `sudo cat /var/lib/cs-iso/cs-team-login.txt`.
 
 3. **Install** in the first window. Choose a disk, an SSD or a second stick (16 GB or more, 32 GB recommended, a USB SSD is best; two disks make a mirror) and enter a user and a password. This takes 1 to 3 minutes. **All data on the target are lost.**
 4. **Switch off, remove the boot stick, start from the new disk.** Now the first setup asks for time zone, passwords and SSH and loads the programs, Enter is enough: FilmCraft, EffectCraft, PhotoCraft, the web apps and the local AI, about 6.5 GB.
 5. **Recommended: enter a large cloud model** with your own API key (`goose-config`, item 2) and let the AI help with special setup steps, for example pools, shares, network, RDMA, VMs or replication.
 
-napp-it cs and cs-team: user `admin` with the password of the first setup. If none was set, the random start password is on the desktop in "Login data". The live user is `user`, password `live`; for remote access it gets a random password (desktop icon "Remote Access").
+User `admin` with the password of the installation: desktop, SSH, napp-it cs, cs-team and Portainer. Change it with `mediastudio-config`, item 8, then it is valid everywhere. If none was set, the random start password is on the desktop in "Login data". The live user is `user`, password `live`; for remote access it gets a random password (desktop icon "Remote Access").
 
 ## studio-imager: install, backup, master
 

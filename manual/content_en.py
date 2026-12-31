@@ -80,7 +80,7 @@ a(('table', [('Part', 'On the machine', 'From other computers', 'Sign in'),
  ('cs-team', 'https://localhost:9004/', 'https://IP-address:9004/', 'admin, then own users'),
  ('Status page', 'http://localhost:9010/', 'no', 'none'),
  ('SMB shares', '', '\\\\media-studio\\share', 'guest or cs-team users'),
- ('Desktop', 'starts by itself', '', 'your own user; in the live system user, password live'),
+ ('Desktop', 'starts by itself', '', 'admin; in the live system user, password live'),
  ('mediastudio-config', 'icon on the desktop', 'over SSH or remote desktop, if switched on', 'root')], [3.6, 4.2, 4.7, 4.5]))
 a(('h2', '2.2 Two kinds of boot media'))
 a(('table', [('', 'Boot stick (live)', 'ZFS boot disk or stick'),
@@ -131,7 +131,7 @@ a(('ul', ['<b>studio-imager</b> (Windows, Linux): start it and choose <b>Write a
 a(('code', 'lsblk -d -o NAME,SIZE,TRAN,MODEL          # find the stick (TRAN = usb)\ndd if=media-studio.iso of=/dev/sdX bs=4M oflag=direct conv=fsync status=progress'))
 a(('h2', '3.4 Start from the boot stick'))
 a(('p', 'Choose the stick in the start menu of the computer (usually F8, F11 or F12). UEFI and the old BIOS are supported. Select the <b>language</b> in the boot menu, without a choice the English version starts after 15 seconds. The entry <b>basic graphics</b> helps if the screen stays black. All menus before the desktop are in English.'))
-a(('note', '<b>Login of the live system: user user, password live.</b> Desktop and text console open without a login, you need it with a locked screen or after logging out. It is also shown at the top right of the login window and at the text console. <b>admin</b> is not a Debian user but the login of the web pages of napp-it cs and cs-team. Its password is random and new at every start, see <b>Login data</b> on the desktop.'))
+a(('note', '<b>Login of the live system: user user, password live.</b> Desktop and text console open without a login, you need it with a locked screen or after logging out. It is also shown at the top right of the login window and at the text console. In the live system <b>admin</b> is only the login of the web pages of napp-it cs and cs-team. Its password is random and new at every start, see <b>Login data</b> on the desktop.'))
 a(('img', 'boot', 'The boot menu of the boot stick'))
 a(('note', '<b>Secure Boot</b> has to be off. Debian itself starts with it, but the OpenZFS module is built on this computer and therefore has no signature that Secure Boot knows.'))
 
@@ -141,7 +141,7 @@ a(('p', 'After the start from the boot stick you can choose. <b>Install</b> open
 a(('img', 'welcome', 'The choice after the start from the boot stick'))
 a(('ol', ['<b>Installation</b> is already selected.',
  '<b>Choose the target:</b> disk, SSD or second stick. Two disks make a mirror. Only free disks are shown, never the boot stick itself and never disks of an imported pool.',
- 'Enter a <b>user and a password</b>. This user replaces the one of the live system.',
+ '<b>User and password</b>: the user is called admin, its password is valid for everything (4.2). It replaces the user of the live system. Another name is possible, then it is only for Debian and admin gets a password of its own for napp-it cs and cs-team.',
  '<b>All data on the target are deleted.</b> For safety you have to type the name of the disk.',
  'After one to three minutes: switch off the computer, <b>remove the boot stick</b>, start from the new disk.']))
 a(('img', 'install', 'studio-imager: installation to a disk'))
@@ -151,9 +151,12 @@ a(('ul', ['<b>Store everything twice (copies=2):</b> option for single disks and
 a(('note', '<b>Use good disks and sticks.</b> The installed system writes more than the boot stick. For USB a USB SSD or a fast brand stick is recommended.'))
 a(('h2', '4.2 The first setup'))
 a(('p', 'At the first start from the new disk mediastudio-config opens and asks some questions. The passwords, SSH and remote desktop can be skipped with Enter and set later.'))
-a(('ol', ['<b>Time zone</b>: a city is enough, for example London. With the German entry of the boot menu Europe/Berlin is already set, otherwise UTC.', '<b>root password</b>: for administration and SSH.', '<b>SSH server</b>: off by default. If you want, root may sign in over SSH with a password too.', '<b>Remote desktop</b>: off by default. Switched on, this computer can be managed from a Windows laptop (6.5).', '<b>admin password</b>: for napp-it cs and cs-team. Guest shares are only possible after that.', '<b>Load programs</b>: Enter loads everything, that is FilmCraft, EffectCraft, PhotoCraft, nine web apps, cs-imageindex and the local AI. With 2 you get everything without AI (0.8 GB), with 3 nothing. With an NVIDIA card its driver is offered too. Then follows the question about the local model, Enter takes the right one (5.6). From then on everything runs without further questions. It needs internet. You can do it later with mediastudio-config, item 15.']))
+a(('ol', ['<b>Time zone</b>: a city is enough, for example London. With the German entry of the boot menu Europe/Berlin is already set, otherwise UTC.', '<b>root password</b>: for SSH as root and the emergency console. For normal use admin is enough.', '<b>SSH server</b>: off by default. If you want, root may sign in over SSH with a password too.', '<b>Remote desktop</b>: off by default. Switched on, this computer can be managed from a Windows laptop (6.5).', '<b>admin password</b>: only asked if it was not set at the installation, for example after the start from a master.', '<b>Load programs</b>: Enter loads everything, that is FilmCraft, EffectCraft, PhotoCraft, nine web apps, cs-imageindex and the local AI. With 2 you get everything without AI (0.8 GB), with 3 nothing. With an NVIDIA card its driver is offered too. Then follows the question about the local model, Enter takes the right one (5.6). From then on everything runs without further questions. It needs internet. You can do it later with mediastudio-config, item 15.']))
 a(('img', 'setup', 'The questions at the first start'))
-a(('p', 'If no admin password is set, a random start password is used. It is on the desktop in <b>Login data</b>.'))
+a(('p', '<b>Who is who?</b>'))
+a(('table', [('Account', 'What for', 'Password'), ('<b>admin</b>', 'normal use: desktop, SSH, remote desktop, napp-it cs, cs-team, SMB, Portainer. May do everything with sudo', 'one password for everything, change it with mediastudio-config, item 8'), ('<b>root</b>', 'SSH as root, for example for WinSCP, and the emergency console', 'mediastudio-config, item 1'), ('<b>all others</b>', 'users in cs-team, also over LDAP: shares, files, web apps. No sign-in at the desktop', 'in cs-team')], [3, 8.6, 5.4]))
+a(('note', '<b>Change the password of admin only with mediastudio-config, item 8.</b> Then it is valid everywhere. If you change it in napp-it cs, in cs-team, in Portainer or with passwd, you change it only there. Item 8 makes everything the same again, the old password is not needed for it.'))
+a(('p', 'If no password is set for admin, napp-it cs and cs-team use a random start password. It is on the desktop in <b>Login data</b>.'))
 a(('h2', '4.3 Desktop and start page'))
 a(('p', 'All important parts are icons on the desktop, with English names in every language. <b>Read me</b> opens a short guide with the basics, <b>Console</b> the command line.'))
 a(('img', 'desk', 'The desktop'))
@@ -169,7 +172,7 @@ a(('table', [('Item', 'Function'),
  ('5', 'Import an existing ZFS pool.'),
  ('6', 'Create an SMB share: open for everybody or only for users.'),
  ('7', 'Check RDMA: active cards and the message of cs-team.'),
- ('8', 'Change the admin password; move the data of cs-team to a pool.'),
+ ('8', 'Change the password of admin, for everything together; move the data of cs-team to a pool.'),
  ('9', 'Open studio-imager: install, backup, master, images (chapters 7 and 8).'),
  ('10', 'Update the system and the AI, a boot environment is made before (chapter 9).'),
  ('11', 'Local AI (Ollama): choose, load, delete a model.'),
@@ -268,7 +271,7 @@ a(('ul', ['<b>There is always a way back:</b> a boot environment (6.2) is made b
 a(('p', '<b>Immich</b> (port 2283) consists of several services in Docker. Photos, database and settings are together in a ZFS file system of their own on the data pool, tank/media-studio/docker/immich, or tank/immich if there is no file system media-studio. The programs are on the system pool and are loaded again when needed.'))
 a(('ul', ['<b>Backup:</b> set up snapshots and replication in napp-it cs for this file system with all file systems below it. Photos and database belong together and are always rolled back together. studio-imager backs up only the system, not these photos.', '<b>New system:</b> import the pool and install the add-on. It finds the existing photos, albums and users again.', '<b>Remove</b> deletes only the programs, the photos stay on the pool.', '<b>With AI</b> there are also faces and the search by content. This needs 4 GB more space and rather 8 GB RAM. The default is without AI.', '<b>Updates</b> come with item 10 or in the window. A snapshot is made before. If the update does not work, the old version runs again afterwards.']))
 a(('p', '<b>Portainer</b> (https://IP address:9443) is a window for Docker in the browser. It runs your own services beside media-studio, without a VM: choose a template or paste a compose file, start, done. Portainer Community Edition is free.'))
-a(('ul', ['<b>Sign in</b> as admin with the password of cs-team. If it is changed there, the new one is valid in Portainer too after a few seconds.', '<b>Templates:</b> a web page (nginx), Uptime Kuma, Paperless-ngx and Audiobookshelf are ready under Templates > Custom. You can add your own.', '<b>Data:</b> settings and all volumes are on the data pool below media-studio/docker, the programs on the system pool. Docker starts only when this pool is there. If you use folders instead of volumes, put them there too.', '<b>Backup:</b> snapshots and replication for media-studio/docker with all file systems below it. After a new installation import the pool and install the add-on, then settings and volumes are back.', '<b>Remove</b> deletes only Portainer. Your own services keep running.', '<b>Immich</b> belongs to the add-ons and is not shown in Portainer, so nobody deletes it by accident.']))
+a(('ul', ['<b>Sign in</b> as admin with the usual password. A change with mediastudio-config or in cs-team is valid here too after a few seconds.', '<b>Templates:</b> a web page (nginx), Uptime Kuma, Paperless-ngx and Audiobookshelf are ready under Templates > Custom. You can add your own.', '<b>Data:</b> settings and all volumes are on the data pool below media-studio/docker, the programs on the system pool. Docker starts only when this pool is there. If you use folders instead of volumes, put them there too.', '<b>Backup:</b> snapshots and replication for media-studio/docker with all file systems below it. After a new installation import the pool and install the add-on, then settings and volumes are back.', '<b>Remove</b> deletes only Portainer. Your own services keep running.', '<b>Immich</b> belongs to the add-ons and is not shown in Portainer, so nobody deletes it by accident.']))
 a(('note', '<b>Whoever can sign in to Portainer can do everything on this computer through Docker, like root.</b> So use it only in your own network and do not pass on the password of admin.'))
 a(('h1', '6. Operation'))
 a(('h2', '6.1 Boot stick in an emergency'))
@@ -300,7 +303,7 @@ a(('table', [('Task', 'Way', 'On the laptop'), ('Administration with a desktop',
 a(('p', '<b>ArtCraft web apps in the browser:</b> cs-team delivers WordCraft, GridCraft, DeckCraft, PDFCraft and the other web apps (5.5). In cs-team they are in the menus on the left, or directly at https://IP address:9004/webcraft/wordcraft/. The apps run in the browser of the laptop, so they hardly load the server, and nothing has to be installed on the laptop.'))
 a(('h2', '6.5 Remote administration: remote desktop and SSH'))
 a(('p', '<b>Sign in from a Windows laptop</b>'))
-a(('ol', ['Open <b>Remote Desktop Connection</b> in Windows (Windows key, type mstsc).', 'For the computer enter the address that Remote Access shows, for example 192.168.1.20. It is also in <b>Login data</b>.', 'Confirm the warning about the certificate: every system creates its own.', 'Sign in with the <b>user</b> that was created at the installation and with its password. No other user is necessary.']))
+a(('ol', ['Open <b>Remote Desktop Connection</b> in Windows (Windows key, type mstsc).', 'For the computer enter the address that Remote Access shows, for example 192.168.1.20. It is also in <b>Login data</b>.', 'Confirm the warning about the certificate: every system creates its own.', 'Sign in as <b>admin</b>, or with the name that was chosen at the installation. No other user is necessary.']))
 a(('p', 'A desktop of its own opens. The screen at the computer itself is not affected, even if somebody works there with the same user. If you only close the window, everything is still open the next time. <b>Log Out</b> ends the desktop. Drives of the laptop appear in the folder <b>Laptop</b> if they are selected in Windows under Local Resources.'))
 a(('p', '<b>Become root</b>'))
 a(('p', 'You sign in as a normal user. This user may do everything after entering its own password once more. This is the same over remote desktop and SSH:'))
@@ -337,7 +340,7 @@ a(('h2', '7.2 Use a backup'))
 a(('p', 'If the system disk fails, plug in the backup stick and start: it goes on with the same settings, users and shares. From there studio-imager copies the system to a new disk again. Make a new backup after larger changes.'))
 a(('note', '<b>A backup contains all passwords, keys and data</b> and is not encrypted. Please keep it safe. Never run the original and the backup in the same network at the same time, they have the same name and the same keys.'))
 a(('h2', '7.3 Use a master'))
-a(('ol', ['Set up one computer: load programs, updates and AI models.', 'Choose <b>Master</b> in studio-imager and save it as an image file.', 'Write the image to as many sticks or USB disks as you like, several at the same time (chapter 8).', 'Every computer begins with the first setup and creates its own keys. Until then: user user, password live.', 'If the system shall go to the built-in disk: use studio-imager there once more, the target is the built-in disk.']))
+a(('ol', ['Set up one computer: load programs, updates and AI models.', 'Choose <b>Master</b> in studio-imager and save it as an image file.', 'Write the image to as many sticks or USB disks as you like, several at the same time (chapter 8).', 'Every computer begins with the first setup and creates its own keys. Until then: user admin, password live.', 'If the system shall go to the built-in disk: use studio-imager there once more, the target is the built-in disk.']))
 a(('note', '<b>A master is for your own computers, not for passing on.</b> It contains the finished OpenZFS module, so the license question of 2.3 applies.'))
 a(('h2', '7.4 Start on another computer'))
 a(('p', 'The system is not tailored to one computer: it has drivers for all common processors, storage and network cards and starts with UEFI and BIOS. Please note:'))
@@ -374,7 +377,7 @@ a(('ol', ['<b>Old system:</b> mediastudio-config, item 14, then 1: <b>save setti
  'On the new system mediastudio-config, item 5: import the data pool.',
  'mediastudio-config, item 14, then 2: <b>take over saved settings</b>, then restart.']))
 a(('img', 'save', 'Save settings on the pool'))
-a(('table', [('Is taken along', 'Is not taken along'), ('settings, jobs and users of napp-it cs', 'installed programs and AI models'), ('cs-team with users, shares and certificates; its data if they are still on the system disk', 'files of the user on the desktop and in the home folder'), ('root and admin password, SSH keys', 'the user of the desktop'), ('network, host name, language, keyboard, time zone', 'ZFS pools: they stay unchanged on their disks')], [8.5, 8.5]))
+a(('table', [('Is taken along', 'Is not taken along'), ('settings, jobs and users of napp-it cs', 'installed programs and AI models'), ('cs-team with users, shares and certificates; its data if they are still on the system disk', 'files of the user on the desktop and in the home folder'), ('root and admin password, SSH keys', 'a user of the desktop with another name'), ('network, host name, language, keyboard, time zone', 'ZFS pools: they stay unchanged on their disks')], [8.5, 8.5]))
 a(('note', '<b>The file contains passwords and keys.</b> Only root can read it. If the pool is replicated, it is on the target too. As a napp-it job (Other Job) it can be renewed regularly with the command mediastudio-config --save poolname.'))
 a(('h2', '9.3 If an update causes problems'))
 a(('p', 'Press a key in the boot menu at the start and select the boot environment <b>update-date</b>, this is the state before the update. If the system is still running, mediastudio-config, item 12, does it too. Data in /home, cs-team and on pools stay at the new state.'))
@@ -462,7 +465,7 @@ a(('table', [('Problem', 'Solution'),
  ('Settings are gone after a restart', 'The computer was started from the boot stick, it saves nothing. Install first (4.1), then remove the boot stick.'),
  ('The screen stays black', 'Select the entry <b>basic graphics</b> in the boot menu.'),
  ('OpenZFS does not get ready', 'Look at the log: /var/log/cs-zfs-setup.log. If there is not enough memory, use at least 4 GB RAM.'),
- ('napp-it cs reports a wrong password', 'mediastudio-config, item 8, set a new admin password.'),
+ ('napp-it cs reports a wrong password', 'mediastudio-config, item 8, set a new password for admin. It is valid everywhere after that.'),
  ('A share does not appear', 'Wait about 40 seconds. Check in cs-team under Settings > SMB whether the SMB server is running.'),
  ('Guest access is refused', 'Set the admin password with mediastudio-config (this switches the account guest on). Windows 11 allows guest access only after you have enabled it, then sign in with guest / guest.'),
  ('SMB Direct is not used', 'mediastudio-config, item 7. Switch signing and encryption off on the client (cs-team manual 20.8).'),

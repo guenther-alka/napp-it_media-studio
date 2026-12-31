@@ -150,7 +150,9 @@ func install(p plan, disks string, image bool) error {
 
 // askUser: new user for the copy, the password is typed without echo
 func askUser(p *plan) error {
-	p.user = ask("Neuer Benutzer (kleine Buchstaben): ", "New user (small letters): ")
+	if p.user = ask("Benutzer, Enter = admin (ein Passwort auch fuer napp-it cs und cs-team): ", "User, Enter = admin (one password also for napp-it cs and cs-team): "); p.user == "" {
+		p.user = "admin"
+	}
 	hidden := func(d, e string) string {
 		stty := func(a string) { c := exec.Command("stty", a); c.Stdin = os.Stdin; c.Run() }
 		stty("-echo")

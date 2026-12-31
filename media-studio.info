@@ -28,8 +28,8 @@ Local model by graphics card (all understand pictures): none = Qwen 3.5 4B, only
  tasks | 16 GB = Ministral 3 14B, technical and office tasks | 24 GB = Qwen 3.8 27B, media apps by AI too | important
  projects = large cloud LLM (DeepSeek 4, Claude 5, Mistral Large 4, directly or over OpenRouter). Others: by name in 1.
 Web: napp-it cs https://localhost/  cs-team https://localhost:9004/  status http://localhost:9010/ (only this computer)
-Login: user admin, password of the first setup (or desktop icon with the login data).
-Live system, locked screen or after logging out: user "user", password "live" (Debian user). admin is no Debian user, only the login of the web pages.
+Login: user admin (Debian, napp-it cs, cs-team, Portainer), one password, set at the installation. Change it only with mediastudio-config item 8: it sets all of them.
+Live system, locked screen or after logging out: user "user", password "live" (Debian user). In the live system admin is only the login of the web pages.
 Update: item 10, makes a boot environment before (way back in the boot menu). Boot stick: write the new .iso.
 Problems: black screen = boot menu "basic graphics" | OpenZFS missing = Secure Boot off, see /var/log/cs-zfs-setup.log |
  settings lost = started from the boot stick (live), install first | Goose slow or wrong = small model, use goose-config 2 |
@@ -76,6 +76,11 @@ A2. FIXED DECISIONS (media-studio)
 - VM Launcher (built 2026-12-31, stage 1) = cs-vms, a window for cs-vm (which stays the text way): state, start, stop, restart, screen, autostart, import from a
   replication with /etc/pve, detach, delete; plus state and start of Portainer. The list is read without root (cs-vm json, folder 755, *.conf 600), changes run cs-vm
   with pkexec. New VMs: POOL/media-studio/vms if POOL/media-studio exists, otherwise POOL/vm; both places are read.
+- Users (decision Gea 2026-12-31): admin = user 1000 of the installation and administrator of everything, root only for SSH as root and emergencies (the first setup
+  still asks for its password), all other users are cs-team/LDAP users and do not sign in at the desktop. One place to change the password of admin: mediastudio-config
+  item 8 (set_admin -> usr/lib/cs-iso/cs-team-guest): cs-team first (if it refuses, nothing is changed), then napp-it cs (cs-firstpw), Debian (chpasswd); Portainer follows
+  cs-team. No old password needed: cs-team adduser sets a random one, the running cs-team reads it after 30 s. admin.pl was not changed for this.
+  The installer leaves the password in /opt/cs-team-data/.admin.new until the first start (not in the snapshot of the system). Another user name is still possible.
 - Portainer CE (built 2026-12-31) = add-on for own Docker services. Only user admin, no LDAP. First start with a random password to set it up over its API, then the
   bcrypt hash of admin from cs-team is taken over (portainer/helper-reset-password); cs-portainer-pw.path does it again after a change in cs-team. HTTPS 9443 only.
   Data: POOL/media-studio/docker/portainer and /volumes (mounted at /var/lib/docker/volumes), images stay in rpool/docker. docker.service has
@@ -213,7 +218,7 @@ B5. BOOT STICK AND ZFS BOOT DISK (media-studio; Live, Notfall, Speichern)
 
 B6. STUDIO-IMAGER (media-studio; Installieren, Backup, Master, Image, klonen, Reservestick, kleinerer Stick)
 - Copies the running system: programs, updates, AI models, OpenZFS module. Backup = also settings, passwords, users, data.
-  Master = without them, the first start asks again (user "user", password "live" until then). Master only for the own house.
+  Master = without them, the first start asks again (user admin, password "live" until then). Master only for the own house.
 - Target: disk, SSD, stick, mirror of 2 disks, or image file .img.gz. Only free disks are shown. The target may be smaller than the
   original, the data have to fit. The running system stays unchanged.
 - Source is a ZFS snapshot of all file systems at the same moment (@cs-install-<date>, removed at the end): open files are no problem,

@@ -1,20 +1,37 @@
 #!/bin/sh
-# cs-team-guest: first sign-in as admin: sets the password chosen in mediastudio-config (/run/cs-iso/admin.new) and switches on the SMB account
-# guest. guest is only good for shares in guest mode and can be switched off in cs-team. Without a chosen password nothing is changed.
-N=/run/cs-iso/admin.new; [ -s $N ] || exit 0
-C=/opt/csweb-gui/_cfg/team/team.cfg; T=/var/lib/cs-iso/cs-team-login.txt; U=https://localhost:9004; umask 077; J=$(mktemp)
+# cs-team-guest: one password for admin: cs-team, napp-it cs and, if the first user of this system is admin, Debian (desktop, sudo, SSH, RDP).
+# Portainer follows cs-team by itself (cs-portainer-pw.path). The new password is in /run/cs-iso/admin.new (mediastudio-config) or, after an installation,
+# in /opt/cs-team-data/.admin.new (cs-install, outside of the snapshots of the system). cs-team is first: if it refuses the password, nothing is changed.
+# The first time the SMB account guest is switched on. guest is only good for shares in guest mode and can be switched off in cs-team.
+N=/run/cs-iso/admin.new; [ -s $N ] || N=/opt/cs-team-data/.admin.new; [ -s $N ] || exit 0
+B=/opt/csweb-gui; C=$B/_cfg/team/team.cfg; S=/var/lib/cs-iso; T=$S/cs-team-login.txt; U=https://localhost:9004; umask 077; J=$(mktemp); O=$(mktemp); X=$(mktemp)
+end() { rm -f $J $O $X $N; [ -z "$2" ] || echo "$2"; exit $1; }
 i=0; while [ $i -lt 60 ]; do curl -sk -o /dev/null $U/ && break; sleep 1; i=$((i+1)); done
 api() { python3 -c 'import json,sys; a=sys.argv[1:]; d=dict(zip(a[::2],[open(v[1:]).read().rstrip("\n") if v[:1]=="@" else v for v in a[1::2]])); print(json.dumps(d))' "$@"; }
 login() { api name admin password "@$1" code "" 2>/dev/null | curl -sk -c $J -H "Origin: $U" -o /dev/null -w '%{http_code}' --data-binary @- $U/api/login; }
-O=$(mktemp); sed -n 's/^CS_ADMIN_PASS=//p' $C > $O
-[ -s /run/cs-iso/admin.old ] && cat /run/cs-iso/admin.old > $O
-if [ "$(login $O)" = 200 ]; then
-    R=$(api old "@$O" new "@$N" | curl -sk -b $J -c $J -H "Origin: $U" -o /run/cs-iso/admin.msg -w '%{http_code}' --data-binary @- $U/api/me/password)
-    [ "$R" = 200 ] || { echo "admin password not accepted by cs-team: $(head -c 200 /run/cs-iso/admin.msg)"; rm -f $J $O $N; exit 1; }
+change() { R=$(api old "@$O" new "@$N" | curl -sk -b $J -c $J -H "Origin: $U" -o $X -w '%{http_code}' --data-binary @- $U/api/me/password); [ "$R" = 200 ]; }
+sed -n 's/^CS_ADMIN_PASS=//p' $C > $O
+if [ "$(login $N)" != 200 ]; then
+    if [ ! -s $O ] || [ "$(login $O)" != 200 ]; then   # not the start password any more: root sets a random one first, the same way as for a lost password
+        D=$(sed -n 's/^CS_DIR=//p' $C); python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); sys.exit(0 if j.get("users",j)["admin"].get("totp") else 1)' "$D/.csteam/users/users.json" 2>/dev/null && echo "2FA"
+        cp -p "$D/.csteam/users/users.json" $J.users 2>/dev/null
+        head -c 300 /dev/urandom | tr -dc 'a-km-zA-HJ-NP-Z2-9' | cut -c1-20 > $O 2>/dev/null
+        $B/_my/tools/cs-team/linux.amd64/cs-team -c $C adduser admin "$(cat $O)" admin >/dev/null 2>$X || { rm -f $J.users; end 1 "cs-team: $(tail -1 $X | cut -c1-200)"; }
+        sleep 32   # the running cs-team reads its users again after 30 s
+        [ "$(login $O)" = 200 ] || { rm -f $J.users; end 1 "sign-in to cs-team as admin failed"; }
+        change || { M=$(cut -c1-200 $X); [ -s $J.users ] && cp -p $J.users "$D/.csteam/users/users.json"; rm -f $J.users; end 1 "admin password not accepted by cs-team: $M"; }
+        rm -f $J.users
+    else change || end 1 "admin password not accepted by cs-team: $(cut -c1-200 $X)"; fi
+    [ "$(login $N)" = 200 ] || end 1 "sign-in to cs-team as admin failed"
 fi
-[ "$(login $N)" = 200 ] || { echo "sign-in as admin failed"; rm -f $J $O $N; exit 1; }
-R=$(printf '{"disabled":false}' | curl -sk -b $J -H "Origin: $U" -o /dev/null -w '%{http_code}' --data-binary @- $U/api/users/guest/flags)
+[ -f $S/guest.done ] || { [ "$(printf '{"disabled":false}' | curl -sk -b $J -H "Origin: $U" -o /dev/null -w '%{http_code}' --data-binary @- $U/api/users/guest/flags)" = 200 ] && touch $S/guest.done; }
 curl -sk -b $J -H "Origin: $U" -X POST -o /dev/null $U/api/logout
 # the start password is not valid any more
-sed -i 's/^\(Startpasswort.*:\).*/\1  (geaendert \/ changed)/' $T; NP=$(mktemp); cat $N > $NP; rm -f $J $O $N /run/cs-iso/admin.old
-/usr/lib/cs-iso/cs-firstpw $NP; rm -f $NP; echo "admin password set, SMB account guest: http $R"; [ "$R" = 200 ] && touch /var/lib/cs-iso/guest.done; exit 0
+sed -i 's/^\(Startpasswort.*:\).*/\1  (geaendert \/ changed)/' $T 2>/dev/null; /usr/lib/cs-iso/cs-firstpw $N || end 1 "napp-it cs: password not set"
+if [ "$(id -u admin 2>/dev/null)" = 1000 ] && [ ! -d /run/live/medium ]; then
+    { printf 'admin:'; head -1 $N; } | chpasswd || end 1 "Debian: password not set"
+    if [ -f $S/master ]; then   # copy of a master: the password "live" is not valid any more
+        rm -f /etc/sudoers.d/cs-master $S/master; cs-login-hint off; sed -i '/^DenyUsers/d' /etc/ssh/sshd_config.d/10-cs-config.conf 2>/dev/null; systemctl try-reload-or-restart ssh 2>/dev/null; fi
+    touch $S/admin.same; end 0 "ok all"
+fi
+end 0 "ok web"

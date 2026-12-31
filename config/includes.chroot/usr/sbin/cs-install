@@ -108,7 +108,7 @@ USB=0; [ ${#T[@]} = 1 ] && { [ $IMG = 1 ] || [ "$(lsblk -dno TRAN "${T[0]}")" = 
 for d in "${T[@]}"; do S=$(( $(lsblk -dnbo SIZE "$d") / 1048576 )); [ $S -ge $R ] || fail "$d: $S MB, $(t 'noetig sind mindestens' 'at least needed:') $R MB"; done
 
 # --- user (the live user has a well-known password)
-NU=; OU=$(getent passwd 1000 | cut -d: -f1)   # master: user "user" with the password "live", the first setup asks for an own one
+NU=; OU=$(getent passwd 1000 | cut -d: -f1)   # master: user admin with the password "live", the first setup asks for an own one
 if [ $LIVE = 1 ] && [ "$KIND" != master ]; then
     NU=$CSI_USER; P1=$(cat "$CSI_PWFILE"); rm -f "$CSI_PWFILE"; AL=${CSI_AUTOLOGIN:-0}
     [[ $NU =~ ^[a-z][a-z0-9_-]{0,30}$ ]] && { [ "$NU" = "$OU" ] || ! getent passwd "$NU" >/dev/null; } && ! getent group "$NU" 2>/dev/null | grep -qv "^$OU:" || fail "$(t 'Dieser Benutzername geht nicht.' 'This user name is not possible.')"
@@ -220,10 +220,13 @@ if [ $LIVE = 1 ]; then
 fi
 if [ $LIVE = 1 ] || [ "$KIND" = master ]; then
     cs-login-hint off $M
-    [ "$KIND" = master ] && { NU=user; P1=live; AL=1; touch $M$I/master; cs-login-hint on $M; echo "user ALL=(ALL) NOPASSWD: ALL" > $M/etc/sudoers.d/cs-master; chmod 440 $M/etc/sudoers.d/cs-master; }
+    [ "$KIND" = master ] && { NU=admin; P1=live; AL=1; touch $M$I/master; cs-login-hint on $M admin; echo "admin ALL=(ALL) NOPASSWD: ALL" > $M/etc/sudoers.d/cs-master; chmod 440 $M/etc/sudoers.d/cs-master; }
     g=; for x in sudo audio video render plugdev netdev cdrom dip bluetooth scanner lpadmin; do grep -q "^$x:" $M/etc/group && g=$g,$x; done
     [ "$KIND" = master ] || [ "$NU" = "$OU" ] || [ ! -d "$M/home/$OU" ] || mv "$M/home/$OU" "$M/home/$NU"
-    run chroot $M useradd -m -u 1000 -U -s /bin/bash -G "${g#,}" "$NU"; printf '%s:%s\n' "$NU" "$P1" | chroot $M chpasswd >> $L 2>&1 || fail chpasswd; chroot $M chown -R "$NU:$NU" "/home/$NU"
+    run chroot $M useradd -m -u 1000 -U -s /bin/bash -G "${g#,}" "$NU"; printf '%s:%s\n' "$NU" "$P1" | chroot $M chpasswd >> $L 2>&1 || fail chpasswd
+    # admin: the same password for napp-it cs and cs-team, set by cs-team-guest at the first start (file system without the snapshot of the system)
+    [ "$NU" = admin ] && [ "$KIND" != master ] && (umask 077; printf '%s\n' "$P1" > $M/opt/cs-team-data/.admin.new); rm -f $M$I/admin.same
+    chroot $M chown -R "$NU:$NU" "/home/$NU"
     [ $AL = 1 ] && { mkdir -p $M/etc/lightdm/lightdm.conf.d; printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\n' "$NU" > $M/etc/lightdm/lightdm.conf.d/50-cs-autologin.conf; }
 fi
 [ $IMG = 1 ] && touch $M$I/grow   # the image is as small as possible, cs-grow makes it as large as the disk at the first start

@@ -2,7 +2,7 @@
 const key = location.hash.slice(1);
 const $ = id => document.getElementById(id);
 let info = {}, tab = '', disks = [], timer = 0, zfsTimer = 0;
-const st = { kind: 'backup', target: 'disk', sel: new Set(), file: '', image: '', user: '', p1: '', p2: '', auto: false };
+const st = { kind: 'backup', target: 'disk', sel: new Set(), file: '', image: '', user: 'admin', p1: '', p2: '', auto: false };
 const t = (d, e) => info.de ? d : e;
 
 async function api(path, body) {
@@ -82,7 +82,7 @@ function drawMake() {
     (img || st.sel.size < 2) && el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: st.copies, onchange: e => st.copies = e.target.checked }), t('Alles doppelt speichern (copies=2): repariert einzelne defekte Sektoren, braucht doppelt Platz', 'Store everything twice (copies=2): repairs single bad sectors, needs twice the space'))),
   ];
   let name, p1, p2, auto;
-  if (user) r.push(card(t('3. Eigener Benutzer', '3. Your user'), hint(t('Er ersetzt den Benutzer des Live-Systems.', 'It replaces the user of the live system.')), el('div', { class: 'fields' },
+  if (user) r.push(card(t('3. Benutzer und Passwort', '3. User and password'), hint(t('admin verwaltet diesen Rechner. Ein Passwort für alles: Desktop, SSH, napp-it cs und cs-team. Mit einem anderen Namen gilt es nur für Debian.', 'admin manages this computer. One password for everything: desktop, SSH, napp-it cs and cs-team. With another name it is only valid for Debian.')), el('div', { class: 'fields' },
     el('label', {}, t('Name (kleine Buchstaben)', 'Name (small letters)'), name = el('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', value: st.user, oninput: e => st.user = e.target.value })),
     el('label', {}, t('Passwort (ab 8 Zeichen)', 'Password (8 characters or more)'), p1 = el('input', { type: 'password', autocomplete: 'new-password', oninput: e => st.p1 = e.target.value })),
     el('label', {}, t('Wiederholen', 'Repeat'), p2 = el('input', { type: 'password', autocomplete: 'new-password', oninput: e => st.p2 = e.target.value }))),
