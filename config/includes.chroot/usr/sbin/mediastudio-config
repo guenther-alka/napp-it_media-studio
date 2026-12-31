@@ -295,7 +295,7 @@ save() {   # $1 = pool
     d=$(place "$p" media-studio-backup backup); zfs list "$d" >/dev/null 2>&1 || zfs create -p -o sharesmb=off "$d" || return 1
     d=$(zfs get -H -o value mountpoint "$d"); chmod 700 "$d"; f=$d/settings-$(hostname)-$(date +%Y%m%d-%H%M).tgz
     x=$(mktemp -d); mkdir -p $x/cs-save; getent shadow root | cut -d: -f2 > $x/cs-save/root.hash; admin_user && getent shadow admin | cut -d: -f2 > $x/cs-save/admin.hash; systemctl -q is-enabled ssh 2>/dev/null && touch $x/cs-save/ssh.on; systemctl -q is-enabled xrdp 2>/dev/null && sed -n 's/^AllowRootLogin=//p' /etc/xrdp/sesman.ini > $x/cs-save/rdp.on
-    zpool list -H -o name | grep -vE '^(rpool|usbpool)[0-9]*$' > $x/cs-save/pools; cp /usr/share/cs-iso/version $x/cs-save/ 2>/dev/null; systemctl list-unit-files --no-legend 'cs-vm@*' 2>/dev/null | awk '$2=="enabled"{print $1}' > $x/cs-save/vms; /usr/sbin/cs-addon installed > $x/cs-save/addons
+    zpool list -H -o name | grep -vE '^(rpool|usbpool)[0-9]*$' > $x/cs-save/pools; cp /usr/share/cs-iso/version $x/cs-save/ 2>/dev/null; ls /etc/systemd/system/multi-user.target.wants 2>/dev/null | grep '^cs-vm@' > $x/cs-save/vms; /usr/sbin/cs-addon installed > $x/cs-save/addons
     l=; for s in $SAVE $(cd /; ls etc/ssh/ssh_host_* 2>/dev/null); do [ -e "/$s" ] && l="$l $s"; done
     s=$(sed -n 's/^CS_DIR=//p' $TCFG 2>/dev/null); [ "$s" = /opt/cs-team-data ] && [ -d $s ] && l="$l opt/cs-team-data"   # data still on the stick
     (umask 077; tar -czf "$f.new" -C / --exclude=opt/csweb-gui/_my/tools --exclude=opt/csweb-gui/_my/wwwroot/webcraft --exclude='opt/csweb-gui/_cfg/*/*.pid' --exclude='var/lib/cs-iso/zfs-modules-*' --exclude='var/lib/cs-iso/zfsbootmenu*' $l -C $x cs-save)
@@ -387,6 +387,9 @@ ai() {   # menu of the local models, also used by goose-config
     ai_get $c
 }
 ai_dir() { sed -n 's/.*OLLAMA_MODELS=\([^ ]*\).*/\1/p' /etc/systemd/system/ollama.service 2>/dev/null; }
+ai_pool() {   # data pool with models of an earlier installation
+    local p d; for p in $(zpool list -H -o name 2>/dev/null | grep -vE '^(rpool|usbpool)[0-9]*$'); do
+        d=$(zfs get -H -o value mountpoint "$(place "$p" ollama ollama)" 2>/dev/null); [ -n "$d" ] && [ -d "$d/models/manifests" ] && { echo "$p"; return; }; done; }
 ai_remove() { local dir; dir=$(ai_dir); systemctl disable --now ollama.service >/dev/null 2>&1; rm -rf /usr/local/bin/ollama /usr/local/lib/ollama /etc/systemd/system/ollama.service $I/ai-class
     case $dir in */models) rm -rf "$dir"/blobs "$dir"/manifests ;; esac; systemctl daemon-reload; /usr/lib/cs-iso/cs-ai-use; t 'Geloescht.' 'Deleted.'; }
 ollama_bin() {   # Ollama from GitHub, without the NVIDIA part if there is no NVIDIA driver
@@ -412,7 +415,7 @@ ai_get() {   # class [model]: load Ollama if necessary and one model
     fi
     mkdir -p "$dir"; free=$(df -m --output=avail "$dir" | tail -1 | tr -d ' ')
     [ $LIVE = 1 ] && [[ $dir == /var/lib/* ]] && t 'Im Live-System liegt alles im RAM und ist nach dem Ausschalten weg.' 'In the live system everything is in RAM and is lost at power off.'
-    [ "$free" -gt $((need+400)) ] || { echo "$(t 'Zu wenig Platz: frei' 'Not enough space: free') $free MB, $(t 'noetig etwa' 'needed about') $((need+400)) MB"; return 1; }
+    [ -e "$dir/manifests/registry.ollama.ai/library/${m%%:*}/${m##*:}" ] || [ "$free" -gt $((need+400)) ] || { echo "$(t 'Zu wenig Platz: frei' 'Not enough space: free') $free MB, $(t 'noetig etwa' 'needed about') $((need+400)) MB"; return 1; }
     if [ ! -x /usr/local/bin/ollama ]; then ollama_bin || return 1
     elif nvidia_there && ! ls -d /usr/local/lib/ollama/cuda* >/dev/null 2>&1 && [ "$(df -m --output=avail /usr/local | tail -1)" -gt 15000 ]; then systemctl stop ollama 2>/dev/null; ollama_bin; fi   # loaded on a computer without NVIDIA card
     mkdir -p /var/lib/ollama; chown ollama:ollama /var/lib/ollama; chown -R ollama:ollama "$dir"
@@ -519,7 +522,7 @@ case "$1" in
     --save) save "$2"; exit ;;
     --ai) ai; exit ;;
     --ollama) ollama_new; exit ;;
-    --ai-install) [ -n "$CS_POOL" ] || FIRST=1; ai_get "$2" $3; exit ;;   # called by cs-addon: small|test|8|16|24, pool in CS_POOL
+    --ai-install) [ -n "$CS_POOL" ] || CS_POOL=$(ai_pool); [ -n "$CS_POOL" ] || FIRST=1; ai_get "$2" $3; exit ;;   # called by cs-addon: small|test|8|16|24, pool in CS_POOL
     --ai-remove) ai_remove; exit ;;
     --ai-class) nvidia_there && v=$(vram) || v=0; gpu_class $v; exit ;;
     --nvidia) nvidia_there && exit; BE_NEW=1; nvidia_load; nvidia_there; exit ;;
