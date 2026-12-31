@@ -150,6 +150,7 @@ func install(p plan, disks string, image bool) error {
 
 // askUser: new user for the copy, the password is typed without echo
 func askUser(p *plan) error {
+	fmt.Println(t("admin ist in Debian ein normaler Benutzer, kein root. Fuer root-Zugriff per SSH (PuTTY, WinSCP) gibt es root, sein Passwort fragt der erste Start.", "In Debian admin is an ordinary user, not root. For root access over SSH (PuTTY, WinSCP) there is root, the first start asks for its password."))
 	if p.user = ask("Benutzer, Enter = admin (ein Passwort auch fuer napp-it cs und cs-team): ", "User, Enter = admin (one password also for napp-it cs and cs-team): "); p.user == "" {
 		p.user = "admin"
 	}

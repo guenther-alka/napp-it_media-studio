@@ -61,6 +61,7 @@ status() {
 
 set_rootpw() {
     local a c
+    t 'root ist fuer direkten root-Zugriff per SSH (PuTTY, WinSCP) und fuer Notfaelle. Sonst genuegt admin.' 'root is for direct root access over SSH (PuTTY, WinSCP) and for emergencies. Otherwise admin is enough.'
     while :; do
         read -r -s -p "$(t 'Neues root-Passwort (leer = ueberspringen): ' 'New root password (empty = skip): ')" a; echo
         [ -z "$a" ] && { t 'Nicht geaendert.' 'Not changed.'; return 1; }
@@ -84,7 +85,7 @@ new_pw() {   # $1 = what for, $2 = file; asks twice, returns 1 if empty
 admin_user() { [ $LIVE = 0 ] && [ "$(live_user)" = admin ]; }   # the user of the desktop is admin: one password for everything
 set_admin() {   # the only place to change it: Debian, napp-it cs, cs-team; Portainer follows cs-team
     local P=$B/_cfg/team/team.par i=0 off=0 r w
-    if admin_user; then w="$(t 'Neues Passwort fuer admin: Desktop, SSH, napp-it cs, cs-team (leer = ueberspringen): ' 'New password for admin: desktop, SSH, napp-it cs, cs-team (empty = skip): ')"
+    if admin_user; then t 'admin ist in Debian ein normaler Benutzer (mit sudo), kein root. Fuer root-Zugriff per SSH, z.B. mit PuTTY oder WinSCP, root nehmen: Punkte 1 und 2.' 'In Debian admin is an ordinary user (with sudo), not root. For root access over SSH, e.g. with PuTTY or WinSCP, use root: items 1 and 2.'; w="$(t 'Neues Passwort fuer admin: Desktop, SSH, napp-it cs, cs-team (leer = ueberspringen): ' 'New password for admin: desktop, SSH, napp-it cs, cs-team (empty = skip): ')"
     else w="$(t 'Neues Passwort fuer admin in napp-it cs und cs-team (leer = ueberspringen): ' 'New password for admin in napp-it cs and cs-team (empty = skip): ')"; fi
     new_pw "$w" /run/cs-iso/admin.new || { t 'Nicht geaendert.' 'Not changed.'; return 1; }
     if [ -f $P ] && grep -q '^autostart=no' $P && ! pgrep -x cs-team >/dev/null; then off=1; mv /run/cs-iso/admin.new /run/cs-iso/admin.wait; team_do on; mv /run/cs-iso/admin.wait /run/cs-iso/admin.new; fi
