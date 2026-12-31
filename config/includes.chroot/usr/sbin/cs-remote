@@ -4,7 +4,7 @@
   cs-remote --status   the same as text
 SSH and RDP are switched by mediastudio-config --remote with administrator rights, Sunshine belongs to the user of the desktop.
 Window and web server come from cs-addon."""
-import importlib.machinery, importlib.util, json, os, re, socket, subprocess, sys
+import glob, importlib.machinery, importlib.util, json, os, re, socket, subprocess, sys
 l = importlib.machinery.SourceFileLoader('cs_addon', '/usr/sbin/cs-addon'); s = importlib.util.spec_from_loader('cs_addon', l); A = importlib.util.module_from_spec(s); sys.dont_write_bytecode = True; l.exec_module(A)
 t, Stop = A.t, A.Stop; D = '/usr/share/cs-iso/remote'
 
@@ -18,8 +18,16 @@ def sunshine():
         try: r['pending'] = [dict(id=x['id'], name=x.get('name', ''), address=x.get('address', '')) for x in A.sunshine_api('pin').get('pairings', [])]; r['clients'] = [dict(id=x['uuid'], name=x.get('name', '')) for x in A.sunshine_api('clients/list').get('named_certs', [])]
         except (OSError, ValueError, KeyError): r['own'] = False   # other password set in Sunshine itself: its own page is used
     return r
+def listens(port):
+    try: socket.create_connection(('127.0.0.1', port), 1).close(); return True
+    except OSError: return False
+def web():   # always there, no switch: web pages and the ArtCraft web apps, served by cs-team
+    n = [os.path.basename(os.path.dirname(f)) for f in sorted(glob.glob('/opt/csweb-gui/_my/wwwroot/webcraft/*/index.html'))]
+    c = subprocess.run(['curl', '-sk', '-m', '3', '-o', '/dev/null', '-w', '%{http_code}', 'https://127.0.0.1:9004/webcraft/index.json'], capture_output=True, text=True).stdout
+    return dict(team=listens(9004), napp=listens(443), port=':9004' if c == '200' else '',   # otherwise napp-it cs delivers them
+         apps=[dict(id=x, name=(x[:-5].upper() if x == 'pdfcraft' else x[:-5].capitalize()) + 'Craft') for x in n if x.endswith('craft')])
 def overview():
-    return dict(de=A.DE, live=A.live(), host=A.host(), name=socket.gethostname(), user=A.desktop_user()[0], password=text('/run/cs-iso/live.pw').strip(),
+    return dict(web=web(), de=A.DE, live=A.live(), host=A.host(), name=socket.gethostname(), user=A.desktop_user()[0], password=text('/run/cs-iso/live.pw').strip(),
         ssh=dict(on=A.active('ssh'), root=bool(re.search(r'(?m)^PermitRootLogin yes', text('/etc/ssh/sshd_config.d/10-cs-config.conf')))),
         rdp=dict(on=A.active('xrdp'), root=bool(re.search(r'(?m)^AllowRootLogin=true', text('/etc/xrdp/sesman.ini')))), sunshine=sunshine())
 def switch(q):
@@ -50,6 +58,6 @@ def main():
     elif '--status' in sys.argv:
         o = overview(); w = lambda x: t('an', 'on') if x['on'] else t('aus', 'off')
         A.say('SSH       %s\nRDP       %s\nSunshine  %s\n%s  %s (%s), %s' % (w(o['ssh']), w(o['rdp']), w(o['sunshine']) if o['sunshine']['installed'] else t('nicht installiert', 'not installed'), t('Adresse', 'Address'), o['host'], o['name'], o['user']))
-    elif not sys.argv[1:]: A.window('cs-remote', D, {'/api/list': overview}, {'/api/switch': switch, '/api/pair': pair, '/api/unpair': unpair, '/api/page': page}, 760, 860)
+    elif not sys.argv[1:]: A.window('cs-remote', D, {'/api/list': overview}, {'/api/switch': switch, '/api/pair': pair, '/api/unpair': unpair, '/api/page': page}, 760, 940)
     else: print(__doc__); sys.exit(1)
 A.start(main)

@@ -9,6 +9,8 @@ RemainAfterExit=yes
 # server.pl runs its boot tasks only after the first sign-in to the web GUI (member.log), so the same function is called here
 Environment=PERL5LIB=/opt/csweb-gui/data/cs_server/CGI
 ExecStartPre=/usr/lib/cs-iso/cs-team-check
+# cs-team delivers the web apps only if this folder is there when it starts, they may be loaded later
+ExecStartPre=/bin/mkdir -p /opt/csweb-gui/_my/wwwroot/webcraft
 ExecStart=/usr/bin/perl -e 'our $$wpath="/opt/csweb-gui"; require "$$wpath/data/menues/_lib/windows/cstlib.pl"; cst_boot_autostart();'
 ExecStartPost=-/usr/lib/cs-iso/cs-team-guest
 # AI Helpdesk of napp-it cs, does nothing if it runs already

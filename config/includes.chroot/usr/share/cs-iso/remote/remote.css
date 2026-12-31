@@ -16,6 +16,8 @@ article .more { grid-column: 1 / -1; margin-top: 12px; padding-top: 12px; border
 code { font: 600 14px/1.5 "Noto Sans Mono", ui-monospace, monospace; user-select: all; overflow-wrap: anywhere; }
 label.check { display: flex; gap: 9px; align-items: center; min-height: 32px; cursor: pointer; }
 input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
+.state { grid-column: 3; grid-row: 1 / span 2; align-self: center; color: var(--dim); font-size: 13px; font-weight: 600; }
+.state.on { color: var(--ok); }
 .pw { background: var(--card); border-radius: 16px; box-shadow: 0 0 0 1px var(--line); padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; }
 .pw code { font-size: 26px; letter-spacing: .06em; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 36px; }

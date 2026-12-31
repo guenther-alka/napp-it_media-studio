@@ -34,6 +34,18 @@ function card(id, name, use, text, more) {
   else if (x.on) c.append(el('div', { class: 'more' }, ...more()));
   return c;
 }
+function web() {
+  const w = S.web, u = 'https://' + S.host, on = w.team || w.napp, c = el('article', { id: 'a-web' }, el('img', { src: 'web.svg', alt: '' }), el('h3', {}, 'Browser'),
+    el('div', {}, el('p', {}, el('b', { class: 'use' }, t('Dateien, Büro-Apps und Speicher, von jedem Gerät', 'Files, office apps and storage, from every device')), t('Auf dem Laptop ist nichts zu installieren. Die ArtCraft-Web-Apps liefert cs-team, sie laufen im Browser des Laptops.', 'Nothing to install on the laptop. cs-team delivers the ArtCraft web apps, they run in the browser of the laptop.'))),
+    el('span', { class: 'state' + (on ? ' on' : '') }, on ? t('An', 'On') : t('Aus', 'Off')));
+  if (!on) return c;
+  c.append(el('div', { class: 'more' }, ...[
+    ...(w.team ? line('cs-team', el('code', {}, u + ':9004/')) : []),
+    ...(w.team ? line(t('ArtCraft-Web-Apps', 'ArtCraft web apps'), w.apps.length ? w.apps.map(a => a.name).join(', ') : t('noch nicht geladen: mediastudio-config, Punkt 15', 'not loaded yet: mediastudio-config, item 15')) : []),
+    ...(w.team && w.apps.length ? line(t('Direkt öffnen, Beispiel', 'Open directly, example'), el('code', {}, u + w.port + '/webcraft/' + (w.apps.find(a => a.id === 'wordcraft') || w.apps[0]).id + '/')) : []),
+    ...(w.napp ? line('napp-it cs', el('code', {}, u + '/')) : [])]));
+  return c;
+}
 const root = id => el('label', { class: 'check wide' }, el('input', { type: 'checkbox', checked: S[id].root, disabled: !!busy, onchange: e => act(id, 'switch', { id, on: true, root: e.target.checked }) }), t('Auch root darf sich anmelden', 'root may sign in too'));
 const pass = () => S.password ? t('siehe oben', 'see above') : t('das Passwort dieses Benutzers', 'the password of this user');
 function sunshine() {
@@ -54,6 +66,7 @@ function draw() {
   const ip = S.host;
   $('main').replaceChildren(...[
     S.password && el('div', { class: 'pw' }, el('span', {}, t('Passwort für ', 'Password for ') + S.user, el('br'), el('small', {}, t('Live-System, gilt bis zum Ausschalten', 'Live system, valid until power off'))), el('code', { id: 'pw' }, S.password)),
+    web(),
     card('ssh', 'SSH', t('Verwalten im Terminal, Dateien kopieren', 'Administration in the terminal, copying files'), t('Für PuTTY, WinSCP oder das Terminal.', 'For PuTTY, WinSCP or the terminal.'), () => [...line(t('Befehl', 'Command'), el('code', {}, 'ssh ' + S.user + '@' + ip)), ...line(t('Passwort', 'Password'), pass()), root('ssh')]),
     card('rdp', t('Remotedesktop', 'Remote desktop'), t('Verwalten mit Desktop, vom Windows-Laptop', 'Administration with a desktop, from a Windows laptop'), t('Öffnet einen eigenen Desktop, der Bildschirm hier bleibt frei. In Windows ist die App schon dabei.', 'Opens a desktop of its own, the screen here stays free. Windows has the app already.'), () => [...line('Computer', el('code', {}, ip)), ...line(t('Benutzer', 'User'), el('code', {}, S.user)), ...line(t('Passwort', 'Password'), pass()), root('rdp')]),
     card('sunshine', 'Sunshine', t('Bild, Video und Ton bearbeiten', 'Editing pictures, video and sound'), t('Überträgt diesen Bildschirm flüssig mit Ton. Auf dem Laptop läuft dazu die kostenlose App Moonlight.', 'Sends this screen smoothly with sound. The free app Moonlight runs on the laptop.'), sunshine)].filter(Boolean));
