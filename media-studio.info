@@ -91,6 +91,9 @@ A2. FIXED DECISIONS (media-studio)
 - PLAN 0.5 (discussed 2026-12-31): 1. import from a remote member: a small new script in csweb-gui, callable without a browser (draft to Gea first), reads /etc/pve/qemu-server|lxc/ID.conf over the member,
   snapshot of the disks of this VM only, zfs send > cs-stream > POOL/media-studio/vms, copy or move (last sync after shutdown). 2. Proxmox VE as a VM from VM Launcher. 3. VMs created there start as a clone:
   disks as raw files in a shared folder POOL/media-studio/proxmox (test virtiofs first, else NFS/SMB), a small service in the Proxmox VM copies /etc/pve there, cs-vm has to learn disks as files. Never run the same disk twice.
+  Wishes of Gea (2026-12-31 19:46): remote Proxmox member > zfs send over cs-stream > local pool, config read over the napp-it cs member; in a group the launcher uses /etc/pve of the member;
+  optional copy of /etc/pve in the pool, to start VMs by hand without a member. Proposal, not decided: one reader for three sources of configs (member, copy in the pool without /etc/pve/priv, replicated snapshot);
+  actions per VM: start there (on the member), start here (clone), fetch (copy or move). Disks of the local Proxmox VM: test ZFS over iSCSI first (real zvols in the pool, VMs only, needs root SSH), before raw files over virtiofs.
 - PLANNED, not built: stage 2: import directly from a Proxmox server of the same napp-it cs group (copy while it runs, or move with a last sync); disks on ZFS only.
   Option: Proxmox VE itself as a VM on media-studio, to create and test VMs and LXC. cs-vm can run it (cpu: host, nested virtualization), but cannot create a VM
   from an ISO yet. Needs the bridge vmbr0 if its VMs shall reach the LAN. Finished VMs come over with stage 2. For tests, not for production.
