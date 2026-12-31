@@ -32,7 +32,7 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 ## New in 0.4.0
 
 - **Add-ons:** new desktop icon (also `mediastudio-config`, item 19) that installs, updates and removes optional programs, sorted by the effort of the setup: Kdenlive, mpv, Audacity, darktable, digiKam (simple), DisplayCAL, Jellyfin, Sunshine (medium), Immich (complex)
-- **Remote Access:** new desktop icon that switches SSH, remote desktop (RDP, for example from a Windows laptop) and Sunshine (smooth video and sound for editing, with the app Moonlight) on and off and shows address, user and state. Everything is off by default, the first setup asks for SSH and remote desktop. In the live system the user gets a random password when remote access is switched on, the window shows it
+- **Remote Access:** new desktop icon that shows cs-team, SMB server and web apps and switches cs-team, SSH, remote desktop (RDP, for example from a Windows laptop) and Sunshine (smooth video and sound for editing, with the app Moonlight) on and off and shows address, user and state. Everything is off by default, the first setup asks for SSH and remote desktop. In the live system the user gets a random password when remote access is switched on, the window shows it
 - A boot environment is made before every change. Jellyfin only reads the media folders. Immich keeps photos and database together on the data pool and is found again after a new installation
 
 ## New in 0.3.0

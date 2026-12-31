@@ -1,8 +1,8 @@
 #!/usr/bin/python3
 """cs-remote: remote access to napp-it @PROJECT@ (desktop icon "Remote Access"; in the terminal: mediastudio-config, item 2)
-  cs-remote            window with SSH, remote desktop (RDP) and Sunshine: on, off, state
+  cs-remote            window with cs-team and SMB, SSH, remote desktop (RDP) and Sunshine: on, off, state
   cs-remote --status   the same as text
-SSH and RDP are switched by mediastudio-config --remote with administrator rights, Sunshine belongs to the user of the desktop.
+cs-team, SSH and RDP are switched by mediastudio-config --remote with administrator rights, Sunshine belongs to the user of the desktop.
 Window and web server come from cs-addon."""
 import glob, importlib.machinery, importlib.util, json, os, re, socket, subprocess, sys
 l = importlib.machinery.SourceFileLoader('cs_addon', '/usr/sbin/cs-addon'); s = importlib.util.spec_from_loader('cs_addon', l); A = importlib.util.module_from_spec(s); sys.dont_write_bytecode = True; l.exec_module(A)
@@ -26,14 +26,17 @@ def web():   # always there, no switch: web pages and the ArtCraft web apps, ser
     c = subprocess.run(['curl', '-sk', '-m', '3', '-o', '/dev/null', '-w', '%{http_code}', 'https://127.0.0.1:9004/webcraft/index.json'], capture_output=True, text=True).stdout
     return dict(team=listens(9004), napp=listens(443), port=':9004' if c == '200' else '',   # otherwise napp-it cs delivers them
          apps=[dict(id=x, name=(x[:-5].upper() if x == 'pdfcraft' else x[:-5].capitalize()) + 'Craft') for x in n if x.endswith('craft')])
+def team():   # connections: established ones to the SMB server
+    n = subprocess.run(['ss', '-Htn', 'state', 'established', '( sport = :445 )'], capture_output=True, text=True).stdout.splitlines(); on = subprocess.run(['pgrep', '-x', 'cs-team'], capture_output=True).returncode == 0
+    return dict(on=on, smb=on and listens(445), links=len(n), clients=len({x.split()[3].rsplit(':', 1)[0] for x in n if len(x.split()) > 3}))
 def overview():
-    return dict(web=web(), de=A.DE, live=A.live(), host=A.host(), name=socket.gethostname(), user=A.desktop_user()[0], password=text('/run/cs-iso/live.pw').strip(),
+    return dict(web=web(), team=team(), de=A.DE, live=A.live(), host=A.host(), name=socket.gethostname(), user=A.desktop_user()[0], password=text('/run/cs-iso/live.pw').strip(),
         ssh=dict(on=A.active('ssh'), root=bool(re.search(r'(?m)^PermitRootLogin yes', text('/etc/ssh/sshd_config.d/10-cs-config.conf')))),
         rdp=dict(on=A.active('xrdp'), root=bool(re.search(r'(?m)^AllowRootLogin=true', text('/etc/xrdp/sesman.ini')))), sunshine=sunshine())
 def switch(q):
     i, on, r = q.get('id'), bool(q.get('on')), bool(q.get('root'))
     if i == 'sunshine': A.sunshine_switch(on); return
-    if i not in ('ssh', 'rdp'): raise Stop('id')
+    if i not in ('ssh', 'rdp', 'team'): raise Stop('id')
     p = [] if os.geteuid() == 0 else ['sudo', '-n'] if subprocess.run(['sudo', '-n', 'true'], capture_output=True).returncode == 0 else ['pkexec']
     x = subprocess.run(p + ['/usr/sbin/cs-remote', '--lang=' + t('de', 'en'), 'set', i, 'on' if on else 'off'] + (['root'] if r and on else []), capture_output=True, text=True, stdin=subprocess.DEVNULL)
     if x.returncode in (126, 127): raise Stop(t('Ohne Administratorrechte geht es nicht.', 'It does not work without administrator rights.'))
@@ -53,11 +56,11 @@ def main():
     if '--lang=de' in sys.argv: A.DE = True
     if '--lang=en' in sys.argv: A.DE = False
     if c[:1] == ['set'] and len(c) in (3, 4) and os.geteuid() == 0:   # root part, started by the window
-        if c[1] not in ('ssh', 'rdp') or c[2] not in ('on', 'off') or c[3:] not in ([], ['root']): raise Stop('set')
+        if c[1] not in ('ssh', 'rdp', 'team') or c[2] not in ('on', 'off') or c[3:] not in ([], ['root']): raise Stop('set')
         os.execve('/usr/sbin/mediastudio-config', ['mediastudio-config', '--remote'] + c[1:], dict(PATH=os.environ['PATH'], HOME='/root', TERM='dumb', LANG='de_DE.UTF-8' if A.DE else 'en_US.UTF-8'))
     elif '--status' in sys.argv:
         o = overview(); w = lambda x: t('an', 'on') if x['on'] else t('aus', 'off')
-        A.say('SSH       %s\nRDP       %s\nSunshine  %s\n%s  %s (%s), %s' % (w(o['ssh']), w(o['rdp']), w(o['sunshine']) if o['sunshine']['installed'] else t('nicht installiert', 'not installed'), t('Adresse', 'Address'), o['host'], o['name'], o['user']))
+        A.say('cs-team   %s\nSMB       %s (%d %s)\nSSH       %s\nRDP       %s\nSunshine  %s\n%s  %s (%s), %s' % (w(o['team']), w(dict(on=o['team']['smb'])), o['team']['links'], t('Verbindungen', 'connections'), w(o['ssh']), w(o['rdp']), w(o['sunshine']) if o['sunshine']['installed'] else t('nicht installiert', 'not installed'), t('Adresse', 'Address'), o['host'], o['name'], o['user']))
     elif not sys.argv[1:]: A.window('cs-remote', D, {'/api/list': overview}, {'/api/switch': switch, '/api/pair': pair, '/api/unpair': unpair, '/api/page': page}, 760, 940)
     else: print(__doc__); sys.exit(1)
 A.start(main)

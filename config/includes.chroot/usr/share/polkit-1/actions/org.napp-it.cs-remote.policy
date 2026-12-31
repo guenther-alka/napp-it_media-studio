@@ -2,10 +2,10 @@
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
   <action id="org.napp-it.cs-remote">
-    <description>Remote access: switch SSH and remote desktop</description>
-    <description xml:lang="de">Fernzugriff: SSH und Remotedesktop schalten</description>
-    <message>Remote Access wants to switch SSH or remote desktop</message>
-    <message xml:lang="de">Remote Access möchte SSH oder Remotedesktop schalten</message>
+    <description>Remote access: switch cs-team, SSH and remote desktop</description>
+    <description xml:lang="de">Fernzugriff: cs-team, SSH und Remotedesktop schalten</description>
+    <message>Remote Access wants to switch cs-team, SSH or remote desktop</message>
+    <message xml:lang="de">Remote Access möchte cs-team, SSH oder Remotedesktop schalten</message>
     <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/sbin/cs-remote</annotate>
   </action>

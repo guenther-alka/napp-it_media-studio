@@ -16,7 +16,8 @@ Settings: desktop icon "mediastudio config" (sudo mediastudio-config): 1 root pa
 Add-ons (desktop icon "Add-ons", terminal: cs-addon list|install|remove|update NAME): Kdenlive, mpv, Audacity, darktable, digiKam = simple |
  DisplayCAL, Jellyfin (port 8096, reads media folders only), Sunshine = medium | Immich (port 2283, Docker, photos + database in POOL/immich, back up with
  napp-it snapshots and replication, NOT in the studio-imager backup) = complex. Open the servers at once and create the account.
-Remote access (desktop icon "Remote Access" = cs-remote, terminal: mediastudio-config item 2), everything is off by default:
+Remote access (desktop icon "Remote Access" = cs-remote, terminal: mediastudio-config item 2). The window also shows cs-team, SMB server and open SMB
+ connections and stops or starts cs-team with SMB (also at boot, as item 16). SSH, RDP and Sunshine are off by default:
  SSH port 22 | remote desktop RDP port 3389 (xrdp, a desktop of its own; Windows: Remote Desktop Connection) for administration |
  Sunshine (add-on, ports 47984-48010, app Moonlight on the laptop) = same screen as video with sound, for editing; a new device is admitted with a PIN in the window.
  Sign in as the user of the installation with its password, become root with: sudo -i. Direct root login only if root has a password and it is allowed there.

@@ -29,7 +29,7 @@ const line = (a, b) => [el('span', {}, a), el('span', {}, b)];
 function card(id, name, use, text, more) {
   const x = S[id], c = el('article', { id: 'a-' + id }, el('img', { src: id + '.svg', alt: '' }), el('h3', {}, name), el('div', {}, el('p', {}, el('b', { class: 'use' }, use), text)));
   if (id === 'sunshine' && !x.installed) c.append(btn(t('Installieren', 'Install'), () => { message(''); api('start', { action: 'install', id }).then(() => { seen = false; job(); }).catch(e => message(e.message, true)); }, 'go', !!busy || !!(J && J.running)));
-  else c.append(el('button', { type: 'button', role: 'switch', class: 'sw' + (busy === id ? ' busy' : ''), 'aria-checked': String(x.on), 'aria-label': name, disabled: !!busy, onclick: () => act(id, 'switch', { id, on: !x.on, root: x.root }) }));
+  else c.append(el('button', { type: 'button', role: 'switch', class: 'sw' + (busy === id ? ' busy' : ''), 'aria-checked': String(x.on), 'aria-label': name, disabled: !!busy, onclick: () => toggle(id) }));
   if (J && J.running && id === 'sunshine') c.append(el('div', { class: 'job', 'aria-live': 'polite' }, el('div', { class: 'bar' }, el('div', { id: 'fill' })), el('small', { id: 'line' })));
   else if (x.on) c.append(el('div', { class: 'more' }, ...more()));
   return c;
@@ -45,6 +45,18 @@ function web() {
     ...(w.team && w.apps.length ? line(t('Direkt öffnen, Beispiel', 'Open directly, example'), el('code', {}, u + w.port + '/webcraft/' + (w.apps.find(a => a.id === 'wordcraft') || w.apps[0]).id + '/')) : []),
     ...(w.napp ? line('napp-it cs', el('code', {}, u + '/')) : [])]));
   return c;
+}
+const links = n => n === 1 ? t('1 offene Verbindung', '1 open connection') : n + t(' offene Verbindungen', ' open connections');
+function ask(title, text, yes) {
+  return new Promise(done => {
+    $('askTitle').textContent = title; $('askText').textContent = text; $('askNo').textContent = t('Abbrechen', 'Cancel'); $('askYes').textContent = yes;
+    const d = $('ask'); let r = false; $('askNo').onclick = () => d.close(); $('askYes').onclick = () => { r = true; d.close(); }; d.onclose = () => done(r); d.showModal();
+  });
+}
+async function toggle(id) {
+  const x = S[id];
+  if (id === 'team' && x.on && !await ask(t('cs-team ausschalten?', 'Switch off cs-team?'), (x.links ? t('SMB: ', 'SMB: ') + links(x.links) + t('. Bitte dort erst speichern und die Projekte schließen. ', '. Please save there first and close the projects. ') : '') + t('Bis zum Einschalten gibt es keine SMB-Freigaben, keine Web-Apps und keinen LDAP-Server, auch nach einem Neustart.', 'Until you switch it on again there are no SMB shares, no web apps and no LDAP server, also after a restart.'), t('Ausschalten', 'Switch off'))) return;
+  act(id, 'switch', { id, on: !x.on, root: x.root });
 }
 const root = id => el('label', { class: 'check wide' }, el('input', { type: 'checkbox', checked: S[id].root, disabled: !!busy, onchange: e => act(id, 'switch', { id, on: true, root: e.target.checked }) }), t('Auch root darf sich anmelden', 'root may sign in too'));
 const pass = () => S.password ? t('siehe oben', 'see above') : t('das Passwort dieses Benutzers', 'the password of this user');
@@ -67,6 +79,8 @@ function draw() {
   $('main').replaceChildren(...[
     S.password && el('div', { class: 'pw' }, el('span', {}, t('Passwort für ', 'Password for ') + S.user, el('br'), el('small', {}, t('Live-System, gilt bis zum Ausschalten', 'Live system, valid until power off'))), el('code', { id: 'pw' }, S.password)),
     web(),
+    card('team', 'cs-team', t('SMB-Freigaben, Dateien, Kalender und Web-Apps', 'SMB shares, files, calendar and web apps'), t('Der Schalter gilt auch für den SMB-Server. SMB allein: cs-team > Einstellungen > SMB.', 'The switch includes the SMB server. SMB alone: cs-team > Settings > SMB.'),
+      () => [...line(t('SMB-Server', 'SMB server'), S.team.smb ? t('An, ', 'On, ') + links(S.team.links) : t('Aus', 'Off')), ...(S.team.smb ? line(t('Im Explorer', 'In the Explorer'), el('code', {}, '\\\\' + ip)) : [])]),
     card('ssh', 'SSH', t('Verwalten im Terminal, Dateien kopieren', 'Administration in the terminal, copying files'), t('Für PuTTY, WinSCP oder das Terminal.', 'For PuTTY, WinSCP or the terminal.'), () => [...line(t('Befehl', 'Command'), el('code', {}, 'ssh ' + S.user + '@' + ip)), ...line(t('Passwort', 'Password'), pass()), root('ssh')]),
     card('rdp', t('Remotedesktop', 'Remote desktop'), t('Verwalten mit Desktop, vom Windows-Laptop', 'Administration with a desktop, from a Windows laptop'), t('Öffnet einen eigenen Desktop, der Bildschirm hier bleibt frei. In Windows ist die App schon dabei.', 'Opens a desktop of its own, the screen here stays free. Windows has the app already.'), () => [...line('Computer', el('code', {}, ip)), ...line(t('Benutzer', 'User'), el('code', {}, S.user)), ...line(t('Passwort', 'Password'), pass()), root('rdp')]),
     card('sunshine', 'Sunshine', t('Bild, Video und Ton bearbeiten', 'Editing pictures, video and sound'), t('Überträgt diesen Bildschirm flüssig mit Ton. Auf dem Laptop läuft dazu die kostenlose App Moonlight.', 'Sends this screen smoothly with sound. The free app Moonlight runs on the laptop.'), sunshine)].filter(Boolean));
