@@ -95,6 +95,7 @@ A2. FIXED DECISIONS (media-studio)
   optional copy of /etc/pve in the pool, to start VMs by hand without a member. Proposal, not decided: one reader for three sources of configs (member, copy in the pool without /etc/pve/priv, replicated snapshot);
   actions per VM: start there (on the member), start here (clone), fetch (copy or move). Disks of the local Proxmox VM: test ZFS over iSCSI first (real zvols in the pool, VMs only, needs root SSH), before raw files over virtiofs.
   Decided (Gea): VMs of the local Proxmox VM are controlled directly, without napp-it cs; membership in a group is an option there and the way for remote Proxmox servers. Direct way: media-studio is its host and uses the QEMU guest agent (root commands, /etc/pve), SSH key as reserve. Details to be discussed on 2027-01-01.
+  Update of the Proxmox VM without risk: snapshot of its system zvol from outside before the update, back with one click (proposal); a ZFS boot menu inside only for real servers. /etc/pve goes back too, so the copy in the pool is needed.
 - PLANNED, not built: stage 2: import directly from a Proxmox server of the same napp-it cs group (copy while it runs, or move with a last sync); disks on ZFS only.
   Option: Proxmox VE itself as a VM on media-studio, to create and test VMs and LXC. cs-vm can run it (cpu: host, nested virtualization), but cannot create a VM
   from an ISO yet. Needs the bridge vmbr0 if its VMs shall reach the LAN. Finished VMs come over with stage 2. For tests, not for production.
