@@ -106,6 +106,8 @@ type Status struct {
 	Disks    []Disk    `json:"disks"`
 	Services []Service `json:"services"`
 	Msgs     []Msg     `json:"msgs"`
+	Updates  int       `json:"updates"` // counted once a week by cs-update
+	Blocked  []string  `json:"blocked"` // services blocked by cs-firewall
 }
 
 type issue struct {
@@ -806,9 +808,13 @@ func (c *Collector) services() {
 			is["unit:"+f[0]] = issue{yellow, "Dienst " + f[0] + " ist fehlgeschlagen", "Service " + f[0] + " has failed"}
 		}
 	}
+	var up2date struct{ Count int }
+	var fw struct{ Names []string }
+	json.Unmarshal([]byte(read("/var/lib/cs-iso/updates.json")), &up2date)
+	json.Unmarshal([]byte(read("/etc/cs-firewall.json")), &fw)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.st.Services = list
+	c.st.Services, c.st.Updates, c.st.Blocked = list, up2date.Count, fw.Names
 	c.report("services", is)
 }
 

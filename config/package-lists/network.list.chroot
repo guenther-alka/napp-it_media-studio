@@ -29,3 +29,5 @@ xrdp
 xorgxrdp
 xauth
 ssl-cert
+nftables
+apparmor

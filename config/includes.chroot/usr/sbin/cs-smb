@@ -3,13 +3,10 @@
 #   cs-smb menu   list   add NAME SERVER SHARE USER PASSWORDFILE   del NAME   up   down   build [KERNEL]   update
 # Debian builds its kernel without the client part of SMB Direct (CONFIG_CIFS_SMB_DIRECT). "build" compiles only the module cifs from the source package of
 # exactly the installed kernel with this part switched on: /lib/modules/KERNEL/updates/cs/cifs.ko. A new kernel needs a new module: "update" does that
-# (mediastudio-config, item 10). Without the module the connection works with normal SMB.
+# (cs-update, icon Add-ons & Updates). Without the module the connection works with normal SMB.
 PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH; C=/etc/cs-smb; L=/var/log/cs-smb.log
 [ "$(id -u)" = 0 ] || exec sudo --preserve-env=LANG "$0" "$@"
-[ -n "$LANG" ] || . /etc/default/locale 2>/dev/null
-case "$LANG" in de*) DE=1 ;; *) DE=0 ;; esac
-t() { if [ $DE = 1 ]; then echo "$1"; else echo "$2"; fi; }
-ask() { local a; read -r -p "$1" a || a=; echo "$a"; }
+. /usr/lib/cs-iso/lib.sh
 ko() { echo "/lib/modules/${1:-$(uname -r)}/updates/cs/cifs.ko"; }
 active() { rdma link show 2>/dev/null | grep -q 'state ACTIVE'; }   # an RDMA card with link
 card_to() {   # is the way to server $1 a network card with RDMA?
@@ -24,7 +21,7 @@ build() {
     [ "$(df -m --output=avail /var/cache | tail -1)" -gt 700 ] || { t 'Zu wenig Platz, 700 MB noetig.' 'Not enough space, 700 MB needed.'; return 1; }
     t "SMB-Direct-Client fuer Kernel $k: Quelltext laden (150 MB) und bauen, etwa 2 Minuten ..." "SMB Direct client for kernel $k: load the source (150 MB) and build it, about 2 minutes ..."
     rm -rf $W; mkdir -p $W/s && chmod 755 $W && cd $W || return 1; echo "== $(date '+%F %T') build $k, linux-source-$m $v" >> $L
-    { apt-get download linux-source-$m=$v || { apt-get update && apt-get download linux-source-$m=$v; }; } >> $L 2>&1 || { t "Der Quelltext $v ist nicht zu laden (Internet? sonst zuerst Punkt 10, neuer Kernel)." "The source $v cannot be loaded (internet? otherwise first item 10, new kernel)."; cd /; rm -rf $W; return 1; }
+    { apt-get download linux-source-$m=$v || { apt-get update && apt-get download linux-source-$m=$v; }; } >> $L 2>&1 || { t "Der Quelltext $v ist nicht zu laden (Internet? sonst zuerst Debian aktualisieren: Add-ons & Updates)." "The source $v cannot be loaded (internet? otherwise update Debian first: Add-ons & Updates)."; cd /; rm -rf $W; return 1; }
     { dpkg-deb --fsys-tarfile linux-source-*.deb | tar -xO --wildcards '*/linux-source-*.tar.xz' | tar -xJ -C s --strip-components=1 --wildcards '*/fs/smb/*' '*/fs/nls/*' '*/fs/*.h' '*/scripts/asn1_compiler.c' '*/include/linux/asn1*.h'; } >> $L 2>&1; rm -f linux-source-*.deb; S=$W/s/fs/smb/client
     # The client counts wrong if an IOMMU merges memory pages: reads fail with "ib_map_mr_sg failed". Use the number of merged entries
     python3 - $S/smbdirect.c >> $L 2>&1 <<'EOF' || { t 'Die Korrektur passt nicht zu diesem Kernel, nichts gebaut.' 'The fix does not fit this kernel, nothing built.'; cd /; rm -rf $W; return 1; }
@@ -55,7 +52,7 @@ mount1() {   # $1 = name: with SMB Direct if possible, otherwise with normal SMB
     if card_to $SERVER; then
         if ready; then timeout 30 mount -t cifs "//$SERVER/$SHARE" $M -o $O,rdma >> $L 2>&1 && { echo "$1: $M  (SMB Direct)"; return 0; }
             d=1
-        else t "$1: Der SMB-Direct-Client fehlt fuer diesen Kernel: mediastudio-config, Punkt 17." "$1: The SMB Direct client is missing for this kernel: mediastudio-config, item 17."; fi; fi
+        else t "$1: Der SMB-Direct-Client fehlt fuer diesen Kernel: mediastudio-config, Punkt 16." "$1: The SMB Direct client is missing for this kernel: mediastudio-config, item 16."; fi; fi
     e=$(timeout 30 mount -t cifs "//$SERVER/$SHARE" $M -o $O 2>&1) || { echo "$1: $e" | head -1; return 1; }
     [ -z "$d" ] || t "$1: SMB Direct geht mit $SERVER nicht, es wird normales SMB benutzt." "$1: SMB Direct does not work with $SERVER, normal SMB is used."; echo "$1: $M  (SMB)"
 }

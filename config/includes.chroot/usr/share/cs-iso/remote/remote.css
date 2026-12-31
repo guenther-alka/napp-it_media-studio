@@ -24,3 +24,5 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
 .row b { flex: 1; font-weight: 600; min-width: 140px; }
 .pin { font: 600 18px "Noto Sans Mono", monospace; letter-spacing: .25em; width: 6.4em; min-height: 36px; text-align: center; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
 @media (prefers-reduced-motion: reduce) { .sw, .sw::after { transition: none; } }
+.shut, .more .shut { color: var(--err) !important; font-weight: 600; font-size: 13px; }
+article > .shut { grid-column: 2; margin-top: 4px; }

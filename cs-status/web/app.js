@@ -3,11 +3,11 @@ const T = {
   de: {pools: 'Pools', disks: 'Platten', msgs: 'Meldungen', cpu: 'CPU', ram: 'RAM', net: 'Netzwerk', io: 'Platten', ok: 'Alles in Ordnung', warn: 'Bitte ansehen', bad: 'Handeln nötig', lost: 'Keine Verbindung zu cs-status',
     up: 'läuft seit', cores: 'Kerne', cache: 'ZFS-Cache', of: 'von', used: 'belegt', free: 'frei', sys: 'Systemlaufwerk', none: 'Kein Pool importiert', wait: 'OpenZFS wird eingerichtet', noMsg: 'Keine Fehler gemeldet', solved: 'behoben', since: 'seit',
     disk: 'Platte', kind: 'Art', temp: 'Temp.', smart: 'SMART', rw: 'Lesen / Schreiben', err: 'Fehler', pool: 'Pool', SCRUB: 'Prüfung (Scrub)', RESILVER: 'Wiederherstellung (Resilver)', left: 'noch', d: 'T', nolink: 'kein Netz', times: '-mal',
-    sm: {ok: 'gut', warn: 'Warnung', failed: 'Ausfall droht', standby: 'schläft'}, lv: ['unbekannt', 'gut', 'Warnung', 'Fehler'], hours: 'Betriebsstunden', awake: 'Bildschirm anlassen'},
+    sm: {ok: 'gut', warn: 'Warnung', failed: 'Ausfall droht', standby: 'schläft'}, lv: ['unbekannt', 'gut', 'Warnung', 'Fehler'], hours: 'Betriebsstunden', awake: 'Bildschirm anlassen', upd1: 'Update vorhanden', upd: 'Updates vorhanden', fw: 'Gesperrt:'},
   en: {pools: 'Pools', disks: 'Disks', msgs: 'Messages', cpu: 'CPU', ram: 'RAM', net: 'Network', io: 'Disks', ok: 'Everything is fine', warn: 'Please have a look', bad: 'Action needed', lost: 'No connection to cs-status',
     up: 'up for', cores: 'cores', cache: 'ZFS cache', of: 'of', used: 'used', free: 'free', sys: 'System drive', none: 'No pool imported', wait: 'OpenZFS is being set up', noMsg: 'No errors reported', solved: 'solved', since: 'since',
     disk: 'Disk', kind: 'Type', temp: 'Temp.', smart: 'SMART', rw: 'Read / write', err: 'Errors', pool: 'Pool', SCRUB: 'Scrub', RESILVER: 'Resilver', left: 'left:', d: 'd', nolink: 'no link', times: ' times',
-    sm: {ok: 'good', warn: 'warning', failed: 'failing', standby: 'sleeping'}, lv: ['unknown', 'good', 'warning', 'error'], hours: 'power-on hours', awake: 'Keep screen on'}
+    sm: {ok: 'good', warn: 'warning', failed: 'failing', standby: 'sleeping'}, lv: ['unknown', 'good', 'warning', 'error'], hours: 'power-on hours', awake: 'Keep screen on', upd1: 'update available', upd: 'updates available', fw: 'Blocked:'}
 };
 let lang = navigator.language.startsWith('de') ? 'de' : 'en', last = null, bad = 0, peak = 200e6;
 try { lang = localStorage.getItem('lang') || lang; } catch (e) { /* private window */ }
@@ -74,7 +74,7 @@ function draw(s) {
   set('g-io', t('io'), 100 * (s.read + s.write) / peak, speed(s.read + s.write), 'R ' + speed(s.read) + ', W ' + speed(s.write) + ', max. ' + speed(peak));
 
   const rp = s.rootsize ? Math.round(100 * s.rootused / s.rootsize) : 0;
-  $('services').innerHTML = s.services.map(x => `<span>${lamp(x.level)}${esc(x.name)}</span>`).join('') + `<span>${lamp(rp >= 95 ? 3 : rp >= 88 ? 2 : 1)}${t('sys')} ${rp} %</span>`;
+  $('services').innerHTML = s.services.map(x => `<span>${lamp(x.level)}${esc(x.name)}</span>`).join('') + `<span>${lamp(rp >= 95 ? 3 : rp >= 88 ? 2 : 1)}${t('sys')} ${rp} %</span>` + (s.updates ? `<span>${lamp(0)}${s.updates} ${t(s.updates === 1 ? 'upd1' : 'upd')}</span>` : '') + ((s.blocked || []).length ? `<span>${lamp(0)}${t('fw')} ${esc(s.blocked.join(', '))}</span>` : '');
 
   $('pools').innerHTML = s.pools.length ? s.pools.map(p => `<article><div class="row">${lamp(p.level)}<b>${esc(p.name)}</b><span class="state s${p.level}">${esc(p.state)}</span><span class="end">${size(p.alloc)} ${t('of')} ${size(p.size)}</span></div>
     <div class="bar"><i data-w="${p.pct}" class="b${p.pct >= 92 ? 3 : p.pct >= 80 ? 2 : 1}"></i></div><p class="sub">${p.pct} % ${t('used')}, ${size(p.size - p.alloc)} ${t('free')}</p>

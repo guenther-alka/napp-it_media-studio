@@ -1,0 +1,9 @@
+[Unit]
+Description=once a day: is a scrub overdue? (the cron job of Debian runs only at night, when a workstation is off)
+
+[Timer]
+OnBootSec=30min
+OnUnitActiveSec=1d
+
+[Install]
+WantedBy=timers.target

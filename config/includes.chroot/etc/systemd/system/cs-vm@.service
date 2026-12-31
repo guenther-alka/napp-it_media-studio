@@ -1,13 +1,17 @@
 [Unit]
-Description=virtual machine %i (cs-vm)
+Description=virtual machine or container %i (cs-vm)
 After=network-online.target zfs-mount.service cs-zfs-setup.service
 
 [Service]
 ExecStart=/usr/sbin/cs-vm _run %i
+# the screen of a VM: a socket that only the user of the desktop can open
+ExecStartPost=/usr/sbin/cs-vm _sock %i
 ExecStop=/usr/sbin/cs-vm _down %i
 ExecStopPost=/usr/sbin/cs-vm _clean %i
 TimeoutStopSec=110
 KillMode=mixed
+Delegate=yes
+UMask=0077
 
 [Install]
 WantedBy=multi-user.target

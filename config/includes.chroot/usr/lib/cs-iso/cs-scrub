@@ -1,0 +1,13 @@
+#!/usr/bin/python3
+# cs-scrub: starts a scrub for every healthy pool whose last one is older than 35 days, one pool per run. Switch off for a pool: zfs set org.debian:periodic-scrub=disable POOL
+import json, os, subprocess, sys, time
+def out(*c): return subprocess.run(c, capture_output=True, text=True).stdout.strip()
+if not os.path.isdir('/sys/module/zfs'): sys.exit(0)
+try: pools = json.loads(out('zpool', 'status', '-jp', '--json-int')).get('pools', {})
+except ValueError: sys.exit(0)
+if [p for p in pools.values() if (p.get('scan_stats') or {}).get('state') == 'SCANNING']: sys.exit(0)
+for n, p in sorted(pools.items()):
+    s = p.get('scan_stats') or {}; last = int(s.get('end_time') or 0) if s.get('function') == 'SCRUB' and s.get('state') == 'FINISHED' else 0
+    last = last or int(out('zfs', 'get', '-Hp', '-o', 'value', 'creation', n) or time.time())
+    if p.get('state') != 'ONLINE' or time.time() - last < 35 * 86400 or out('zfs', 'get', '-H', '-o', 'value', 'org.debian:periodic-scrub', n) == 'disable': continue
+    print('scrub', n); sys.exit(subprocess.run(['zpool', 'scrub', n]).returncode)

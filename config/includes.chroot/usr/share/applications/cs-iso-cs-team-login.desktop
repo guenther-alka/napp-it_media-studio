@@ -4,4 +4,4 @@ Name=Login data
 Exec=mousepad /var/lib/cs-iso/cs-team-login.txt
 Icon=/usr/share/cs-iso/icons/login.svg
 Terminal=false
-Categories=Network;System;
+Categories=Network;

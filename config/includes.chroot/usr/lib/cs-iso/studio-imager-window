@@ -1,6 +1,8 @@
 #!/bin/sh
-# studio-imager-window URL [NAME WIDTH HEIGHT]: studio-imager (or cs-addon) in a window of its own, without tabs and address bar (own Firefox profile), ends with the window
-N=${2:-studio-imager}; P=$HOME/.local/share/$N-window${XRDP_SESSION:+-rdp}; mkdir -p "$P/chrome"
+# studio-imager-window NAME WIDTH HEIGHT, address in CS_URL: a page in a window of its own, without tabs and address bar (own Firefox profile), ends with the window
+# Arguments can be read by every service of this computer, and the address contains the key of the window: Firefox gets a private file that leads to it.
+N=$1; U=$CS_URL; F=; X=; unset CS_URL; P=$HOME/.local/share/$N-window${XRDP_SESSION:+-rdp}; mkdir -p "$P/chrome"
+case $U in *'#'*) X=--no-remote; F=$(mktemp "${XDG_RUNTIME_DIR:-$HOME}/cs-window.XXXXXX.html") || exit 1; printf '<!DOCTYPE html><meta http-equiv="refresh" content="0;url=%s">' "$U" > "$F"; U=file://$F ;; esac
 echo '#navigator-toolbox { visibility: collapse !important; }' > "$P/chrome/userChrome.css"
 cat > "$P/user.js" <<'E'
 user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
@@ -8,9 +10,11 @@ user_pref("browser.tabs.inTitlebar", 0);
 user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("browser.aboutwelcome.enabled", false);
 user_pref("browser.sessionstore.resume_from_crash", false);
+user_pref("browser.sessionstore.interval", 3600000);
 user_pref("datareporting.policy.dataSubmissionEnabled", false);
 user_pref("browser.cache.disk.enable", false);
 user_pref("signon.rememberSignons", false);
 user_pref("places.history.enabled", false);
 E
-exec /usr/bin/firefox-esr --no-remote --profile "$P" --name "$N" --class "$N" -width ${3:-1020} -height ${4:-900} "$1"
+/usr/bin/firefox-esr $X --profile "$P" --name "$N" --class "$N" -width "${2:-1020}" -height "${3:-900}" "$U"
+[ -z "$F" ] || rm -f "$F"

@@ -8,9 +8,7 @@ MEDIA='filmcraft effectcraft photocraft'
 MORE='gridcraft wordcraft pdfcraft deckcraft'   # normal programs only when Goose shall use them (goose-config), otherwise as web apps
 WEB='web:wordcraft web:gridcraft web:deckcraft web:pdfcraft web:designcraft web:photocraft web:filmcraft web:effectcraft web:soundcraft'
 B=/opt/csweb-gui/_my; R=$B/wwwroot/webcraft; II=$B/tools/cs-imageindex/linux.amd64
-[ -n "$LANG" ] || . /etc/default/locale 2>/dev/null
-case "$LANG" in de*) DE=1 ;; *) DE=0 ;; esac
-t() { if [ $DE = 1 ]; then echo "$1"; else echo "$2"; fi; }
+. /usr/lib/cs-iso/lib.sh
 no() { echo "$1: $(t 'nicht geladen' 'not loaded') ($2)"; return 1; }
 
 # APP REGEX: newest file of the release with checksum -> U (url) N (name) H (sha256), without the GitHub API (limit per hour)

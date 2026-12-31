@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=napp-it cs
-Name[de]=napp-it cs
-Exec=firefox-esr https://localhost/
-Icon=/usr/share/cs-iso/icons/napp-it.svg
-Terminal=false
-Categories=Network;

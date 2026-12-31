@@ -3,11 +3,12 @@
   cs-update                list: installed and newest version, then select (terminal)
   cs-update list|json      only the list, as text or for the window, also without administrator rights
   cs-update run ID ...     install these updates, "all" for everything that is newer
+  cs-update check          once a week by cs-update.timer: only counts, the number is shown in Status
 Before the first update of a session a boot environment is made (the last three are kept). Nothing is installed without a click."""
 import concurrent.futures, glob, hashlib, importlib.machinery, importlib.util, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.request, zipfile
 l = importlib.machinery.SourceFileLoader('cs_addon', '/usr/sbin/cs-addon'); s = importlib.util.spec_from_loader('cs_addon', l); A = importlib.util.module_from_spec(s); sys.dont_write_bytecode = True; l.exec_module(A)
 t, Stop, say, out, run, have = A.t, A.Stop, A.say, A.out, A.run, os.path.exists
-W = '/opt/csweb-gui'; T = W + '/_my/tools'; WEB = W + '/_my/wwwroot/webcraft'; GH = 'https://github.com/'; NAPP = 'https://www.napp-it.org/doc/downloads/napp-it_cs.zip'; SELF = 'guenther-alka/napp-it_media-studio'; SESSION = '/run/cs-iso/update.be'
+W = '/opt/csweb-gui'; T = W + '/_my/tools'; WEB = W + '/_my/wwwroot/webcraft'; GH = 'https://github.com/'; NAPP = 'https://www.napp-it.org/doc/downloads/napp-it_cs.zip'; SELF = 'guenther-alka/napp-it_media-studio'; SESSION = '/run/cs-iso/update.be'; COUNT = '/var/lib/cs-iso/updates.json'; AFTER = '/var/lib/cs-iso/after'
 TOOLS = [('cs-sync', 'version', 'Synchronisierung', 'Synchronization'), ('cs-aihelp', 'version', 'KI-Helpdesk', 'AI helpdesk'), ('cs-send', 'version', 'Meldungen per Mail und Chat', 'Alerts by mail and chat'), ('cs-sleeper', 'version', 'Bereitschaft', 'Standby'), ('cs-console', '--version', 'Konsole im Browser', 'Console in the browser'),
     ('cs-freeze4snap', '--version', 'Konsistente Snapshots', 'Consistent snapshots'), ('cs-s3gateway', '--version', 'S3-Zugriff auf Snapshots', 'S3 access to snapshots'), ('cs-stream', '--version', 'Verschlüsselte Replikation', 'Encrypted replication')]
 TAR = ('cs-sync', 'cs-aihelp', 'cs-send', 'cs-sleeper')
@@ -65,7 +66,7 @@ GROUPS = [('system', 'System', 'System'), ('napp', 'napp-it cs und cs-team', 'na
 def items():
     r = []; job = {}; ex = concurrent.futures.ThreadPoolExecutor(12)
     def add(i, group, name, have_, new, text='', url='', cmp=newer): r.append(dict(id=i, group=group, name=name, have=have_, text=text, url=url, error='')); job[i] = (ex.submit(new), cmp)
-    deb = ex.submit(debian); own = {a['pkgs'][0]: a for a in A.CAT if a.get('pkgs') and a['id'] != 'sunshine'}
+    deb = ex.submit(debian); own = {a['pkgs'][0]: a for a in A.CAT if a.get('pkgs') and a['id'] != 'sunshine' and a['level'] != 'base'}
     def system():
         p = [x for x in deb.result() if x not in own]; k = [x for x in p if re.match(r'linux-image|zfs', x)]
         return '' if not p else (t('1 Paket', '1 package') if len(p) == 1 else t('%d Pakete', '%d packages') % len(p)) + (t(', mit Kernel oder OpenZFS', ', with kernel or OpenZFS') if k else '')
@@ -89,7 +90,7 @@ def items():
         n = f.split('/')[-2]; name = dict(APPS).get(n, n[:-5].capitalize() + 'Craft')
         if n.endswith('craft'): add('web:' + n, 'apps', name, open(f).read().strip().lstrip('v'), lambda n=n: craft(n, n + r'-web-v?([0-9][^\s/]*?)\.zip'), t('Web-App', 'Web app'), GH + 'storytold/%s/releases/latest' % n)
     if pkg('goose'): add('goose', 'apps', 'Goose', first(pkg('goose')), lambda: tag('aaif-goose/goose'), t('KI-Assistent', 'AI assistant'), GH + 'aaif-goose/goose/releases/latest')
-    for a in A.CAT:
+    for a in [a for a in A.CAT if a['level'] != 'base']:
         st = A.state(a)
         if not st['installed']: continue
         u = a['use_de' if A.DE else 'use_en']
@@ -110,6 +111,21 @@ def items():
     return r
 
 # ---------------------------------------------------------------- installation, root
+def count(l):   # for Status
+    if A.live(): return
+    l = [x['name'] for x in l]; open(COUNT + '.new', 'w').write(json.dumps(dict(time=int(time.time()), count=len(l), names=l)) + '\n'); os.chmod(COUNT + '.new', 0o644); os.replace(COUNT + '.new', COUNT)
+def after():   # what a new version of these tools needs on a system that was installed with an older one, once per version
+    v = open('/usr/share/cs-iso/version').read()
+    if A.live() or have(AFTER) and open(AFTER).read() == v: return
+    p = [x for x in ('apparmor', 'nftables') if not pkg(x)]
+    if p: A.apt_lists(); A.apt(['install'] + p, 1, 3)
+    if not have('/var/lib/iscsi/nodes') or not os.listdir('/var/lib/iscsi/nodes'):   # iSCSI not used yet: this name was the same in every installation
+        if have('/etc/iscsi') and subprocess.run(['systemctl', '-q', 'is-active', 'iscsid'], capture_output=True).returncode: open('/etc/iscsi/initiatorname.iscsi', 'w').write('GenerateName=yes\n')
+    for f in glob.glob('/usr/share/cs-iso/desktop/*.desktop') + ['/usr/share/applications/cs-iso-cs-config.desktop', '/usr/lib/cs-iso/cs-status-window']:
+        if have(f): os.remove(f)
+    run('systemctl', 'daemon-reload')
+    for c in (['enable', '--now', 'cs-scrub.timer', 'cs-update.timer'], ['enable', 'cs-firewall.service'], ['disable', '--now', 'ledmon.service']): subprocess.run(['systemctl', '-q'] + c, capture_output=True)
+    open(AFTER, 'w').write(v)
 def session():   # one boot environment for a session: until the restart or for two hours
     if out('findmnt', '-no', 'FSTYPE', '/') != 'zfs': return ''
     p = os.path.dirname(out('findmnt', '-no', 'SOURCE', '/'))
@@ -136,7 +152,7 @@ def system(lo, hi):
 def studio(lo, hi):
     b = asset(SELF, r'@PROJECT@-update\.tgz')
     with tempfile.NamedTemporaryFile(dir='/run/cs-iso', suffix='.tgz') as f: f.write(b); f.flush(); run('tar', '-xzf', f.name, '-C', '/', '--no-same-owner')
-    run('systemctl', 'daemon-reload'); subprocess.run(['systemctl', '-q', 'enable', 'cs-status'], capture_output=True); run('systemctl', 'restart', 'cs-status')
+    run('systemctl', 'daemon-reload'); subprocess.run(['systemctl', '-q', 'enable', 'cs-status'], capture_output=True); run('systemctl', 'restart', 'cs-status'); subprocess.run(['/usr/sbin/cs-update', 'after'], capture_output=True)
 def napp(lo, hi):   # the same steps as About > Frontend Update (start.pl), inside of its service
     z = W + '/tmp/napp-it_cs.zip'; n = W + '/tmp/csweb-gui'; os.makedirs(W + '/tmp', exist_ok=True); say('%d%% %s' % (lo, t('Laden', 'Loading'))); b = A.get(NAPP, 600); open(z, 'wb').write(b); shutil.rmtree(n, ignore_errors=True)
     with zipfile.ZipFile(z) as f:
@@ -199,14 +215,14 @@ def install(ids):
     for i in ids:
         if i != 'all' and i not in known: raise Stop(t('Unbekannt: ', 'Unknown: ') + i)
     todo = [x for x in l if x['update'] and ('all' in ids or x['id'] in ids)]
-    if not todo: say(t('Alles ist aktuell.', 'Everything is up to date.')); return
+    if not todo: count([x for x in l if x['update']]); say(t('Alles ist aktuell.', 'Everything is up to date.')); return
     todo.sort(key=lambda x: (x['id'] == 'studio', order.index(x['group'])))   # this program itself last
-    session(); bad = []; done = []
+    A.dpkg_ready(); session(); after(); bad = []; done = []; ok = []
     for k, x in enumerate(todo):
         lo, hi = 3 + 95 * k // len(todo), 3 + 95 * (k + 1) // len(todo); say('%d%% %s' % (lo, x['name']))
-        try: do(x['id'], lo, hi); done.append('%s %s' % (x['name'], x['new'] if x['id'] != 'system' and not x['id'].startswith('model:') else '')); say(done[-1].strip() + ': ' + t('fertig', 'done'))
+        try: do(x['id'], lo, hi); ok.append(x); done.append('%s %s' % (x['name'], x['new'] if x['id'] != 'system' and not x['id'].startswith('model:') else '')); say(done[-1].strip() + ': ' + t('fertig', 'done'))
         except (Stop, OSError, ValueError, KeyError) as e: bad.append('%s: %s' % (x['name'], e)); say(bad[-1])
-    subprocess.run(['apt-get', 'clean'], capture_output=True)
+    subprocess.run(['apt-get', 'clean'], capture_output=True); count([x for x in l if x['update'] and x not in ok])
     if restart(): say(t('Bitte neu starten, damit alles wirksam wird.', 'Please restart so that everything takes effect.'))
     if bad: raise Stop(t('Nicht aktualisiert: ', 'Not updated: ') + '; '.join(bad))
 def restart():
@@ -243,8 +259,9 @@ def main():
         if '--lang=' + x in sys.argv: A.DE = x == 'de'
     if c == ['json']: print(json.dumps(dict(items=items(), groups=[dict(id=g, name=t(d, e)) for g, d, e in GROUPS], restart=restart(), links=smb_links())))
     elif c == ['list']: text(items())
+    elif c in (['check'], ['after']) and os.geteuid() == 0: count([x for x in items() if x['update']]) if c == ['check'] else after()
     elif not c or c[0] == 'run' and len(c) > 1:
-        if os.geteuid(): os.execvp('sudo', ['sudo', '--preserve-env=LANG,CS_UPDATE_URL', sys.argv[0]] + sys.argv[1:])
+        if os.geteuid(): os.execvp('sudo', ['sudo', '--preserve-env=LANG', sys.argv[0]] + sys.argv[1:])
         locked(c[1:]) if c else menu()
     else: print(__doc__); sys.exit(1)
 if __name__ == '__main__': A.start(main)

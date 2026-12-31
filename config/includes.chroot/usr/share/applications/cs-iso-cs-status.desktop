@@ -3,7 +3,7 @@ Type=Application
 Name=Status
 Comment=CPU, RAM, network, pools, disks and errors
 Comment[de]=CPU, RAM, Netzwerk, Pools, Platten und Fehler
-Exec=/usr/lib/cs-iso/cs-status-window
+Exec=env CS_URL=http://localhost:9010/ /usr/lib/cs-iso/studio-imager-window cs-status 1180 840
 Icon=/usr/share/cs-iso/icons/cs-status.svg
 Terminal=false
 Categories=System;

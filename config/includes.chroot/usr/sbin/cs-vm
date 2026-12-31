@@ -1,10 +1,11 @@
 #!/usr/bin/python3
-# cs-vm: runs virtual machines of a Proxmox server from a napp-it replication (snap with include=/etc/pve) on napp-it @PROJECT@
+# cs-vm: runs virtual machines and LXC containers of a Proxmox server from a napp-it replication (snap with include=/etc/pve) on napp-it @PROJECT@
 #   cs-vm                         menu            cs-vm list | status
 #   cs-vm import [FS@SNAP ID [clone|copy] [POOL]]     disks are clones of the snap (or full copies), the replication and the original are never changed
 #   cs-vm start ID [moved|copied|test]            cs-vm stop|restart|kill|view|show|auto ID      cs-vm destroy ID   only imported VMs, only clones/copies
+#   cs-vm shell ID                terminal in a running container (as root of the container)
 #   cs-vm promote ID              final takeover of an imported clone: it no longer needs the replication
-#   cs-vm setup                   installs QEMU, UEFI, TPM and the viewer (about 40 MB)
+#   cs-vm setup [vm|ct|ID ...]    installs QEMU, UEFI, TPM and the viewer (about 40 MB), or LXC (8 MB); also done by the first import
 #   cs-vm json | sources          state and importable VMs for the VM Launcher (cs-vms), json also without root rights
 # Files on the pool: <pool>/media-studio/vms or <pool>/vm: <id>.conf (as on Proxmox, without its snapshots), <id>.json (disks, network mode), iso/ (ISO files)
 import glob, json, os, random, re, shutil, socket, subprocess, sys, tempfile, time, uuid
@@ -15,7 +16,7 @@ os.environ['PATH'] = '/usr/sbin:/usr/bin:/sbin:/bin'
 DE = '--lang=de' in sys.argv or os.environ.get('LANG', '').startswith('de') and '--lang=en' not in sys.argv; sys.argv = [x for x in sys.argv if not x.startswith('--lang=')]; RUN = '/run/cs-vm'; LOCKED = []
 os.umask(0o022)
 if ROOT: os.makedirs(RUN, exist_ok=True)
-QEMU = '/usr/bin/qemu-system-x86_64'
+QEMU = '/usr/bin/qemu-system-x86_64'; LXC = '/usr/bin/lxc-start'
 def t(d, e): return d if DE else e
 def out(*a): return subprocess.run(a, capture_output=True, text=True).stdout
 def sh(*a):
@@ -28,7 +29,8 @@ def ask(q, d=''):
     except EOFError: return d
 
 # ------------------------------------------------------------ Proxmox files
-DISK = re.compile(r'^(ide|sata|scsi|virtio|efidisk|tpmstate)(\d+)$')
+DISK = re.compile(r'^(ide|sata|scsi|virtio|efidisk|tpmstate)(\d+)$'); VOL = re.compile(r'^(rootfs|mp\d+)$')   # disks of a VM, volumes of a container
+def is_ct(c): return 'rootfs' in c
 def conf_read(text):   # only the present state, not the [snapshot] sections
     c = {}
     for l in text.split('\n'):
@@ -61,17 +63,17 @@ def pve(snap):   # reads /etc/pve out of the snap, also if the file system is no
     if subprocess.run(['mount', '-t', 'zfs', '-o', 'ro', snap, m], capture_output=True).returncode: return None
     try:
         b = m + '/_include/_etc_pve'
-        if not os.path.isdir(b + '/qemu-server'): return None
+        if not os.path.isdir(b + '/qemu-server') and not os.path.isdir(b + '/lxc'): return None
         rd = lambda f: open(f, encoding='utf-8', errors='replace').read() if os.path.exists(f) else ''
-        return {'storage': storages(rd(b + '/storage.cfg')), 'vms': {int(os.path.basename(f)[:-5]): rd(f) for f in glob.glob(b + '/qemu-server/[0-9]*.conf')}}
+        return {'storage': storages(rd(b + '/storage.cfg')), 'vms': {int(os.path.basename(f)[:-5]): rd(f) for f in glob.glob(b + '/qemu-server/[0-9]*.conf') + glob.glob(b + '/lxc/[0-9]*.conf')}}
     finally: subprocess.run(['umount', m], capture_output=True)
 def vm_disks(snap, p, text):   # -> disks {key: dataset@snap}, missing disks, files (ISO)
     d, s = snap.split('@'); c = conf_read(text); have = {}; miss = []; files = []
     vols = [x[:-len(s) - 1] for x in out('zfs', 'list', '-H', '-o', 'name', '-t', 'snapshot').split() if x.endswith('@' + s)]
     for k, v in c.items():
-        if not DISK.match(k): continue
-        n, o = opts(v)
-        if n in ('none', 'cdrom', ''): continue
+        if not (VOL if is_ct(c) else DISK).match(k): continue
+        n, o = opts(v); n = n or o.get('volume', o.get('file', ''))
+        if n in ('none', 'cdrom', '') or is_ct(c) and n.startswith('/'): continue   # a folder of the Proxmox server is not in the replication
         st, _, vol = n.partition(':'); sc = p['storage'].get(st, {})
         if vol.startswith('iso/'): files.append((k, vol[4:], o.get('media') != 'cdrom')); continue
         src = sc.get('pool', '') + '/' + vol; cand = [x for x in vols if x.endswith('/' + vol)]
@@ -85,7 +87,7 @@ def vm_disks(snap, p, text):   # -> disks {key: dataset@snap}, missing disks, fi
 
 # ------------------------------------------------------------ imported VMs
 def have(n): return bool(out('zfs', 'list', '-H', '-o', 'name', n))
-def home(q): return q + ('/media-studio/vms' if have(q + '/media-studio') else '/vm')   # new VMs; both places are read
+def home(q): return q + ('/vm' if have(q + '/vm') else '/media-studio/vms')   # POOL/vm: older versions; both places are read
 def vms():
     r = {}; LOCKED.clear()
     for l in out('zfs', 'list', '-H', '-o', 'name,mountpoint,mounted', '-d', '2', '-t', 'filesystem').splitlines():
@@ -105,7 +107,7 @@ def get(i):
     v['conf'] = conf_read(open('%s/%d.conf' % (v['dir'], v['id'])).read()); return v
 def save(v):
     c = v.get('conf')
-    if c: v['info'] = {'mem': int(re.sub(r'\D', '', c.get('memory', '512')) or 512), 'cpus': int(c.get('sockets', 1)) * int(c.get('cores', 1)), 'os': c.get('ostype', 'other'), 'macs': [net_mac(o[1])[1] for o in nets(v).values()]}
+    if c: v['info'] = {'mem': int(re.sub(r'\D', '', c.get('memory', '512')) or 512), 'cpus': int(c.get('sockets', 1)) * int(c.get('cores', 0 if is_ct(c) else 1)), 'ct': is_ct(c), 'os': c.get('ostype', 'other'), 'macs': [net_mac(o[1])[1] for o in nets(v).values()]}
     f = '%s/%d.json' % (v['dir'], v['id']); open(f, 'w').write(json.dumps({k: x for k, x in v.items() if k not in ('dir', 'base', 'conf')}, indent=1) + '\n'); os.chmod(f, 0o644)
 def running(i): return subprocess.run(['systemctl', '-q', 'is-active', 'cs-vm@%d' % i]).returncode == 0
 MODES = {'moved': ('verschoben', 'moved'), 'copied': ('kopiert', 'copied'), 'test': ('Test', 'test'), '': ('-', '-')}
@@ -113,24 +115,24 @@ def lst():
     v = vms()
     if not v: print(t('Noch keine VM importiert.', 'No VM imported yet.'))
     for i in sorted(v):
-        x = v[i]; c = conf_read(open('%s/%d.conf' % (x['dir'], i)).read()); print('  %5d  %-24s %6s MB  %-10s %-8s %s' % (i, x['name'], c.get('memory', '512').replace('current=', ''), t(*MODES[x.get('mode', '')]), t('läuft', 'running') if running(i) else t('aus', 'off'), x['snap'].split('@')[0]))
+        x = v[i]; c = conf_read(open('%s/%d.conf' % (x['dir'], i)).read()); print('  %5d  %-24s %-3s %6s MB  %-10s %-8s %s' % (i, x['name'], 'LXC' if is_ct(c) else 'VM', c.get('memory', '512').replace('current=', ''), t(*MODES[x.get('mode', '')]), t('läuft', 'running') if running(i) else t('aus', 'off'), x['snap'].split('@')[0]))
 
 def js():   # for the VM Launcher
     r = []; v = vms(); n = out('ip', '-4', 'neigh').lower().splitlines()
     for i in sorted(v):
         x = v[i]; o = x.get('info', {}); on = running(i); mac = [m.lower() for m in ((list(x['macs'].values()) or o.get('macs', [])) if x['mode'] == 'copied' else o.get('macs', [])) if m]
-        ip = next((l.split()[0] for l in n for m in mac if m in l and 'failed' not in l), '') if on and x['mode'] != 'test' else ''
+        ip = next((l.split()[0] for l in n for m in mac if m in l and 'failed' not in l), '') if on and (x['mode'] != 'test' or o.get('ct')) else ''
         g = [l for l in out('zfs', 'get', '-H', '-o', 'value', 'origin', *x['disks'].values()).split() if l != '-' and x['disks']]
-        r.append(dict(id=i, name=x['name'], on=on, mode=x['mode'], mem=o.get('mem', 0), cpus=o.get('cpus', 0), windows=o.get('os', '').startswith('w'), snap=x['snap'], base=x['base'], clone=bool(g), ip=ip, port=5900 + i % 1000,
+        r.append(dict(id=i, name=x['name'], on=on, mode=x['mode'], mem=o.get('mem', 0), cpus=o.get('cpus', 0), ct=bool(o.get('ct')), snap=x['snap'], base=x['base'], clone=bool(g), ip=ip,
             auto=subprocess.run(['systemctl', '-q', 'is-enabled', 'cs-vm@%d' % i], capture_output=True).returncode == 0))
-    print(json.dumps(dict(vms=r, locked=LOCKED, qemu=os.path.exists(QEMU), kvm=os.path.exists('/dev/kvm'))))
+    print(json.dumps(dict(vms=r, locked=LOCKED, qemu=os.path.exists(QEMU), lxc=os.path.exists(LXC), kvm=os.path.exists('/dev/kvm'))))
 def sources():   # importable VMs of all snaps with /etc/pve
     r = []; seen = {}; h = vms(); al = [x.split('\t') for x in out('zpool', 'list', '-H', '-o', 'name,free,health').splitlines()]
     for c, s in snaps():
         d = s.split('@')[0]; seen[d] = seen.get(d, 0) + 1
         if seen[d] > 12 or len(r) >= 40: continue
         p = pve(s); l = []
-        for i in sorted(p['vms'] if p else []): k = conf_read(p['vms'][i]); y, m, _ = vm_disks(s, p, p['vms'][i]); l.append(dict(id=i, name=k.get('name', 'vm%d' % i), mem=int(re.sub(r'\D', '', k.get('memory', '512')) or 512), disks=len(y), missing=len(m), have=i in h))
+        for i in sorted(p['vms'] if p else []): k = conf_read(p['vms'][i]); y, m, _ = vm_disks(s, p, p['vms'][i]); l.append(dict(id=i, ct=is_ct(k), name=k.get('name', k.get('hostname', 'vm%d' % i)), mem=int(re.sub(r'\D', '', k.get('memory', '512')) or 512), disks=len(y), missing=len(m), have=i in h))
         if l: r.append(dict(snap=s, time=c, vms=l))
     print(json.dumps(dict(sources=r, pools=[dict(name=x[0], free=x[1]) for x in al if x[2] in ('ONLINE', 'DEGRADED')])))
 
@@ -152,12 +154,15 @@ def imp(snap='', i='', how='', to=''):   # how: clone or copy, without it the te
     if not i:
         for n in sorted(p['vms']):
             c = conf_read(p['vms'][n]); h, m, f = vm_disks(snap, p, p['vms'][n])
-            print('  %5d  %-24s %6s MB  %s' % (n, c.get('name', ''), c.get('memory', '512').replace('current=', ''), t('unvollständig, %d Platten fehlen im Snap', 'incomplete, %d disks missing in the snap') % len(m) if m else '%d %s' % (len(h), t('Platten', 'disks'))))
-        i = ask(t('VM-Nummer: ', 'VM number: '))
+            print('  %5d  %-24s %-3s %6s MB  %s' % (n, c.get('name', c.get('hostname', '')), 'LXC' if is_ct(c) else 'VM', c.get('memory', '512').replace('current=', ''), t('unvollständig, %d Platten fehlen im Snap', 'incomplete, %d disks missing in the snap') % len(m) if m else '%d %s' % (len(h), t('Platten', 'disks'))))
+        i = ask(t('Nummer: ', 'Number: '))
     if not str(i).isdigit() or int(i) not in p['vms']: raise Stop(t('VM nicht gefunden', 'VM not found'))
     i = int(i); text = p['vms'][i]; c = conf_read(text); have_, miss, files = vm_disks(snap, p, text)
     if miss: raise Stop(t('Diese Platten fehlen im Snap: ', 'These disks are missing in the snap: ') + ', '.join(miss))
+    ct = is_ct(c)
+    if ct and c.get('arch', 'amd64') not in ('amd64', 'i386'): raise Stop(t('Container für %s laufen auf diesem Rechner nicht.', 'Containers for %s do not run on this computer.') % c['arch'])
     if i in vms(): raise Stop(t('VM %d ist schon importiert. Vorher löschen: cs-vm destroy %d', 'VM %d is already imported. Delete it first: cs-vm destroy %d') % (i, i))
+    if not os.path.exists(LXC if ct else QEMU): print(t('Einmalig werden die Programme dafür geladen ...', 'The programs for it are loaded once ...'), flush=True); setup('ct' if ct else 'vm')
     pools = {x.split('/')[0] for x in have_.values()}
     if not pools: raise Stop(t('VM ohne ZFS-Platten', 'VM without ZFS disks'))
     full = how == 'copy' if how else ask(t('1) Klon: sofort da, braucht den Snap der Replikation  2) eigene Kopie: dauert, unabhängig [1]: ', '1) clone: at once, needs the snap of the replication  2) own copy: takes time, independent [1]: '), '1') == '2'
@@ -172,7 +177,7 @@ def imp(snap='', i='', how='', to=''):   # how: clone or copy, without it the te
         pools = {to}
     homes = {q: home(q) for q in pools}; base = homes[sorted(pools)[0]]; made = []; done = 0
     for q in pools:
-        if not have(homes[q]): sh('zfs', 'create', '-o', 'sharesmb=off', homes[q])
+        if not have(homes[q]): sh('zfs', 'create', '-p', '-o', 'sharesmb=off', homes[q])
     mp = out('zfs', 'get', '-H', '-o', 'value', 'mountpoint', base).strip(); os.makedirs(mp + '/iso', exist_ok=True); disks = {}
     try:
         for k, s in have_.items():
@@ -189,6 +194,9 @@ def imp(snap='', i='', how='', to=''):   # how: clone or copy, without it the te
                 if b.wait() or a.wait(): e.seek(0); raise Stop('zfs send ' + s + ': ' + e.read().strip())
             else: sh('zfs', 'clone', s, n)
             made.append(n); disks[k] = n
+            if ct:   # as Proxmox does it: rights with ACL, size as a limit
+                z = opts(c[k])[1].get('size', ''); sh('zfs', 'set', 'acltype=posix', 'xattr=sa', n)
+                if re.fullmatch(r'\d+[MGT]', z): subprocess.run(['zfs', 'set', 'refquota=' + z, n], capture_output=True)
     except Stop:
         for n in made: subprocess.run(['zfs', 'destroy', '-r', n])
         raise
@@ -198,10 +206,15 @@ def imp(snap='', i='', how='', to=''):   # how: clone or copy, without it the te
         head.append(l)
     open('%s/%d.conf' % (mp, i), 'w').write('\n'.join(head).rstrip() + '\n'); os.chmod('%s/%d.conf' % (mp, i), 0o600); os.chmod(mp, 0o755)
     # the state comes from a snap: always a new generation ID (Windows domain controllers and others notice the jump back in time)
-    v = {'id': i, 'name': c.get('name', 'vm%d' % i), 'snap': snap, 'disks': disks, 'mode': '', 'macs': {}, 'uuid': str(uuid.uuid4()), 'genid': str(uuid.uuid4()), 'dir': mp, 'base': base, 'conf': c}; save(v)
+    v = {'id': i, 'name': c.get('name', c.get('hostname', 'vm%d' % i)), 'snap': snap, 'disks': disks, 'mode': '', 'macs': {}, 'uuid': str(uuid.uuid4()), 'genid': str(uuid.uuid4()), 'dir': mp, 'base': base, 'conf': c}; save(v)
     print(t('Importiert: ', 'Imported: ') + '%d %s' % (i, v['name']))
     for k, f, need in files:
         if not os.path.exists(mp + '/iso/' + f): print('  %s: %s %s  (%s/iso/%s)' % (k, t('Datei fehlt, bitte kopieren:', 'file missing, please copy:') if need else t('CD wird weggelassen, außer die Datei wird kopiert:', 'CD is left out unless the file is copied:'), f, mp, f))
+    if ct:
+        for k, x in c.items():
+            if VOL.match(k) and opts(x)[0].startswith('/'): print('  %s: %s %s' % (k, t('Ordner des Proxmox-Servers, nicht übernommen:', 'folder of the Proxmox server, not taken over:'), opts(x)[0]))
+        if re.search(r'(?m)^(lxc\.|dev\d+:)', '\n'.join(head)): print('  lxc: ' + t('eigene lxc-Zeilen und durchgereichte Geräte werden nicht übernommen', 'own lxc lines and passed-through devices are not taken over'))
+        if c.get('unprivileged') != '1': print('  lxc: ' + t('privilegierter Container: root im Container ist auch auf diesem Rechner root. Nur mit vertrauenswürdigem Inhalt starten.', 'privileged container: root in the container is also root on this computer. Start it only with trusted content.'))
     for k in c:
         if re.match(r'^(hostpci|usb)\d', k): print('  %s: %s' % (k, t('durchgereichte Geräte werden nicht übernommen', 'passed-through devices are not taken over')))
     return i
@@ -218,8 +231,8 @@ def promote(i, yes=''):   # yes: without question; the snaps up to the imported 
 
 def destroy(i, sure=''):   # sure: the number once more, instead of the question
     v = get(i); i = v['id']
-    if running(i): raise Stop(t('Die VM läuft, bitte zuerst stoppen.', 'The VM is running, please stop it first.'))
-    print('%d %s' % (i, v['name'])); d = [x for x in v['disks'].values() if re.match(r'^[^/@]+/(?:vm|media-studio/vms)/(vm|base)-\d+-[A-Za-z0-9-]+$', x)]
+    if running(i): raise Stop(t('Läuft noch, bitte zuerst stoppen.', 'Still running, please stop it first.'))
+    print('%d %s' % (i, v['name'])); d = [x for x in v['disks'].values() if re.match(r'^[^/@]+/(?:vm|media-studio/vms)/(vm|base|subvol|basevol)-\d+-[A-Za-z0-9-]+$', x)]
     for x in d: print('  ' + x)
     print(t('Gelöscht werden nur diese importierten Platten und die VM-Datei. Replikation, Snaps und das Original auf Proxmox bleiben.', 'Only these imported disks and the VM file are deleted. Replication, snaps and the original on Proxmox stay.'))
     if sure != str(i) and ask(t('Zum Bestätigen die VM-Nummer eingeben: ', 'Type the VM number to confirm: ')) != str(i): print(t('Abgebrochen.', 'Cancelled.')); return
@@ -249,9 +262,10 @@ def net_mac(o):
 
 def start(i, mode=''):
     v = get(i); i = v['id']
-    if running(i): raise Stop(t('Die VM läuft schon.', 'The VM is already running.'))
-    if not os.path.exists(QEMU): raise Stop(t('QEMU fehlt: cs-vm setup', 'QEMU is missing: cs-vm setup'))
-    if not os.path.exists('/dev/kvm'): raise Stop(t('Virtualisierung ist im BIOS/UEFI ausgeschaltet (VT-x oder AMD-V).', 'Virtualization is switched off in the BIOS/UEFI (VT-x or AMD-V).'))
+    if running(i): raise Stop(t('Läuft schon.', 'Is already running.'))
+    ct = is_ct(v['conf'])
+    if not os.path.exists(LXC if ct else QEMU): raise Stop(t('Die Programme dafür fehlen: cs-vm setup %d', 'The programs for it are missing: cs-vm setup %d') % i)
+    if not ct and not os.path.exists('/dev/kvm'): raise Stop(t('Virtualisierung ist im BIOS/UEFI ausgeschaltet (VT-x oder AMD-V).', 'Virtualization is switched off in the BIOS/UEFI (VT-x or AMD-V).'))
     if mode not in ('moved', 'copied', 'test'):
         print(t('Wurde die VM verschoben oder kopiert?', 'Was the VM moved or copied?'))
         print(t('  1) Test:       eigenes NAT-Netz mit Internet, kein Kontakt zum LAN, das Original darf laufen', '  1) test:    own NAT network with internet, no contact to the LAN, the original may run'))
@@ -264,15 +278,20 @@ def start(i, mode=''):
         if s: raise Stop(t('Das Original antwortet im Netz: ', 'The original answers in the network: ') + ', '.join('%s %s' % x for x in s) + t('. Bitte auf Proxmox herunterfahren oder "Test"/"kopiert" wählen.', '. Please shut it down on Proxmox or choose "test"/"copied".'))
     if mode == 'copied':
         for k in nets(v): v['macs'].setdefault(k, 'BC:24:11:' + ':'.join('%02X' % random.randrange(256) for _ in range(3)))
+    if ct and mode != 'test':   # a static IP is inside of the container: never twice in the network
+        for o in nets(v).values():
+            a = o[1].get('ip', '').split('/')[0]
+            if re.fullmatch(r'[\d.]+', a) and subprocess.run(['ping', '-c1', '-W1', '-n', '-q', a], capture_output=True).returncode == 0: raise Stop(t('Die feste IP %s des Containers antwortet schon im Netz. Bitte das Original ausschalten oder als "Test" starten.', 'The static IP %s of the container answers in the network already. Please switch off the original or start it as "test".') % a)
     v['mode'] = mode; save(v); mem = int(re.sub(r'\D', '', v['conf'].get('memory', '512')) or 512)
     free = int(re.search(r'MemAvailable:\s+(\d+)', open('/proc/meminfo').read())[1]) // 1024
-    if free < mem + 256: raise Stop(t('Zu wenig freier Arbeitsspeicher: %d MB frei, die VM braucht %d MB. Ändern in %s/%d.conf, Zeile memory.', 'Not enough free memory: %d MB free, the VM needs %d MB. Change it in %s/%d.conf, line memory.') % (free, mem, v['dir'], i))
-    cmd, notes, _ = command(v)
+    if not ct and free < mem + 256: raise Stop(t('Zu wenig freier Arbeitsspeicher: %d MB frei, die VM braucht %d MB. Ändern in %s/%d.conf, Zeile memory.', 'Not enough free memory: %d MB free, the VM needs %d MB. Change it in %s/%d.conf, line memory.') % (free, mem, v['dir'], i))
+    if ct: cmd, notes = ct_conf(v); mode == 'test' and ct_net()
+    else: cmd, notes, _ = command(v)
     for n in notes: print('  ' + n)
     subprocess.run(['systemctl', 'reset-failed', 'cs-vm@%d' % i], capture_output=True)
     subprocess.run(['systemctl', 'start', 'cs-vm@%d' % i]); time.sleep(3)
     if not running(i): raise Stop(t('Start fehlgeschlagen:\n', 'Start failed:\n') + '\n'.join(out('journalctl', '-u', 'cs-vm@%d' % i, '-n', '12', '-o', 'cat', '--no-pager').splitlines()[-12:]))
-    print(t('VM %d läuft. Bildschirm: cs-vm view %d', 'VM %d is running. Screen: cs-vm view %d') % (i, i))
+    print(t('Container %d läuft. Terminal: cs-vm shell %d', 'Container %d is running. Terminal: cs-vm shell %d') % (i, i) if ct else t('VM %d läuft. Bildschirm: cs-vm view %d', 'VM %d is running. Screen: cs-vm view %d') % (i, i))
 
 V2 = 'qemu64,+pni,+popcnt,+sse4.1,+sse4.2,+ssse3'
 CPU = {'x86-64-v2': V2, 'x86-64-v2-AES': V2 + ',+aes', 'x86-64-v3': V2 + ',+aes,+abm,+avx,+avx2,+bmi1,+bmi2,+f16c,+fma,+movbe,+xsave'}
@@ -280,7 +299,7 @@ def command(v):   # QEMU command line with the same devices and PCI addresses as
     c = v['conf']; i = v['id']; notes = []; pre = []; fds = []; win = c.get('ostype', '').startswith(('w', 'win'))
     m = c.get('machine', 'pc').split(',')[0]; m = re.sub(r'\+pve\d+$', '', opts(m)[1].get('type', m)); q35 = 'q35' in m
     if m not in out(QEMU, '-machine', 'help').split(): notes.append('machine %s -> %s' % (m, 'q35' if q35 else 'pc')); m = 'q35' if q35 else 'pc'
-    a = [QEMU, '-name', '%s,debug-threads=on' % re.sub(r'[^\w.-]', '_', v['name']), '-nodefaults', '-no-user-config', '-qmp', 'unix:%s/%d.qmp,server=on,wait=off' % (RUN, i), '-vnc', '127.0.0.1:%d' % (i % 1000)]
+    a = [QEMU, '-name', '%s,debug-threads=on' % re.sub(r'[^\w.-]', '_', v['name']), '-nodefaults', '-no-user-config', '-qmp', 'unix:%s/%d.qmp,server=on,wait=off' % (RUN, i), '-vnc', 'unix:%s/%d.vnc' % (RUN, i)]
     mo = 'type=%s,accel=kvm' % m + ('' if c.get('ostype', 'other') in ('other', 'solaris') else ',hpet=off')
     # CPU, memory, identity
     n, o = opts(c.get('cpu', 'kvm64')); n = (n or o.get('cputype', 'kvm64')).replace('custom-', ''); s = CPU.get(n, n) + ',+kvm_pv_eoi,+kvm_pv_unhalt'
@@ -372,12 +391,64 @@ def command(v):   # QEMU command line with the same devices and PCI addresses as
         a += shlex.split(c['args'])   # own QEMU options of the VM, last: they win
     return a, notes, (pre, fds)
 
+# ------------------------------------------------------------ containers
+def ct_conf(v):   # settings for lxc-start, made new at every start -> file, notes
+    c = v['conf']; i = v['id']; notes = []; un = c.get('unprivileged') == '1'; fe = opts(c.get('features', ''))[1]; L = '/usr/share/lxc/config/'
+    r = ['lxc.include = ' + L + 'common.conf'] + (['lxc.include = ' + L + 'userns.conf'] if un else [])
+    if fe.get('nesting') == '1': r += ['lxc.include = ' + L + 'nesting.conf', 'lxc.apparmor.allow_nesting = 1']
+    r += ['lxc.apparmor.profile = generated', 'lxc.arch = ' + c.get('arch', 'amd64'), 'lxc.uts.name = ' + re.sub(r'[^\w.-]', '-', c.get('hostname', 'ct%d' % i)), 'lxc.rootfs.path = dir:' + mount(v['disks']['rootfs'])]
+    for k in sorted(v['disks']):
+        o = opts(c.get(k, ''))[1]
+        if k != 'rootfs' and re.fullmatch(r'/[^\s\0]*', o.get('mp', '')): r.append('lxc.mount.entry = %s %s none bind,create=dir%s 0 0' % (mount(v['disks'][k]), o['mp'].strip('/'), ',ro' if o.get('ro') == '1' else ''))
+    if un: r += ['lxc.idmap = %s 0 100000 65536' % x for x in 'ug']
+    n = int(re.sub(r'\D', '', c.get('memory', '512')) or 512); w = int(re.sub(r'\D', '', c.get('swap', '512')) or 0); r += ['lxc.cgroup2.memory.max = %dM' % n, 'lxc.cgroup2.memory.swap.max = %dM' % w]
+    if c.get('cores', '').isdigit(): r.append('lxc.cgroup2.cpu.max = %d 100000' % (int(c['cores']) * 100000))
+    for k, (_, o) in sorted(nets(v).items()):
+        nr = int(k[3:]); mac = net_mac(o)[1]; mac = v['macs'].get(k, mac) if v['mode'] == 'copied' else mac; p = 'lxc.net.%d.' % nr; br = o.get('bridge', 'vmbr0')
+        if v['mode'] == 'test':
+            r += [p + 'type = veth', p + 'link = lxcbr0']
+            if o.get('ip', 'dhcp') not in ('dhcp', 'manual'): notes.append(t('Netz: der Container hat eine feste IP, im Testnetz ist er damit ohne Verbindung.', 'Network: the container has a static IP, it has no connection in the test network.'))
+        elif os.path.isdir('/sys/class/net/%s/bridge' % br): r += [p + 'type = veth', p + 'link = ' + br]
+        else:
+            q = lan()
+            if not q: raise Stop(t('Keine Netzwerkkarte mit Verbindung gefunden.', 'No network card with a link found.'))
+            if os.path.isdir('/sys/class/net/%s/wireless' % q): raise Stop(t('Über WLAN geht nur die Art "Test".', 'Over wireless only "test" is possible.'))
+            r += [p + 'type = macvlan', p + 'macvlan.mode = bridge', p + 'link = ' + q]
+            if nr == 0: notes.append(t('Netz: %s über %s. Der Container und dieser Rechner sehen sich dabei gegenseitig nicht. Abhilfe: cs-vm bridge', 'Network: %s over %s. The container and this computer do not see each other. Remedy: cs-vm bridge') % (br, q))
+        r += [p + 'flags = up', p + 'name = ' + re.sub(r'\W', '', o.get('name', 'eth%d' % nr))] + ([p + 'hwaddr = ' + mac] if mac else [])
+    f = '%s/%d.lxc' % (RUN, i); open(f, 'w').write('\n'.join(r) + '\n'); return [LXC, '-F', '-n', 'cs-%d' % i, '-f', f], notes
+def mount(n):
+    subprocess.run(['zfs', 'mount', n], capture_output=True); m = out('zfs', 'get', '-H', '-o', 'value', 'mountpoint', n).strip()
+    if not os.path.isdir(m + '/') or not os.path.ismount(m): raise Stop(t('Nicht eingehängt: ', 'Not mounted: ') + n)
+    return m
+def ct_net():   # network for tests: own addresses, internet over NAT; Docker has to let it pass
+    subprocess.run(['systemctl', 'start', 'lxc-net'], capture_output=True)
+    if not os.path.isdir('/sys/class/net/lxcbr0'): raise Stop(t('Das Testnetz lxcbr0 startet nicht: journalctl -u lxc-net', 'The test network lxcbr0 does not start: journalctl -u lxc-net'))
+    if shutil.which('iptables') and not subprocess.run(['iptables', '-n', '-L', 'DOCKER-USER'], capture_output=True).returncode:
+        for x in ('-i', '-o'):
+            if subprocess.run(['iptables', '-C', 'DOCKER-USER', x, 'lxcbr0', '-j', 'ACCEPT'], capture_output=True).returncode: subprocess.run(['iptables', '-I', 'DOCKER-USER', x, 'lxcbr0', '-j', 'ACCEPT'])
+def shell(i):
+    v = get(i)
+    if not is_ct(v['conf']): raise Stop(t('Ein Terminal gibt es nur bei Containern, bei VMs: cs-vm view', 'A terminal is only for containers, for VMs: cs-vm view'))
+    if not running(v['id']): raise Stop(t('Der Container ist aus.', 'The container is off.'))
+    os.execv('/usr/bin/lxc-attach', ['lxc-attach', '-n', 'cs-%d' % v['id'], '--clear-env', '-v', 'TERM=' + os.environ.get('TERM', 'xterm'), '-v', 'HOME=/root', '--', '/bin/sh', '-c', 'cd; command -v bash >/dev/null && exec bash -l || exec sh -l'])
+def sock(i):   # the socket of the screen belongs to the user of the desktop
+    f = '%s/%s.vnc' % (RUN, i)
+    if is_ct(get(i)['conf']): return
+    for _ in range(100):
+        if os.path.exists(f): os.chown(f, 1000, 1000); os.chmod(f, 0o600); return
+        time.sleep(0.1)
+
 def clean(i):
     for l in os.listdir('/sys/class/net'):
         if l.startswith('csv%dn' % i): subprocess.run(['ip', 'link', 'del', l], capture_output=True)
     for f in glob.glob('%s/%d.*' % (RUN, i)): os.remove(f)
 def run(i):   # started by cs-vm@<id>.service
-    v = get(i); clean(v['id']); a, _, (pre, fds) = command(v)
+    v = get(i); clean(v['id'])
+    if is_ct(v['conf']):
+        if v['mode'] == 'test': ct_net()
+        a, _ = ct_conf(v); os.umask(0o022); os.execv(a[0], a)
+    a, _, (pre, fds) = command(v)
     for x in pre: sh(*x)
     for n, dv in fds:
         f = os.open('/dev/tap' + open('/sys/class/net/%s/ifindex' % dv).read().strip(), os.O_RDWR); os.dup2(f, n); os.set_inheritable(n, True)
@@ -386,6 +457,7 @@ def qmp(i, cmd):
     s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect('%s/%d.qmp' % (RUN, i)); f = s.makefile('rw'); f.readline()
     for x in ('qmp_capabilities', cmd): f.write(json.dumps({'execute': x}) + '\n'); f.flush(); f.readline()
 def down(i, wait=90):
+    if is_ct(get(i)['conf']): subprocess.run(['lxc-stop', '-n', 'cs-%d' % i, '--nokill', '-t', str(wait)], capture_output=True); return
     try: qmp(i, 'system_powerdown')
     except OSError: return
     for n in range(wait):
@@ -396,28 +468,45 @@ def down(i, wait=90):
         time.sleep(1)
 def stop(i):
     v = get(i); i = v['id']
-    if not running(i): print(t('Die VM ist aus.', 'The VM is off.')); return
-    print(t('Die VM wird heruntergefahren (bis 90 s) ...', 'The VM is shutting down (up to 90 s) ...')); down(i); time.sleep(1)
-    if not running(i): print(t('Die VM ist aus.', 'The VM is off.')); return
-    raise Stop(t('Die VM reagiert nicht. Hart ausschalten: cs-vm kill %d', 'The VM does not react. Switch it off hard: cs-vm kill %d') % i)
+    if not running(i): print(t('Ist aus.', 'Is off.')); return
+    print(t('Wird heruntergefahren (bis 90 s) ...', 'Is shutting down (up to 90 s) ...')); down(i); time.sleep(1)
+    if not running(i): print(t('Ist aus.', 'Is off.')); return
+    raise Stop(t('Keine Reaktion. Hart ausschalten: cs-vm kill %d', 'No reaction. Switch it off hard: cs-vm kill %d') % i)
 def restart(i):
     v = get(i); stop(i); start(i, v['mode'] or 'test')
 def kill(i):
-    i = get(i)['id']
-    try: qmp(i, 'quit')
-    except OSError: pass
-    time.sleep(1); subprocess.run(['systemctl', 'kill', '-s', 'KILL', 'cs-vm@%d' % i], capture_output=True); print(t('Die VM ist aus.', 'The VM is off.'))
+    v = get(i); i = v['id']
+    if is_ct(v['conf']): subprocess.run(['lxc-stop', '-n', 'cs-%d' % i, '-k'], capture_output=True)
+    else:
+        try: qmp(i, 'quit')
+        except OSError: pass
+    time.sleep(1); subprocess.run(['systemctl', 'kill', '-s', 'KILL', 'cs-vm@%d' % i], capture_output=True); print(t('Ist aus.', 'Is off.'))
 def view(i):
-    i = get(i)['id']; u = os.environ.get('SUDO_USER') or out('id', '-nu', '1000').strip(); h = os.path.expanduser('~' + u)
-    if not running(i): raise Stop(t('Die VM ist aus.', 'The VM is off.'))
-    subprocess.Popen(['runuser', '-u', u, '--', 'env', 'DISPLAY=:0', 'XAUTHORITY=%s/.Xauthority' % h, 'xtigervncviewer', '-SecurityTypes', 'None', '-Shared', '127.0.0.1:%d' % (5900 + i % 1000)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    v = get(i); i = v['id']
+    if is_ct(v['conf']): return shell(i)
+    u = os.environ.get('SUDO_USER') or out('id', '-nu', '1000').strip(); h = os.path.expanduser('~' + u)
+    if not running(i): raise Stop(t('Ist aus.', 'Is off.'))
+    subprocess.Popen(['runuser', '-u', u, '--', 'env', 'DISPLAY=:0', 'XAUTHORITY=%s/.Xauthority' % h, 'xtigervncviewer', '-SecurityTypes', 'None', '-Shared', '%s/%d.vnc' % (RUN, i)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 def auto(i, want=''):   # start together with the computer
     v = get(i); u = 'cs-vm@%d' % v['id']; on = subprocess.run(['systemctl', '-q', 'is-enabled', u], capture_output=True).returncode == 0
     if want == ('on' if on else 'off'): return
     if not on and not v['mode']: raise Stop(t('Bitte die VM zuerst einmal starten (Test, verschoben oder kopiert).', 'Please start the VM once first (test, moved or copied).'))
     sh('systemctl', 'disable' if on else 'enable', u); print('%d: %s' % (v['id'], t('Start mit dem Rechner ', 'start with the computer ') + (t('aus', 'off') if on else t('an', 'on'))))
-def setup():
+def kinds(a):   # vm, ct or numbers -> which programs are needed
+    if not a: return {'vm'}
+    v = vms(); return {x if x in ('vm', 'ct') else 'ct' if int(x) in v and is_ct(conf_read(open('%s/%d.conf' % (v[int(x)]['dir'], int(x))).read())) else 'vm' for x in a}
+def ready(*a): return 0 if all(os.path.exists(LXC if k == 'ct' else QEMU) for k in kinds(a)) else 1
+def setup(*a):
+    k = kinds(a)
+    if 'ct' in k: setup_ct()
+    if 'vm' in k: setup_vm()
+def setup_ct():   # nothing of it runs all the time: containers are services of cs-vm, the test network starts with the first test
+    e = dict(os.environ, DEBIAN_FRONTEND='noninteractive'); subprocess.run(['apt-get', '-q', 'update'], env=e, stdout=subprocess.DEVNULL)
+    r = subprocess.run(['apt-get', '-q', '-o', 'DPkg::Lock::Timeout=300', '-o', 'Dpkg::Use-Pty=0', 'install', '-y', '--no-install-recommends', 'lxc', 'dnsmasq-base', 'apparmor'], env=e).returncode; subprocess.run(['apt-get', 'clean'])
+    if r: raise Stop(t('Fehler bei der Installation.', 'Installation failed.'))
+    subprocess.run(['systemctl', 'disable', '--now', 'lxc.service', 'lxc-net.service', 'lxc-monitord.service'], capture_output=True); subprocess.run(['systemctl', 'start', 'apparmor'], capture_output=True); print(t('LXC ist eingerichtet.', 'LXC is set up.'))
+def setup_vm():
     # QEMU from backports: knows the machine types of present Proxmox versions. TPM emulator (only this) from Debian 14: the version of Debian 13 cannot read the TPM state of Proxmox 9
     open('/etc/apt/sources.list.d/cs-vm.list', 'w').write('deb http://deb.debian.org/debian forky main\n')
     open('/etc/apt/preferences.d/cs-vm', 'w').write('Package: *\nPin: release n=forky\nPin-Priority: -10\n\nPackage: src:swtpm src:libtpms\nPin: release n=forky\nPin-Priority: 990\n')
@@ -440,9 +529,8 @@ def bridge():
     sh('nmcli', 'con', 'mod', c, 'connection.autoconnect', 'no'); subprocess.run(['nmcli', 'con', 'up', 'vmbr0-' + p], capture_output=True); subprocess.run(['nmcli', 'con', 'up', 'vmbr0'], capture_output=True); time.sleep(4); print(out('ip', '-4', '-br', 'addr', 'show', 'vmbr0'))
 def menu():
     while True:
-        print('\n' + t('Virtuelle Maschinen (von Proxmox übernommen)', 'Virtual machines (taken over from Proxmox)')); lst(); print()
-        if not os.path.exists(QEMU): print(t('  QEMU ist noch nicht installiert: Punkt 7', '  QEMU is not installed yet: item 7'))
-        print(t('  1) aus Replikation importieren   4) Bildschirm             7) QEMU installieren (40 MB)', '  1) import from replication   4) screen                 7) install QEMU (40 MB)'))
+        print('\n' + t('Virtuelle Maschinen und LXC-Container (von Proxmox übernommen)', 'Virtual machines and LXC containers (taken over from Proxmox)')); lst(); print()
+        print(t('  1) aus Replikation importieren   4) Bildschirm, Terminal   7) QEMU laden (40 MB)', '  1) import from replication   4) screen, terminal       7) load QEMU (40 MB)'))
         print(t('  2) starten                       5) löschen (destroy)     8) Netzwerkbrücke vmbr0 anlegen', '  2) start                     5) destroy                8) create network bridge vmbr0'))
         print(t('  3) stoppen                       6) hart ausschalten       9) mit dem Rechner starten an/aus', '  3) stop                      6) switch off hard        9) start with the computer on/off'))
         print(t(' 10) endgültig übernehmen (promote): VM von der Replikation lösen', ' 10) take over for good (promote): detach the VM from the replication'))
@@ -459,10 +547,10 @@ def menu():
 
 def main():
     a = sys.argv[1:]; c = a[0] if a else 'menu'
-    f = {'menu': menu, 'list': lst, 'status': status, 'import': imp, 'start': start, 'stop': stop, 'restart': restart, 'kill': kill, 'json': js, 'sources': sources, 'view': view, 'destroy': destroy, 'setup': setup, 'auto': auto, 'promote': promote, 'bridge': bridge, '_run': run, '_down': lambda i: down(int(i)), '_clean': lambda i: clean(int(i)),
-         'show': lambda i: print(' \\\n  '.join(command(get(i))[0]).replace(' \\\n  -', '\n-'))}.get(c)
-    if not f: print(''.join(open(sys.argv[0]).readlines()[1:9])); return 1
-    try: f(*a[1:])
+    f = {'menu': menu, 'list': lst, 'status': status, 'import': imp, 'start': start, 'stop': stop, 'restart': restart, 'kill': kill, 'json': js, 'sources': sources, 'view': view, 'shell': shell, 'ready': ready, 'destroy': destroy, 'setup': setup, 'auto': auto, 'promote': promote, 'bridge': bridge, '_run': run, '_down': lambda i: down(int(i)), '_clean': lambda i: clean(int(i)), '_sock': sock,
+         'show': lambda i: print(open(ct_conf(get(i))[0][-1]).read() if is_ct(get(i)['conf']) else ' \\\n  '.join(command(get(i))[0]).replace(' \\\n  -', '\n-'))}.get(c)
+    if not f: print(''.join(open(sys.argv[0]).readlines()[1:10])); return 1
+    try: return f(*a[1:]) if c == 'ready' else f(*a[1:]) and None
     except Stop as e: print('! ' + str(e)); return 1
     except KeyboardInterrupt: print()
 if __name__ == '__main__': sys.exit(main())

@@ -75,9 +75,17 @@ func window() error {
 		return errors.New(t("ohne Administratorrechte geht es nicht", "it does not work without administrator rights"))
 	}
 	url = strings.TrimSpace(url)
-	b := exec.Command("/usr/lib/cs-iso/studio-imager-window", url) // Firefox without address bar
+	b := exec.Command("/usr/lib/cs-iso/studio-imager-window", "studio-imager", "1020", "900") // Firefox without address bar
+	b.Env = append(os.Environ(), "CS_URL="+url)                                               // not as an argument: other users can read those, and it contains the key
 	if _, err := os.Stat(b.Path); err != nil {
-		b = exec.Command("xdg-open", url)
+		p, err := os.CreateTemp(os.Getenv("XDG_RUNTIME_DIR"), "studio-imager-*.html") // private file that leads to the address
+		if err != nil {
+			return err
+		}
+		defer os.Remove(p.Name())
+		fmt.Fprintf(p, `<!DOCTYPE html><meta http-equiv="refresh" content="0;url=%s">`, url)
+		p.Close()
+		b = exec.Command("xdg-open", p.Name())
 		b.Run()
 		fmt.Println(url)
 		ask("Mit Enter beenden ", "Press Enter to quit ")

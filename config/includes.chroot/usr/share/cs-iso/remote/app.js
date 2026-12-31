@@ -31,7 +31,7 @@ function card(id, name, use, text, more) {
   if (id === 'sunshine' && !x.installed) c.append(btn(t('Installieren', 'Install'), () => { message(''); api('start', { action: 'install', id }).then(() => { seen = false; job(); }).catch(e => message(e.message, true)); }, 'go', !!busy || !!(J && J.running)));
   else c.append(el('button', { type: 'button', role: 'switch', class: 'sw' + (busy === id ? ' busy' : ''), 'aria-checked': String(x.on), 'aria-label': name, disabled: !!busy, onclick: () => toggle(id) }));
   if (J && J.running && id === 'sunshine') c.append(el('div', { class: 'job', 'aria-live': 'polite' }, el('div', { class: 'bar' }, el('div', { id: 'fill' })), el('small', { id: 'line' })));
-  else if (x.on) c.append(el('div', { class: 'more' }, ...more()));
+  else if (x.on) c.append(...closed(id), el('div', { class: 'more' }, ...more()));
   return c;
 }
 function web() {
@@ -41,9 +41,24 @@ function web() {
   if (!on) return c;
   c.append(el('div', { class: 'more' }, ...[
     ...(w.team ? line('cs-team', el('code', {}, u + ':9004/')) : []),
-    ...(w.team ? line(t('ArtCraft-Web-Apps', 'ArtCraft web apps'), w.apps.length ? w.apps.map(a => a.name).join(', ') : t('noch nicht geladen: mediastudio-config, Punkt 15', 'not loaded yet: mediastudio-config, item 15')) : []),
+    ...(w.team ? line(t('ArtCraft-Web-Apps', 'ArtCraft web apps'), w.apps.length ? w.apps.map(a => a.name).join(', ') : t('noch nicht geladen: Add-ons & Updates', 'not loaded yet: Add-ons & Updates')) : []),
     ...(w.team && w.apps.length ? line(t('Direkt öffnen, Beispiel', 'Open directly, example'), el('code', {}, u + w.port + '/webcraft/' + (w.apps.find(a => a.id === 'wordcraft') || w.apps[0]).id + '/')) : []),
     ...(w.napp ? line('napp-it cs', el('code', {}, u + '/')) : [])]));
+  return c;
+}
+const closed = id => S.firewall.on ? S.firewall.services.filter(s => s.blocked && (s.id === id || id === 'team' && s.id === 'smb')).map(s => el('small', { class: 'shut' }, s.name + t(' ist in der Firewall gesperrt', ' is blocked in the firewall'))) : [];
+async function block(s) {
+  const via = S.session === s.id, x = s.id === 'smb' ? (S.team.links ? links(S.team.links) + t('. Laufende Schreibvorgänge brechen ab, bitte dort erst speichern. ', '. Writing is interrupted, please save there first. ') : '') + (S.firewall.rdma ? t('SMB Direct (RDMA) geht an jeder Firewall vorbei und wird deshalb in cs-team mit ausgeschaltet. cs-team startet dafür kurz neu, auch die Web-Apps sind einige Sekunden weg.', 'SMB Direct (RDMA) passes by every firewall, so it is switched off in cs-team too. cs-team restarts for that, the web apps are gone for some seconds too.') : '')
+    : ['ssh', 'rdp', 'sunshine'].includes(s.id) ? t('Wer gerade darüber verbunden ist, wird sofort getrennt. Freigeben geht dann nur an diesem Rechner oder über einen anderen Zugang.', 'Whoever is connected over it is cut off at once. You can allow it again only on this computer or over another access.')
+    : s.id === 'cluster' ? t('Andere napp-it Server erreichen diesen Rechner dann nicht mehr: keine Verwaltung und keine Replikation von dort aus.', 'Other napp-it servers cannot reach this computer any more: no management and no replication from there.') : '';
+  if (!s.blocked && x && !await ask(via ? t('Sie sind gerade über ' + s.name + ' verbunden', 'You are connected over ' + s.name + ' now') : s.name + t(' sperren?', ': block?'), x, t('Sperren', 'Block'))) return;
+  act('firewall', 'firewall', { do: s.blocked ? 'allow' : 'block', id: s.id });
+}
+function firewall() {
+  const f = S.firewall, c = el('article', { id: 'a-firewall' }, el('img', { src: 'firewall.svg', alt: '' }), el('h3', {}, 'Firewall'),
+    el('div', {}, el('p', {}, el('b', { class: 'use' }, t('Einzelne Dienste für eine Weile sperren', 'Block single services for a while')), t('Ein gesperrter Dienst läuft weiter, ist aber nur noch an diesem Rechner erreichbar. Das gilt auch nach einem Neustart.', 'A blocked service keeps running, but can only be used on this computer. This also holds after a restart.'))),
+    el('button', { type: 'button', role: 'switch', class: 'sw' + (busy === 'firewall' ? ' busy' : ''), 'aria-checked': String(f.on), 'aria-label': 'Firewall', disabled: !!busy, onclick: () => act('firewall', 'firewall', { do: f.on ? 'off' : 'on' }) }));
+  if (f.on) c.append(el('div', { class: 'more' }, ...f.services.map(s => el('div', { class: 'row wide' }, el('b', {}, s.name, ' ', el('small', {}, 'Port ' + s.ports.join(', ') + (s.on ? '' : t(', läuft nicht', ', not running')))), s.blocked && el('span', { class: 'shut' }, t('Gesperrt', 'Blocked')), el('button', { type: 'button', disabled: !!busy, onclick: () => block(s) }, s.blocked ? t('Freigeben', 'Allow') : t('Sperren', 'Block'))))));
   return c;
 }
 const links = n => n === 1 ? t('1 offene Verbindung', '1 open connection') : n + t(' offene Verbindungen', ' open connections');
@@ -83,7 +98,7 @@ function draw() {
       () => [...line(t('SMB-Server', 'SMB server'), S.team.smb ? t('An, ', 'On, ') + links(S.team.links) : t('Aus', 'Off')), ...(S.team.smb ? line(t('Im Explorer', 'In the Explorer'), el('code', {}, '\\\\' + ip)) : [])]),
     card('ssh', 'SSH', t('Verwalten im Terminal, Dateien kopieren', 'Administration in the terminal, copying files'), t('Für PuTTY, WinSCP oder das Terminal.', 'For PuTTY, WinSCP or the terminal.'), () => [...line(t('Befehl', 'Command'), el('code', {}, 'ssh ' + S.user + '@' + ip)), ...line(t('Passwort', 'Password'), pass()), root('ssh')]),
     card('rdp', t('Remotedesktop', 'Remote desktop'), t('Verwalten mit Desktop, vom Windows-Laptop', 'Administration with a desktop, from a Windows laptop'), t('Öffnet einen eigenen Desktop, der Bildschirm hier bleibt frei. In Windows ist die App schon dabei.', 'Opens a desktop of its own, the screen here stays free. Windows has the app already.'), () => [...line('Computer', el('code', {}, ip)), ...line(t('Benutzer', 'User'), el('code', {}, S.user)), ...line(t('Passwort', 'Password'), pass()), root('rdp')]),
-    card('sunshine', 'Sunshine', t('Bild, Video und Ton bearbeiten', 'Editing pictures, video and sound'), t('Überträgt diesen Bildschirm flüssig mit Ton. Auf dem Laptop läuft dazu die kostenlose App Moonlight.', 'Sends this screen smoothly with sound. The free app Moonlight runs on the laptop.'), sunshine)].filter(Boolean));
+    card('sunshine', 'Sunshine', t('Bild, Video und Ton bearbeiten', 'Editing pictures, video and sound'), t('Überträgt diesen Bildschirm flüssig mit Ton. Auf dem Laptop läuft dazu die kostenlose App Moonlight.', 'Sends this screen smoothly with sound. The free app Moonlight runs on the laptop.'), sunshine), firewall()].filter(Boolean));
   progress();
 }
 function progress() {

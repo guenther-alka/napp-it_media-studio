@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """cs-vms: VM Launcher of napp-it @PROJECT@ (desktop icon; in the terminal: cs-vm or mediastudio-config, item 13)
-Shows the virtual machines imported from a Proxmox replication and Portainer. Runs as the user, changes are cs-vm with administrator rights.
+Shows the virtual machines and LXC containers imported from a Proxmox replication, and Portainer. Runs as the user, changes are cs-vm with administrator rights.
 Window and web server come from cs-addon."""
 import importlib.machinery, importlib.util, json, os, re, subprocess, sys
 l = importlib.machinery.SourceFileLoader('cs_addon', '/usr/sbin/cs-addon'); s = importlib.util.spec_from_loader('cs_addon', l); A = importlib.util.module_from_spec(s); sys.dont_write_bytecode = True; l.exec_module(A)
@@ -14,7 +14,7 @@ def as_root(*c):
     return x.stdout
 def overview():
     r = json.loads(A.out(*VM, 'json') or '{}'); a = A.addon('portainer'); p = A.state(a)
-    return dict(vms=r.get('vms', []), locked=r.get('locked', []), qemu=r.get('qemu', False), kvm=r.get('kvm', False), de=A.DE, live=A.live(), host=A.host(), ram=A.ram_mb(), portainer=dict(installed=p['installed'], on=p['running'], version=p['version'], port=a['port']))
+    return dict(vms=r.get('vms', []), locked=r.get('locked', []), qemu=r.get('qemu', False), lxc=r.get('lxc', False), kvm=r.get('kvm', False), de=A.DE, live=A.live(), host=A.host(), ram=A.ram_mb(), portainer=dict(installed=p['installed'], on=p['running'], version=p['version'], port=a['port']))
 def number(q):
     i = str(q.get('id'))
     if not re.fullmatch(r'\d{1,9}', i): raise Stop('id')
@@ -22,7 +22,7 @@ def number(q):
 def do(q):   # everything that takes time: progress in the window
     a = q.get('action'); T = dict(start=t('wird gestartet', 'is starting'), stop=t('wird heruntergefahren', 'is shutting down'), restart=t('wird neu gestartet', 'is restarting'), kill=t('wird ausgeschaltet', 'is being switched off'),
         promote=t('wird von der Replikation gelöst', 'is being detached from the replication'), destroy=t('wird gelöscht', 'is being deleted'))
-    if a == 'setup': A.run_job(t('QEMU wird eingerichtet', 'QEMU is being set up'), 'setup', 'QEMU', a, VM + ['setup'] + lang()); return
+    if a == 'setup': k = 'ct' if q.get('ct') else 'vm'; n = 'LXC' if k == 'ct' else 'QEMU'; A.run_job(n + ' ' + t('wird eingerichtet', 'is being set up'), 'setup-' + k, n, a, VM + ['setup', k] + lang()); return
     i = number(q); name = str(q.get('name', i))[:60]
     if a == 'import':
         s, how, pool = str(q.get('snap')), q.get('how'), str(q.get('pool') or '')
@@ -36,10 +36,12 @@ def auto(q): as_root('auto', number(q), 'on' if q.get('on') else 'off')
 def show_old(q): as_root('json')   # opens the list of VMs imported with an older version
 def sources(q): return json.loads(as_root('sources').strip().splitlines()[-1])
 def quiet(c): subprocess.Popen(c, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
-def view(q):   # screen of the VM: only on this computer
+def view(q):   # screen of the VM or terminal of the container: only on this computer
     v = [x for x in json.loads(A.out(*VM, 'json'))['vms'] if str(x['id']) == number(q)]
     if not v or not v[0]['on']: raise Stop(t('Die VM ist aus.', 'The VM is off.'))
-    quiet(['xtigervncviewer', '-SecurityTypes', 'None', '-Shared', '127.0.0.1:%d' % v[0]['port']])
+    i = v[0]['id']
+    if not v[0]['ct']: quiet(['xtigervncviewer', '-SecurityTypes', 'None', '-Shared', '/run/cs-vm/%d.vnc' % i]); return
+    quiet(['xfce4-terminal', '--disable-server', '--geometry=110x32', '--title=' + re.sub(r'[^\w. -]', '_', v[0]['name']), '-x'] + (['sudo', '-n'] if A.admin()[:1] == ['sudo'] else ['pkexec']) + VM + ['shell', str(i)] + lang())
 def addons(q): quiet(['/usr/sbin/cs-addon'])
 
 def main():

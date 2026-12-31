@@ -5,4 +5,4 @@ Name[de]=cs-team
 Exec=firefox-esr https://localhost:9004/
 Icon=/usr/share/cs-iso/icons/cs-team.svg
 Terminal=false
-Categories=Network;System;
+Categories=Network;

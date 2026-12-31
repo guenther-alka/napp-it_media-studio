@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=VM Launcher
-Comment=Virtual machines and Docker
-Comment[de]=Virtuelle Maschinen und Docker
+Comment=Virtual machines, LXC containers and Docker
+Comment[de]=Virtuelle Maschinen, LXC-Container und Docker
 Exec=/usr/sbin/cs-vms
 Icon=/usr/share/cs-iso/icons/cs-vms.svg
 Terminal=false

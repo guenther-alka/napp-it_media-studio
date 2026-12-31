@@ -31,7 +31,8 @@ function card(a) {
   if (a.installed) {
     foot.append(btn(t('Entfernen', 'Remove'), () => remove(a), 'quiet', off));
     if (a.newer) foot.append(btn(t('Aktualisieren', 'Update'), () => go('update', a), '', off));
-    if (a.running) foot.append(btn(t('Öffnen', 'Open'), () => open(a), a.newer ? '' : 'go'));
+    if (a.running && a.id !== 'nvidia') foot.append(btn(a.id === 'ollama' ? t('Modelle \u2026', 'Models \u2026') : t('Öffnen', 'Open'), () => open(a), a.newer ? '' : 'go'));
+    else if (a.id === 'nvidia') foot.append('');
     else foot.append(btn(t('Starten', 'Start'), () => go('start', a), 'go', off));
   } else foot.append(btn(t('Installieren', 'Install'), () => install(a), 'go', off));
   const c = el('article', { id: 'a-' + a.id }, el('img', { src: a.id + '.svg', alt: '' }),
@@ -111,7 +112,11 @@ async function install(a) {
       p(t('Achtung: Wer sich an Portainer anmelden kann, kann über Docker alles auf diesem Rechner tun, wie root. Nur im eigenen Netz benutzen.', 'Caution: whoever can sign in to Portainer can do everything on this computer through Docker, like root. Use it only in your own network.')));
     if (S.portainer) body.push(p(t('Vorhandene Einstellungen und Volumes werden übernommen: ', 'Existing settings and volumes are taken over: ') + S.portainer));
     else { const [s, l] = pools(t('Pool für Einstellungen und Volumes', 'Pool for settings and volumes')); body.push(l); sel = s; }
-  } else if (a.port) body.push(p(t('Der Server ist im ganzen Netz erreichbar. Bitte danach gleich öffnen und das Benutzerkonto anlegen.', 'The server can be reached in the whole network. Please open it right after that and create the user account.')));
+  } else if (a.id === 'ollama') {
+    const best = S.models.find(m => m.here) || S.models[0], [m, lm] = select(t('Modell', 'Model'), v => { const x = S.models.find(y => y.id === v); return (x.card ? t('Gedacht für eine NVIDIA-Karte mit ' + x.card + ' GB. ', 'Made for an NVIDIA card with ' + x.card + ' GB. ') : t('Zum Testen, läuft auch ohne extra Grafikkarte. ', 'For tests, runs without an extra graphics card too. ')) + (x.here ? t('Passt zu diesem Rechner.', 'Fits this computer.') : x.card > best.card ? t('Auf diesem Rechner sehr langsam oder nicht möglich.', 'Very slow or not possible on this computer.') : ''); }, S.models.map(x => [x.id, x.name + '  (' + x.gb + ' GB)']));
+    m.value = best.id; m.onchange(); const [s, l] = pools(t('Pool für die Modelle', 'Pool for the models')); body.push(p(t('Lokale Modelle antworten oft falsch, auch wenn es überzeugend klingt. Für wichtige Arbeit bleibt eine große Cloud-LLM die bessere Wahl (goose-config).', 'Local models often give wrong answers, even if they sound convincing. For important work a large cloud LLM stays the better choice (goose-config).')), lm, l); sel = s; o.model = () => m.value;
+  } else if (a.id === 'nvidia') body.push(p(S.card + '. ' + t('Der Treiber wird für diesen Kernel gebaut, das dauert einige Minuten. Bleibt der Bildschirm nach dem Neustart schwarz, führt das Boot Environment von vorher zurück.', 'The driver is built for this kernel, this takes some minutes. If the screen stays black after the restart, the boot environment made before brings you back.')));
+  else if (a.port) body.push(p(t('Der Server ist im ganzen Netz erreichbar. Bitte danach gleich öffnen und das Benutzerkonto anlegen.', 'The server can be reached in the whole network. Please open it right after that and create the user account.')));
   if (a.id === 'immich') {
     let l; const [ai, la] = select(t('Ausstattung', 'Features'), v => v ? t('Zusätzlich Gesichter und Suche nach Bildinhalt. 4 GB mehr, 8 GB RAM empfohlen.', 'Also faces and search by content. 4 GB more, 8 GB RAM recommended.') : t('Handy-Backup, Zeitachse, Alben und Karte.', 'Phone backup, timeline, albums and map.'), [['', t('Light, ohne KI', 'Light, without AI')], ['1', t('Mit KI', 'With AI')]]);
     body.push(la); let pool, media;
@@ -124,11 +129,13 @@ async function install(a) {
     o.ai = !!ai.value; if (pool) o.pool = pool.value; if (media && media.value) o.media = media.value;
   } else if (body.length && !await ask(a.name + t(' installieren?', ': install?'), body, t('Installieren', 'Install'))) return;
   if (sel) o.pool = sel.value;
+  if (typeof o.model === 'function') o.model = o.model();
   start(o);
 }
 async function remove(a) {
   const s = a.id === 'immich' ? t('Fotos, Datenbank und Einstellungen bleiben auf dem Pool: ', 'Photos, database and settings stay on the pool: ') + a.data
     : a.id === 'portainer' ? t('Ihre Docker-Dienste laufen weiter, Einstellungen und Volumes bleiben auf dem Pool.', 'Your Docker services keep running, settings and volumes stay on the pool.')
+    : a.id === 'ollama' ? t('Ollama und alle geladenen Modelle werden gelöscht. Goose braucht danach ein anderes Modell.', 'Ollama and all loaded models are deleted. Goose needs another model after that.')
     : a.id === 'jellyfin' ? t('Die Einstellungen von Jellyfin werden gelöscht, Ihre Filme und Ordner bleiben.', 'The settings of Jellyfin are deleted, your films and folders stay.') : t('Ihre Dateien und Projekte bleiben.', 'Your files and projects stay.');
   if (await ask(a.name + t(' entfernen?', ': remove?'), [p(s)], t('Entfernen', 'Remove'), 'danger')) start({ action: 'remove', id: a.id });
 }

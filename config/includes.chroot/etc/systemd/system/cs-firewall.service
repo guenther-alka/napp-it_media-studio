@@ -1,0 +1,13 @@
+[Unit]
+Description=blocked services of napp-it @PROJECT@ (cs-firewall, icon Remote Access)
+ConditionPathExists=/etc/cs-firewall.json
+After=local-fs.target
+Before=network.target docker.service cs-team-start.service ssh.service xrdp.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/cs-firewall apply
+
+[Install]
+WantedBy=multi-user.target

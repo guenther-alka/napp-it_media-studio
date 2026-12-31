@@ -21,9 +21,9 @@ function el(tag, attr, ...kids) {   // text is never read as HTML
 const btn = (text, f, cls, off) => el('button', { type: 'button', class: cls, disabled: off, onclick: f }, text), p = (...s) => el('p', {}, ...s);
 function message(s, err) { const m = $('msg'); m.textContent = s || ''; m.hidden = !s; m.className = err ? 'err' : ''; if (s) m.scrollIntoView({ block: 'nearest' }); }
 const fail = e => message(e.message, true);
-const MODE = () => ({ test: [t('Test', 'Test'), t('Eigenes Netz mit Internet, kein Kontakt zum LAN. Das Original darf laufen.', 'Own network with internet, no contact to the LAN. The original may run.')],
+const MODE = () => ({ test: [t('Test', 'Test'), t('Eigenes Netz mit Internet, aus dem LAN nicht erreichbar. Das Original darf laufen.', 'Own network with internet, cannot be reached from the LAN. The original may run.')],
   moved: [t('Verschoben', 'Moved'), t('Gleiche MAC-Adresse und IP wie das Original. Das Original muss aus sein.', 'Same MAC address and IP as the original. The original must be off.')],
-  copied: [t('Kopiert', 'Copied'), t('Neue MAC-Adresse, neue IP per DHCP. Eine feste IP bitte in der VM ändern.', 'New MAC address, new IP by DHCP. Please change a static IP inside the VM.')] });
+  copied: [t('Kopiert', 'Copied'), t('Neue MAC-Adresse, neue IP per DHCP. Eine feste IP bitte innen ändern.', 'New MAC address, new IP by DHCP. Please change a static IP inside.')] });
 const gb = mb => (mb / 1024).toLocaleString(t('de', 'en'), { maximumFractionDigits: 1 }) + ' GB';
 const when = s => new Date(s * 1000).toLocaleString(t('de', 'en'), { dateStyle: 'medium', timeStyle: 'short' });
 function ask(title, body, yes, cls) {
@@ -42,9 +42,9 @@ async function start(v, choose) {
   if (await ask(t('Wie soll ' + v.name + ' starten?', 'How should ' + v.name + ' start?'), Object.entries(MODE()).map(([k, [a, b]]) => choice('mode', k, a, b, k === (v.mode || 'test'))), t('Starten', 'Start'))) act(v, 'start', { mode: picked('mode') });
 }
 async function sure(v, action) {
-  const x = { kill: [t(v.name + ' hart ausschalten?', 'Switch off ' + v.name + ' hard?'), t('Wie Stecker ziehen. Nicht gespeicherte Daten in der VM gehen verloren.', 'Like pulling the plug. Unsaved data in the VM are lost.'), t('Ausschalten', 'Switch off')],
+  const x = { kill: [t(v.name + ' hart ausschalten?', 'Switch off ' + v.name + ' hard?'), t('Wie Stecker ziehen. Nicht gespeicherte Daten darin gehen verloren.', 'Like pulling the plug. Unsaved data in it are lost.'), t('Ausschalten', 'Switch off')],
     destroy: [t(v.name + ' löschen?', 'Delete ' + v.name + '?'), t('Gelöscht werden die importierten Platten und alle Änderungen darin. Das geht nicht rückgängig. Replikation, Snaps und das Original auf Proxmox bleiben.', 'The imported disks and all changes in them are deleted. This cannot be undone. Replication, snaps and the original on Proxmox stay.'), t('Löschen', 'Delete')],
-    promote: [t(v.name + ' von der Replikation lösen?', 'Detach ' + v.name + ' from the replication?'), t('Die VM ist danach unabhängig. Ist der importierte Snap der neueste am Ziel, muss der Replikationsjob dieser VM danach neu beginnen.', 'The VM is independent after that. If the imported snap is the newest one on the target, the replication job of this VM has to start again in full.'), t('Lösen', 'Detach')] }[action];
+    promote: [t(v.name + ' von der Replikation lösen?', 'Detach ' + v.name + ' from the replication?'), t('Danach ist alles unabhängig. Ist der importierte Snap der neueste am Ziel, muss der Replikationsjob dafür neu beginnen.', 'After that it is independent. If the imported snap is the newest one on the target, its replication job has to start again in full.'), t('Lösen', 'Detach')] }[action];
   if (await ask(x[0], [p(x[1])], x[2], action === 'promote' ? 'go' : 'danger')) act(v, action);
 }
 async function auto(v) { menu = 0; try { await api('auto', { id: v.id, on: !v.auto }); } catch (e) { fail(e); } load(true); }
@@ -54,11 +54,11 @@ async function importer() {
   try { x = await api('sources', {}); } catch (e) { $('ask').close(); return fail(e); }
   if (!open) return;
   $('ask').onclose = null;   // stays open, only the content changes
-  if (!x.sources.length) return ask(t('Keine Proxmox-VMs gefunden', 'No Proxmox VMs found'), [p(t('Es gibt noch keine Replikation mit den Einstellungen der VMs.', 'There is no replication with the settings of the VMs yet.')), p(t('In napp-it cs einen Replikationsjob vom Proxmox-Server auf diesen Rechner anlegen: rekursiv und bei „Include regular folders“ mit ', 'In napp-it cs create a replication job from the Proxmox server to this computer: recursive and with "Include regular folders" set to '), el('code', {}, '/etc/pve'), '.')], '');
+  if (!x.sources.length) return ask(t('Nichts von Proxmox gefunden', 'Nothing from Proxmox found'), [p(t('Es gibt noch keine Replikation mit den Einstellungen der VMs und Container.', 'There is no replication with the settings of the VMs and containers yet.')), p(t('In napp-it cs einen Replikationsjob vom Proxmox-Server auf diesen Rechner anlegen: rekursiv und bei „Include regular folders“ mit ', 'In napp-it cs create a replication job from the Proxmox server to this computer: recursive and with "Include regular folders" set to '), el('code', {}, '/etc/pve'), '.')], '');
   const list = el('div', { class: 'list' }), pool = el('label', {}, t('Ziel-Pool', 'Target pool'), el('select', { id: 'pool' }, ...x.pools.map(q => el('option', { value: q.name }, q.name + '  (' + q.free + t(' frei)', ' free)')))));
   const snap = el('select', {}, ...x.sources.map((q, i) => el('option', { value: i }, when(q.time) + '  \u00b7  ' + q.snap.split('@')[0])));
   const check = () => { $('askYes').disabled = !picked('vm'); pool.hidden = picked('how') !== 'copy'; };
-  const fill = () => { const l = x.sources[snap.value].vms, first = l.find(v => !v.have && !v.missing); list.replaceChildren(...l.map(v => choice('vm', v.id, v.name + '  (' + v.id + ')', v.have ? t('schon importiert', 'already imported') : v.missing ? t('unvollständig, im Snap fehlen Platten: ', 'incomplete, disks missing in the snap: ') + v.missing : gb(v.mem) + ' RAM, ' + v.disks + t(v.disks === 1 ? ' Platte' : ' Platten', v.disks === 1 ? ' disk' : ' disks'), v === first, v.have || v.missing > 0, check))); };
+  const fill = () => { const l = x.sources[snap.value].vms, first = l.find(v => !v.have && !v.missing); list.replaceChildren(...l.map(v => choice('vm', v.id, v.name + '  (' + (v.ct ? 'LXC ' : 'VM ') + v.id + ')', v.have ? t('schon importiert', 'already imported') : v.missing ? t('unvollständig, im Snap fehlen Platten: ', 'incomplete, disks missing in the snap: ') + v.missing : gb(v.mem) + ' RAM, ' + v.disks + t(v.disks === 1 ? ' Platte' : ' Platten', v.disks === 1 ? ' disk' : ' disks'), v === first, v.have || v.missing > 0, check))); };
   snap.onchange = () => { fill(); check(); }; fill();
   const q = ask(t('Aus Replikation importieren', 'Import from replication'), [el('label', {}, t('Stand', 'State'), snap), list,
     choice('how', 'clone', t('Klon', 'Clone'), t('Sofort da und ohne Platzbedarf, braucht den Snap der Replikation.', 'At once and without extra space, needs the snap of the replication.'), true, false, check),
@@ -78,11 +78,11 @@ function more(v, off) {
 }
 const bar = () => el('div', { class: 'job', 'aria-live': 'polite' }, el('div', { class: 'bar' }, el('div', { id: 'fill' })), el('small', { id: 'line' }));
 function row(v) {
-  const run = J && J.running, mine = run && String(J.id) === String(v.id), no = run || !S.qemu || !S.kvm;
-  const c = el('article', { id: 'vm-' + v.id }, el('img', { src: v.on ? 'vm-on.svg' : 'vm-off.svg', alt: '' }),
+  const run = J && J.running, mine = run && String(J.id) === String(v.id), no = run || (v.ct ? !S.lxc : !S.qemu || !S.kvm);
+  const c = el('article', { id: 'vm-' + v.id }, el('img', { src: (v.ct ? 'ct' : 'vm') + (v.on ? '-on.svg' : '-off.svg'), alt: '' }),
     el('div', { class: 'info' }, el('h3', {}, v.name, el('small', {}, String(v.id))), p(el('span', { class: 'st' + (v.on ? ' on' : '') }, v.on ? t('Läuft', 'Running') : t('Aus', 'Off')), ...[v.mode && MODE()[v.mode][0], v.ip, gb(v.mem) + ' RAM', v.auto && t('startet mit dem Rechner', 'starts with the computer')].filter(Boolean).map(x => '  \u00b7  ' + x)),
       p((v.clone ? t('Klon von ', 'Clone of ') : t('Eigene Kopie von ', 'Own copy of ')) + v.snap.split('@')[0])),
-    el('div', { class: 'do' }, v.on ? btn(t('Bildschirm', 'Screen'), () => view(v), 'go') : btn(t('Starten', 'Start'), () => start(v), 'go', no), el('button', { type: 'button', class: 'dots', 'aria-label': t('Mehr', 'More'), 'aria-expanded': String(menu === v.id), onclick: e => { e.stopPropagation(); menu = menu === v.id ? 0 : v.id; draw(); } }, '\u22ef'), menu === v.id && more(v, run)));
+    el('div', { class: 'do' }, v.on ? btn(v.ct ? 'Terminal' : t('Bildschirm', 'Screen'), () => view(v), 'go') : btn(t('Starten', 'Start'), () => start(v), 'go', no), el('button', { type: 'button', class: 'dots', 'aria-label': t('Mehr', 'More'), 'aria-expanded': String(menu === v.id), onclick: e => { e.stopPropagation(); menu = menu === v.id ? 0 : v.id; draw(); } }, '\u22ef'), menu === v.id && more(v, run)));
   if (mine) c.append(bar());
   return c;
 }
@@ -97,16 +97,21 @@ function portainer() {
 function draw() {
   document.documentElement.lang = S.de ? 'de' : 'en'; const run = J && J.running, k = [], imp = $('import');
   imp.textContent = t('Importieren \u2026', 'Import \u2026'); imp.hidden = !S.vms.length; imp.disabled = run || S.live; imp.onclick = importer;
-  k.push(el('h2', { class: 'part' }, t('Virtuelle Maschinen', 'Virtual machines')));
+  const vm = S.vms.filter(v => !v.ct), ct = S.vms.filter(v => v.ct);
   if (S.locked.length) k.push(el('article', { class: 'empty' }, el('h3', {}, t('VMs aus einer früheren Version', 'VMs from an earlier version')), p(t('Sie liegen in ', 'They are in ') + S.locked.join(', ') + t(' und werden nach der Freigabe hier gezeigt.', ' and are shown here after you allow it.')), btn(t('Anzeigen', 'Show'), () => api('old', {}).then(() => load(true)).catch(fail), 'go')));
-  if (!S.kvm) k.push(el('article', { class: 'empty' }, el('h3', {}, t('Virtualisierung ist ausgeschaltet', 'Virtualization is switched off')), p(t('Bitte im BIOS/UEFI dieses Rechners VT-x oder AMD-V einschalten.', 'Please switch on VT-x or AMD-V in the BIOS/UEFI of this computer.'))));
-  else if (!S.qemu) { const c = el('article', { class: 'empty' }, el('h3', {}, t('QEMU fehlt noch', 'QEMU is still missing')), p(t('Es führt die virtuellen Maschinen aus. Einmal laden, etwa 40 MB.', 'It runs the virtual machines. One download, about 40 MB.')), run && J.id === 'setup' ? bar() : btn(t('Einrichten', 'Set up'), () => run_setup(), 'go', run || S.live)); k.push(c); }
-  if (!S.vms.length && !S.locked.length) k.push(el('article', { class: 'empty' }, el('h3', {}, t('Noch keine VM', 'No VM yet')), p(t('Hier laufen VMs eines Proxmox-Servers, die mit napp-it cs auf diesen Rechner repliziert wurden. Replikation und Original werden dabei nie verändert.', 'VMs of a Proxmox server run here that were replicated to this computer with napp-it cs. Replication and original are never changed.')), run && J.id === 'import' ? bar() : btn(t('Aus Replikation importieren \u2026', 'Import from replication \u2026'), importer, S.qemu ? 'go' : '', run || S.live)));
+  if (!S.vms.length && !S.locked.length) k.push(el('article', { class: 'empty' }, el('h3', {}, t('Noch keine VM und kein Container', 'No VM and no container yet')), p(t('Hier laufen VMs und LXC-Container eines Proxmox-Servers, die mit napp-it cs auf diesen Rechner repliziert wurden. Replikation und Original werden dabei nie verändert.', 'VMs and LXC containers of a Proxmox server run here that were replicated to this computer with napp-it cs. Replication and original are never changed.')), run && J.id === 'import' ? bar() : btn(t('Aus Replikation importieren \u2026', 'Import from replication \u2026'), importer, 'go', run || S.live)));
   else if (run && J.id === 'import') k.push(el('article', { class: 'empty' }, bar()));
-  k.push(...S.vms.map(row), el('h2', { class: 'part' }, 'Docker'), portainer());
+  if (vm.length) {
+    k.push(el('h2', { class: 'part' }, t('Virtuelle Maschinen', 'Virtual machines')));
+    if (!S.kvm) k.push(el('article', { class: 'empty' }, el('h3', {}, t('Virtualisierung ist ausgeschaltet', 'Virtualization is switched off')), p(t('Bitte im BIOS/UEFI dieses Rechners VT-x oder AMD-V einschalten.', 'Please switch on VT-x or AMD-V in the BIOS/UEFI of this computer.'))));
+    else if (!S.qemu) k.push(need('QEMU', false, t('Es führt die virtuellen Maschinen aus. Einmal laden, etwa 40 MB.', 'It runs the virtual machines. One download, about 40 MB.')));
+    k.push(...vm.map(row));
+  }
+  if (ct.length) { k.push(el('h2', { class: 'part' }, t('Container (LXC)', 'Containers (LXC)'))); if (!S.lxc) k.push(need('LXC', true, t('Es führt die Container aus. Einmal laden, etwa 3 MB.', 'It runs the containers. One download, about 3 MB.'))); k.push(...ct.map(row)); }
+  k.push(el('h2', { class: 'part' }, 'Docker'), portainer());
   $('main').replaceChildren(...k); progress();
 }
-const run_setup = () => run({ action: 'setup' });
+const need = (name, ct, text) => el('article', { class: 'empty' }, el('h3', {}, name + t(' fehlt noch', ' is still missing')), p(text), J && J.running && J.id === (ct ? 'setup-ct' : 'setup-vm') ? bar() : btn(t('Einrichten', 'Set up'), () => run({ action: 'setup', ct }), 'go', J && J.running || S.live));
 function progress() {
   const f = $('fill'); if (!f || !J) return;
   f.className = J.percent < 0 ? 'wait' : ''; f.style.width = J.percent >= 0 ? J.percent + '%' : '';
@@ -122,7 +127,7 @@ async function poll() {
     else if (!seen) {
       seen = true; await load(true); const l = J.log, k = l.findLastIndex(x => x.startsWith('! '));
       if (!J.done) message((k >= 0 ? l.slice(k).join('\n').slice(2) : J.error) || J.name, true);
-      else { const n = l.filter(x => /^(Netz|Network|CPU|machine|EFI|\w+\d+:)/.test(x)); if (['start', 'import'].includes(J.action) && n.length) message(n.join('\n')); if (J.action === 'start' && J.id !== 'portainer') view({ id: J.id }); }
+      else { const n = l.filter(x => /^(Netz|Network|CPU|machine|EFI|lxc|\w+\d+:)/.test(x)); if (['start', 'import'].includes(J.action) && n.length) message(n.join('\n')); if (J.action === 'start' && S.vms.some(v => !v.ct && String(v.id) === String(J.id))) view({ id: J.id }); }
     }
   } catch (e) { /* asks again */ }
   timer = setTimeout(poll, J && J.running ? 700 : 4000);

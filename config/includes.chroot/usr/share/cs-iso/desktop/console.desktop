@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Console
-Exec=xfce4-terminal
-Icon=/usr/share/cs-iso/icons/console.svg
-Terminal=false
-Categories=Network;

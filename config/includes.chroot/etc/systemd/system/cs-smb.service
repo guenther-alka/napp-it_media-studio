@@ -1,5 +1,5 @@
 [Unit]
-Description=SMB shares of other servers (mediastudio-config, item 17)
+Description=SMB shares of other servers (mediastudio-config, item 16)
 Wants=network-online.target
 After=network-online.target rdma-load-modules@rdma.service
 ConditionDirectoryNotEmpty=/etc/cs-smb

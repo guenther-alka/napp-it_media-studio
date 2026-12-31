@@ -10,14 +10,8 @@ PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH
 if [ "$(id -u)" != 0 ]; then exec sudo --preserve-env=LANG "$0" "$@"; fi
 I=/var/lib/cs-iso; M=/run/cs-install; ZBM=$I/zfsbootmenu.EFI; L=/var/log/cs-install.log; K=$(uname -r)
 LIVE=0; [ -d /run/live/medium ] && LIVE=1
-[ -n "$LANG" ] || . /etc/default/locale 2>/dev/null
-case "$LANG" in de*) DE=1 ;; *) DE=0 ;; esac
-b=$(tput bold 2>/dev/null); n=$(tput sgr0 2>/dev/null)
-t() { if [ $DE = 1 ]; then echo "$1"; else echo "$2"; fi; }
+. /usr/lib/cs-iso/lib.sh
 KIND=${CSI_KIND:-backup}; IMG=${CSI_IMAGE:-0}
-ask() { local a; read -r -p "$1" a || a=; echo "$a"; }
-yes_no() { local a; a=$(ask "$1 $(t '[j/N]' '[y/N]') "); case "$a" in [jJyY]*) return 0 ;; esac; return 1; }
-title() { echo; echo "${b}$1${n}"; }
 step() { title "$1"; echo "== $(date '+%F %T') $1" >> $L; }
 
 # ---------------------------------------------------------------- boot environments (only if / is on ZFS)
@@ -134,15 +128,16 @@ mkdir -p /usr/share/cs-iso/debs; for x in $DEBS; do ls /usr/share/cs-iso/debs/${
 
 # everything that can be missing is there: from here on the target is changed
 trap 'fail "signal"' INT TERM HUP; T0=$(date +%s)
-stop_team() { local i; if pgrep -x cs-team >/dev/null; then CST=1; t 'cs-team wird kurz angehalten.' 'cs-team is stopped for a moment.'; systemctl stop cs-team-start.service; pkill -x cs-team; for i in $(seq 1 40); do pgrep -x cs-team >/dev/null || break; sleep 0.5; done; fi; }
+stop_team() { if pgrep -x cs-team >/dev/null; then CST=1; t 'cs-team wird kurz angehalten.' 'cs-team is stopped for a moment.'; team_stop; fi; }
 start_team() { [ $CST = 1 ] && { CST=0; systemctl start --no-block cs-team-start.service; }; }
 master_clean() {   # $1 = root of the copy: no passwords, keys, identity, users and data; programs, updates, OpenZFS and AI models stay
     local P=$1 B=$1/opt/csweb-gui
     find $B/_cfg -mindepth 1 \( -type f -o -type l \) -delete 2>/dev/null; rm -rf $B/_cfg/team $B/_my/tools/cs-team/linux.amd64/team.* $P/opt/cs-team-data.old-*
-    find $P/opt/cs-team-data $P/home $P/root/.ssh $P/root/.cache $P/root/.config $P/var/lib/ollama/.ollama $P/var/lib/live/config -mindepth 1 -delete 2>/dev/null
+    find $P/opt/cs-team-data $P/home $P/var/lib/ollama/.ollama $P/var/lib/live/config $P/var/lib/bluetooth -mindepth 1 -delete 2>/dev/null
+    find $P/root -mindepth 1 ! -name .bashrc ! -name .profile -delete 2>/dev/null
     find $P$I -type f ! -name 'zfs-modules-*' ! -name 'zfsbootmenu*' ! -name addons.json -delete 2>/dev/null
     rm -rf $P/var/lib/jellyfin/* $P/var/cache/jellyfin/* $P/var/log/jellyfin/*; rm -f $P/etc/systemd/system/cs-{immich,portainer}*.* $P/etc/systemd/system/multi-user.target.wants/{cs-immich,cs-portainer,cs-vm@}* $P/etc/systemd/system/docker.service.d/cs-volumes.conf $P/etc/systemd/system/multi-user.target.wants/xrdp*.service $P/etc/xrdp/rsakeys.ini $P/etc/ssl/private/ssl-cert-snakeoil.key   # add-ons: programs stay, accounts and data do not
-    rm -f $P/etc/ssh/ssh_host_* $P/etc/ssh/sshd_config.d/10-cs-config.conf $P/var/lib/dkms/mok.key $P/etc/NetworkManager/system-connections/* $P/var/lib/NetworkManager/*lease* $P/root/.bash_history $P/etc/zfs/zpool.cache
+    rm -f $P/etc/ssh/ssh_host_* $P/etc/ssh/sshd_config.d/10-cs-config.conf $P/var/lib/dkms/mok.key $P/etc/NetworkManager/system-connections/* $P/var/lib/NetworkManager/*lease* $P/etc/zfs/zpool.cache $P/etc/cs-firewall.json
     rm -rf $P/etc/cs-smb $P/etc/cups/printers.conf* $P/etc/cups/ppd/* $P/etc/cups/ssl/* $P/etc/cups/lpoptions $P/var/spool/cups/[acd]* $P/var/cache/cups/*; rm -f $P/etc/systemd/system/multi-user.target.wants/cs-smb.service $P/etc/sudoers.d/live $P/usr/share/polkit-1/rules.d/sudo_on_live.rules $P/etc/lightdm/lightdm.conf.d/50-cs-autologin.conf $P/etc/systemd/system/multi-user.target.wants/ssh.service $P/etc/systemd/system/sshd.service
     [ -c $P/etc/systemd/system/multi-user.target.wants/napp-it_cs.service ] && rm -f $P/etc/systemd/system/multi-user.target.wants/napp-it_cs.service
     find $P/var/log -type f -exec truncate -s 0 {} + 2>/dev/null; [ -d $P/etc ] && echo @PROJECT@ > $P/etc/hostname
@@ -229,6 +224,7 @@ if [ $LIVE = 1 ] || [ "$KIND" = master ]; then
     chroot $M chown -R "$NU:$NU" "/home/$NU"
     [ $AL = 1 ] && { mkdir -p $M/etc/lightdm/lightdm.conf.d; printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\n' "$NU" > $M/etc/lightdm/lightdm.conf.d/50-cs-autologin.conf; }
 fi
+[ $LIVE = 1 ] || [ "$KIND" = master ] && [ -d $M/etc/iscsi ] && { echo GenerateName=yes > $M/etc/iscsi/initiatorname.iscsi; chmod 600 $M/etc/iscsi/initiatorname.iscsi; }   # every computer gets its own name at the first use
 [ $IMG = 1 ] && touch $M$I/grow   # the image is as small as possible, cs-grow makes it as large as the disk at the first start
 rm -f $M/etc/machine-id $M/var/lib/dbus/machine-id; systemd-machine-id-setup --root=$M >> $L 2>&1; ln -sf /etc/machine-id $M/var/lib/dbus/machine-id
 # source is an installed system: its own system pool must never be imported by the copy (it would mount its /home over ours)

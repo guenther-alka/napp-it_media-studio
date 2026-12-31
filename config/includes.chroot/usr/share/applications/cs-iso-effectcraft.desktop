@@ -8,3 +8,4 @@ Icon=/usr/share/cs-iso/icons/effectcraft.svg
 Terminal=false
 StartupNotify=false
 Categories=AudioVideo;
+NoDisplay=true

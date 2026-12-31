@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-var version = "0.3.0" // the build sets -X main.version
+var version = "dev" // the build sets -X main.version
 
 var de bool
 var in = bufio.NewReader(os.Stdin)

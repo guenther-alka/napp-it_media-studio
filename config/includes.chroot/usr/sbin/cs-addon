@@ -1,12 +1,13 @@
 #!/usr/bin/python3
-"""cs-addon: optional programs and servers of napp-it @PROJECT@ (desktop icon "Add-ons & Updates", mediastudio-config item 10; updates: cs-update)
+"""cs-addon: optional programs and servers of napp-it @PROJECT@ (desktop icon "Add-ons & Updates", mediastudio-config item 10; updates: cs-update),
+also the ArtCraft apps, the local AI and the driver of NVIDIA
   cs-addon                         window                 cs-addon --text     menu in the terminal
-  cs-addon list                    add-ons and their state
-  cs-addon install NAME [--pool=POOL] [--media=FOLDER] [--ai] [--yes]       cs-addon remove NAME [--yes]
+  cs-addon list | installed        add-ons and their state | names of the installed ones
+  cs-addon install NAME [--pool=POOL] [--media=FOLDER] [--ai] [--model=CLASS] [--yes]       cs-addon remove NAME [--yes]
   cs-addon update [NAME] [--ask]   newer version          cs-addon start NAME
   cs-addon sunshine on|off         as the user of the desktop: Sunshine with autostart (also used by cs-remote)
 The list is /usr/share/cs-iso/addons/addons.json. Before every change of the system a boot environment is made."""
-import base64, fcntl, hashlib, http.server, json, os, pwd, re, secrets, shutil, socket, ssl, subprocess, sys, threading, time, urllib.request
+import base64, fcntl, glob, hashlib, http.server, json, os, pwd, re, secrets, shutil, socket, ssl, subprocess, sys, threading, time, urllib.request
 
 D = '/usr/share/cs-iso/addons'; STATE = '/var/lib/cs-iso/addons.json'; LOG = '/var/log/cs-addon.log'; PROP = 'napp-it:addon'
 os.environ['PATH'] = '/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin'
@@ -23,7 +24,7 @@ def run(*c, **k):   # a step that has to work, output to the log
 def get(u, timeout=30): return urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'cs-addon'}), timeout=timeout).read()
 
 CAT = json.load(open(D + '/addons.json', encoding='utf-8'))
-LEVELS = [('simple', 'Einfach', 'Simple', 'ein Programm, sofort benutzbar', 'one program, ready to use'),   # order of the list: how much there is to set up
+LEVELS = [('base', 'ArtCraft und KI', 'ArtCraft and AI', 'die Grundausstattung', 'the basic equipment'), ('simple', 'Einfach', 'Simple', 'ein Programm, sofort benutzbar', 'one program, ready to use'),   # order of the list: how much there is to set up
     ('medium', 'Mittel', 'Medium', 'ein Dienst oder ein Gerät ist einzurichten', 'one service or a device has to be set up'),
     ('complex', 'Aufwendig', 'Complex', 'Dienste in Docker mit eigenen Daten auf dem Pool', 'services in Docker with data of their own on the pool')]
 def addon(i):
@@ -34,6 +35,19 @@ def addon(i):
 # ---------------------------------------------------------------- state
 def live(): return os.path.isdir('/run/live/medium')
 def installed_pkgs(): return {l.split('\t')[0] for l in out('dpkg-query', '-W', '-f', '${Package}\t${db:Status-Status}\n').splitlines() if l.endswith('\tinstalled')}
+WEB = '/opt/csweb-gui/_my/wwwroot/webcraft'; INDEX = '/opt/csweb-gui/_my/tools/cs-imageindex'; OLLAMA = '/usr/local/bin/ollama'; CARD = []
+def card():   # name of an NVIDIA card or ''
+    if not CARD: CARD.append(' '.join(re.findall(r'(?m)^\S+ (?:VGA|3D|Display).*?\]: (.*) \[10de:', out('lspci', '-nn'))[:1]))
+    return CARD[0]
+def shown(a): return a['id'] != 'nvidia' or bool(card())
+def nvidia_there(): return subprocess.run(['modinfo', 'nvidia-current'], capture_output=True).returncode == 0
+def ai_models():   # choices for the local AI: class, name, size, recommended for this computer
+    v = [int(x) for x in out('sh', '-c', 'nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null').split() if x.isdigit()] if nvidia_there() else []
+    v = max(v or [0]); c = '24' if v >= 22500 else '16' if v >= 15000 else '8' if v >= 7500 else 'test' if ram_mb() >= 6350 else 'small'; r = []
+    for x in open('/usr/share/cs-iso/models.txt'):
+        x = x.strip().split('|')
+        if len(x) == 5 and x[2].isdigit() and x[0] != ('test' if c == 'small' else 'small'): r.append(dict(id=x[0], name=x[3], gb=x[4], mb=int(x[2]), card=int(x[0]) if x[0].isdigit() else 0, here=x[0] == c))
+    return r
 def versions(p):   # installed and available version of a package
     s = out('apt-cache', 'policy', p, env=dict(os.environ, LC_ALL='C')); i = re.search(r'Installed: (\S+)', s); c = re.search(r'Candidate: (\S+)', s); n = lambda m: m.group(1) if m and m.group(1) != '(none)' else ''
     return n(i), n(c)
@@ -54,6 +68,12 @@ def state(a):
         n, m = marked(a['id']); u = '/etc/systemd/system/cs-%s.service' % a['id']; r['data'] = n or ''; r['installed'] = os.path.exists(u); r['running'] = active('cs-' + a['id'])
         if r['installed']:   # the settings are only readable for root, so the version is also in the unit file
             r['version'] = env(u, '# version'); v = KNOWN.get(a['id'], ''); r['newer'] = v if v and v != r['version'] else ''
+        return r
+    if a['id'] == 'webcraft': r['installed'] = bool(glob.glob(WEB + '/*/.cs-version')); return r
+    if a['id'] == 'nvidia': r['installed'] = bool(card()) and nvidia_there(); return r
+    if a['id'] == 'ollama':
+        r['installed'] = os.path.exists(OLLAMA); r['running'] = active('ollama')
+        if r['installed']: m = re.search(r'\d+(\.\d+)+', out(OLLAMA, '--version', env=dict(os.environ, HOME='/tmp'))); r['version'] = m.group(0) if m else ''
         return r
     i, c = versions(a['pkgs'][0]); r['installed'] = bool(i); r['version'] = short(i)
     if i and c and i != c: r['newer'] = short(c) if short(c) != short(i) else c
@@ -98,6 +118,8 @@ def apt(args, lo, hi):   # apt-get with progress from lo to hi percent
         if s != last: say(s); last = s
     f.close()
     if p.wait(): raise Stop(t('Die Pakete konnten nicht installiert werden, Protokoll: ', 'The packages could not be installed, log: ') + LOG)
+def dpkg_ready():   # an installation that was interrupted (power off) is finished first
+    if os.path.isdir('/var/lib/dpkg/updates') and os.listdir('/var/lib/dpkg/updates') or out('dpkg', '--audit'): run('dpkg', '--configure', '-a', env=dict(os.environ, DEBIAN_FRONTEND='noninteractive'))
 def load_state():
     try: return json.load(open(STATE))
     except (OSError, ValueError): return {'pkgs': []}
@@ -116,9 +138,41 @@ def apt_remove(pkgs, lo=5, hi=95):   # never takes away a package that was not b
         apt(['purge'] + pkgs, lo, (lo + hi) // 2)
     x = [p for p in purged('autoremove', '--purge') if p in s['pkgs']]
     have = installed_pkgs(); left = [p for p in s['pkgs'] if p in have]
-    if left and not [c for c in CAT if c.get('pkgs') and c['pkgs'][0] in have] and 'docker.io' not in have: x = left   # the last add-on is gone: everything goes that came with them
+    if left and not [c for c in CAT if c.get('pkgs') and c['level'] != 'base' and c['pkgs'][0] in have] and 'docker.io' not in have: x = left   # the last add-on is gone: everything goes that came with them
     if x and not [p for p in purged('purge', *x) if p not in s['pkgs']]: apt(['purge'] + x, (lo + hi) // 2, hi)
     s['pkgs'] = sorted(set(s['pkgs']) & installed_pkgs()); save_state(s); subprocess.run(['apt-get', 'clean'])
+def step(c, lo, hi, parts=1, **k):   # another program of ours: its text to the log, its percentages (curl, ollama) as progress from lo to hi
+    f = log(); f.write('$ ' + ' '.join(c) + '\n'); f.flush(); p = subprocess.Popen(c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **k); b = b''; what = ''; q = part = 0; last = ''; tail = ''
+    while True:
+        d = p.stdout.read1(8192)
+        if not d: break
+        x = re.split(rb'[\r\n]+|\x1b\[\d*[AGF]', b + d); b = x.pop()
+        for s in x:
+            s = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', s.decode(errors='replace')).strip(); m = re.findall(r'(\d{1,3})(?:[.,]\d+)?%', s); model = s.startswith(('pulling', 'verifying'))
+            if model: what = t('Modell', 'Model')
+            if m:
+                n = min(int(m[-1]), 100)
+                if n + 50 < q: part = min(part + 1, parts - 1)
+                q = n; s = '%d%% %s' % (lo + (hi - lo) * (part + q / 100) / parts, what)
+                if s != last: say(s); last = s
+            elif s and not model and '#' not in s and '\u2588' not in s: f.write(s + '\n'); tail = s; what = s[:70]
+    f.close()
+    if p.wait(): raise Stop(tail[-300:] or t('Das hat nicht geklappt, Protokoll: ', 'That did not work, log: ') + LOG)
+def craft_install(a, o): step(['/usr/sbin/cs-craft', 'install', a['id']], 5, 95)
+filmcraft_install = effectcraft_install = photocraft_install = craft_install
+def webcraft_install(a, o):
+    n = ['web:' + x for x in ('wordcraft', 'gridcraft', 'deckcraft', 'pdfcraft', 'designcraft', 'photocraft', 'filmcraft', 'effectcraft', 'soundcraft')] + ['imageindex']
+    for k, x in enumerate(n): step(['/usr/sbin/cs-craft', 'install', x], 5 + 9 * k, 14 + 9 * k)
+    say(t('Fertig. Im Browser: cs-team oder napp-it cs.', 'Done. In the browser: cs-team or napp-it cs.'))
+def webcraft_remove(a, o):
+    for d in [os.path.dirname(x) for x in glob.glob(WEB + '/*/.cs-version')] + [INDEX]: shutil.rmtree(d, ignore_errors=True)
+def ollama_install(a, o):
+    c = o.get('model') or next(x['id'] for x in ai_models() if x['here'])
+    if c not in [x['id'] for x in ai_models()]: raise Stop(t('Unbekanntes Modell.', 'Unknown model.'))
+    step(['/usr/sbin/mediastudio-config', '--ai-install', c], 5, 95, 2, env=dict(os.environ, CS_POOL=o.get('pool') or '')); say(t('Fertig. Goose, der AI Helpdesk und cs-team benutzen das Modell.', 'Done. Goose, the AI Helpdesk and cs-team use the model.'))
+def ollama_remove(a, o): step(['/usr/sbin/mediastudio-config', '--ai-remove'], 10, 90)
+def nvidia_install(a, o): step(['/usr/sbin/mediastudio-config', '--nvidia'], 5, 95); say(t('Fertig. Bitte neu starten. Bleibt der Bildschirm dann schwarz: im Bootmenü das Boot Environment addon-nvidia-... wählen.', 'Done. Please restart. If the screen stays black then: choose the boot environment addon-nvidia-... in the boot menu.'))
+def nvidia_remove(a, o): apt(['purge', '^nvidia-.*', '^libnvidia-.*', '^libcuda1'], 5, 95); say(t('Der freie Treiber gilt nach dem nächsten Neustart.', 'The free driver is used after the next restart.'))
 def wait_http(u, sec, need=b''):
     for _ in range(sec):
         try:
@@ -202,7 +256,7 @@ def sunshine_remove(a, o):
     as_user('/usr/sbin/cs-addon', 'sunshine', 'off'); apt_remove(a['pkgs'])
     if os.path.exists('/etc/modules-load.d/cs-sunshine.conf'): os.remove('/etc/modules-load.d/cs-sunshine.conf')
 
-# ---------------------------------------------------------------- Immich: Docker; photos, database and settings in POOL/immich
+# ---------------------------------------------------------------- Immich: Docker; photos, database and settings in POOL/media-studio/docker/immich
 AI = 'immich-machine-learning'; UNIT = '/etc/systemd/system/cs-immich.service'; DDROP = '/etc/systemd/system/docker.service.d/cs-addon.conf'
 def compose(m, *c, **k): run('docker', 'compose', *c, cwd=m, **k)
 def pull(*c, **k):
@@ -230,7 +284,7 @@ def docker_on(lo, hi):
         if v[1] == VOL: os.makedirs(VOL); run('zfs', 'mount', v[0])
     if v[1] == VOL: volumes_wait()
     # Docker blocks forwarded traffic, also between VMs on a bridge of this computer: allow what only passes a bridge
-    os.makedirs(os.path.dirname(DDROP), exist_ok=True); open(DDROP, 'w').write("[Service]\nExecStartPost=-/bin/sh -c 'iptables -C DOCKER-USER -m physdev --physdev-is-bridged -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER -m physdev --physdev-is-bridged -j ACCEPT'\n")
+    os.makedirs(os.path.dirname(DDROP), exist_ok=True); open(DDROP, 'w').write("[Service]\nExecStartPost=-/bin/sh -c 'iptables -C DOCKER-USER -m physdev --physdev-is-bridged -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER -m physdev --physdev-is-bridged -j ACCEPT; for x in -i -o; do iptables -C DOCKER-USER $x lxcbr0 -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER $x lxcbr0 -j ACCEPT; done'\n")
     apt_install(['docker.io', 'docker-cli', 'docker-compose'], lo, hi)
 def docker_off():   # only if nobody uses Docker any more, volumes stay on the data pool
     s = load_state(); d = out('zfs', 'list', '-H', '-o', 'name,' + PROP, '/var/lib/docker').split('\t')
@@ -291,7 +345,7 @@ def immich_install(a, o):
         say(t('Vorhandene Daten gefunden und übernommen: ', 'Existing data found and taken over: ') + n); v = env(m + '/.env', 'IMMICH_VERSION')
         if not v or not os.path.exists(m + '/docker-compose.yml'): raise Stop(m + ': ' + t('Einstellungen fehlen (.env, docker-compose.yml)', 'settings are missing (.env, docker-compose.yml)'))
     else:
-        n = (docker_home(p) if have_fs(p + '/media-studio') else p) + '/immich'
+        n = docker_home(p) + '/immich'
         if have_fs(n): raise Stop(n + ' ' + t('gibt es schon, ist aber kein Immich-Dateisystem.', 'exists already, but is no file system of Immich.'))
         run('zfs', 'create', '-o', PROP + '=immich', '-o', 'casesensitivity=sensitive', '-o', 'sharesmb=off', '-o', 'atime=off', n)
         run('zfs', 'create', '-o', 'casesensitivity=sensitive', '-o', 'recordsize=16K', n + '/db'); run('zfs', 'create', '-o', 'casesensitivity=sensitive', n + '/photos')
@@ -415,24 +469,25 @@ def portainer_remove(a, o):
     if n: say(t('Einstellungen und Volumes bleiben in %s. Eine neue Installation benutzt sie wieder.', 'Settings and volumes stay in %s. A new installation uses them again.') % os.path.dirname(n))
 
 # ---------------------------------------------------------------- actions
-OWN = ('jellyfin', 'immich', 'sunshine', 'portainer')
+OWN = ('jellyfin', 'immich', 'sunshine', 'portainer', 'webcraft', 'ollama', 'nvidia'); CRAFT = ('filmcraft', 'effectcraft', 'photocraft')
 def do(act, i, o):
     a = addon(i); s = state(a)
     if live() and i != 'sunshine': raise Stop(t('Das Live-System speichert nichts. Add-ons gibt es nach der Installation.', 'The live system saves nothing. Add-ons come after the installation.'))
     if act == 'install':
         if s['installed'] and s['running']: say(a['name'] + ': ' + t('ist schon installiert.', 'is already installed.')); return
-        be(i)
-        if i in OWN: globals()[i + '_install'](a, o)
+        dpkg_ready(); be(i)
+        if i in OWN + CRAFT: globals()[i + '_install'](a, o)
         else: apt_lists(); apt_install(a['pkgs']); say(t('Fertig, auch im Menü der Programme.', 'Done, also in the menu of the programs.'))
     elif act == 'remove':
         if not s['installed']: say(a['name'] + ': ' + t('ist nicht installiert.', 'is not installed.')); return
-        be(i)
+        dpkg_ready(); be(i)
         if i in OWN: globals()[i + '_remove'](a, o)
         else: apt_remove([p for p in a['pkgs'] if p not in [q for x in CAT if x is not a and x.get('pkgs') and versions(x['pkgs'][0])[0] for q in x['pkgs']]])   # not what another add-on needs
         say(a['name'] + ': ' + t('entfernt.', 'removed.'))
     elif act == 'update':
         if not s['installed']: return
         if i in DOCKER: globals()[i + '_update'](a, o); return
+        if a['level'] == 'base': raise Stop(t('Bitte mit u (Updates für alles) aktualisieren.', 'Please update it with u (updates for everything).'))
         if i == 'sunshine':
             v = sunshine_latest()[0]
             if v == s['version']: say('%s %s: %s' % (a['name'], v, t('aktuell', 'up to date')))
@@ -456,7 +511,7 @@ def yes(q): return ask(q + t(' [j/N] ', ' [y/N] '))[:1] in ('j', 'J', 'y', 'Y')
 def size(mb): return ('%.1f GB' % (mb / 1000)).replace('.', t(',', '.')) if mb >= 1000 else '%d MB' % mb
 def listing():
     for g, d, e, _, _ in LEVELS:
-        for a in [a for a in CAT if a['level'] == g]:
+        for a in [a for a in CAT if a['level'] == g and shown(a)]:
             s = state(a); yield a, s, '%-11s %-9s %-42s %-10s %s' % (a['name'], t(d, e), a['use_de' if DE else 'use_en'], s['version'] if s['installed'] else '-', (t('Update: ', 'update: ') + s['newer'] if s['newer'] else '' if s['running'] else t('läuft nicht', 'not running')) if s['installed'] else size(a['load']))
 def ask_pool(q):
     l = pools()
@@ -466,6 +521,12 @@ def ask_pool(q):
     return l[int(x) - 1]['name']
 def choose(a):   # questions of the terminal before the installation
     o = {}
+    if a['id'] == 'ollama':
+        l = ai_models()
+        for k, m in enumerate(l): say('  %d) %-18s %5s GB  %s%s' % (k + 1, m['name'], m['gb'], t('Grafikkarte mit %d GB', 'graphics card with %d GB') % m['card'] if m['card'] else t('zum Testen, auch ohne Grafikkarte', 'for tests, also without a graphics card'), t('  <- passt zu diesem Rechner', '  <- fits this computer') if m['here'] else ''))
+        x = ask(t('Modell (Enter = das passende): ', 'Model (Enter = the fitting one): '))
+        if x.isdigit() and 0 < int(x) <= len(l): o['model'] = l[int(x) - 1]['id']
+        o['pool'] = ask_pool(t('Pool für die Modelle [1]: ', 'Pool for the models [1]: ')); return o
     if a['id'] == 'portainer':
         say(t('Wer sich an Portainer anmelden kann, kann über Docker alles auf diesem Rechner tun, wie root.', 'Whoever can sign in to Portainer can do everything on this computer through Docker, like root.'))
         if not marked('portainer')[0]: o['pool'] = ask_pool(t('Pool für Einstellungen und Volumes [1]: ', 'Pool for settings and volumes [1]: '))
@@ -511,6 +572,9 @@ def start_job(q):
         if q['media'] not in folders(): raise Stop(t('Ordner nicht gefunden.', 'Folder not found.'))
         c.append('--media=' + q['media'])
     if q.get('ai'): c.append('--ai')
+    if q.get('model'):
+        if q['model'] not in [m['id'] for m in ai_models()]: raise Stop('model')
+        c.append('--model=' + q['model'])
     w = {'install': t('wird installiert', 'is being installed'), 'remove': t('wird entfernt', 'is being removed'), 'update': t('wird aktualisiert', 'is being updated'), 'start': t('wird gestartet', 'is being started')}[act]
     run_job(a['name'] + ' ' + w, i, a['name'], act, ['/usr/sbin/cs-addon'] + c)
 def admin():   # prefix for root rights
@@ -535,6 +599,9 @@ def open_app(i, page=''):
         return
     a = addon(i)
     if i == 'sunshine': c = ['/usr/sbin/cs-remote']
+    elif i == 'webcraft': c = ['xdg-open', 'https://localhost:9004/']
+    elif i == 'ollama': c = ['xfce4-terminal', '--geometry=112x34', '--title=' + a['name'], '-x', 'sudo', '--preserve-env=LANG', '/usr/sbin/mediastudio-config', '--ai']
+    elif a.get('run'): c = a['run']
     elif a.get('port'): c = ['xdg-open', '%s://localhost:%d/' % (a.get('scheme', 'http'), a['port'])]
     else: c = ['gio', 'launch', '/usr/share/applications/' + a['desktop']]
     subprocess.Popen(c, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
@@ -552,8 +619,8 @@ def start_update(q):
     run_job(l[ids[0]] + ' ' + t('wird aktualisiert', 'is being updated') if len(ids) == 1 else t('%d Updates werden installiert', '%d updates are being installed') % len(ids), 'updates', 'Updates', 'update', ['/usr/sbin/cs-update', 'run'] + ids + ['--lang=' + t('de', 'en')]); UPD['time'] = 0
 def overview():
     n, m = immich(); sys_free = free_mb('/var/lib')
-    return dict(de=DE, live=live(), host=host(), free=size(sys_free), freeMB=sys_free, ram=ram_mb(), pools=pools(), folders=folders(), immich=n or '', portainer=marked('portainer')[0] or '', groups=[dict(id=g, name=t(d, e), text=t(x, y)) for g, d, e, x, y in LEVELS],
-        addons=[dict(id=a['id'], name=a['name'], group=a['level'], use=a['use_de' if DE else 'use_en'], text=a['de' if DE else 'en'], load=size(a['load']), disk=size(a['disk']), port=a.get('port', 0), local=a.get('local', False), scheme=a.get('scheme', 'http'), **state(a)) for a in CAT])
+    return dict(de=DE, live=live(), host=host(), free=size(sys_free), freeMB=sys_free, ram=ram_mb(), pools=pools(), folders=folders(), immich=n or '', models=ai_models(), card=card(), portainer=marked('portainer')[0] or '', groups=[dict(id=g, name=t(d, e), text=t(x, y)) for g, d, e, x, y in LEVELS],
+        addons=[dict(id=a['id'], name=a['name'], group=a['level'], use=a['use_de' if DE else 'use_en'], text=a['de' if DE else 'en'], load=size(a['load']), disk=size(a['disk']), port=a.get('port', 0), local=a.get('local', False), scheme=a.get('scheme', 'http'), **state(a)) for a in CAT if shown(a)])
 def window(name='cs-addon', folder=D, gets={}, posts={}, w=1060, h=860):   # also used by cs-remote with its own page and actions
     if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')): raise Stop(t('kein Desktop, bitte: mediastudio-config', 'no desktop, please use: mediastudio-config'))
     key = secrets.token_hex(24); types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml'}
@@ -566,7 +633,7 @@ def window(name='cs-addon', folder=D, gets={}, posts={}, w=1060, h=860):   # als
             p = self.path.split('?')[0]
             if self.headers.get('Host') != host_: return self.send(403, b'{}')
             if not p.startswith('/api/'):   # page without data; the key is behind # and never sent
-                f = {'/': 'index.html'}.get(p, p[1:]); g = folder if os.path.exists(folder + '/' + f) else D
+                f = {'/': 'index.html'}.get(p, p[1:]); g = next((x for x in (folder, D, '/usr/share/cs-iso/icons') if os.path.exists(x + '/' + f)), D)
                 if post or not re.fullmatch(r'[a-z0-9-]+\.(html|js|css|svg)', f) or not os.path.exists(g + '/' + f): return self.send(404, b'{}')
                 return self.send(200, open(g + '/' + f, 'rb').read(), types[os.path.splitext(f)[1]])
             if not secrets.compare_digest(self.headers.get('X-Key', ''), key): return self.send(403, b'{}')
@@ -589,7 +656,7 @@ def window(name='cs-addon', folder=D, gets={}, posts={}, w=1060, h=860):   # als
             if os.path.exists('/usr/bin/sunshine'): KNOWN['sunshine'] = sunshine_latest()[0]
         except Exception: pass
     threading.Thread(target=newest, daemon=True).start(); threading.Thread(target=s.serve_forever, daemon=True).start()
-    subprocess.run(['/usr/lib/cs-iso/studio-imager-window', 'http://%s/#%s' % (host_, key), name, str(w), str(h)])
+    subprocess.run(['/usr/lib/cs-iso/studio-imager-window', name, str(w), str(h)], env=dict(os.environ, CS_URL='http://%s/#%s' % (host_, key)))
     while JOB['running']: time.sleep(1)
 
 def main():
@@ -604,6 +671,9 @@ def main():
     elif c in (['portainer', 'pw'], ['portainer', 'sync']) and os.geteuid() == 0:   # called by its services
         if c[1] == 'pw': portainer_pw()
         elif portainer_pw(True): time.sleep(2); run('systemctl', 'try-restart', 'cs-portainer')
+    elif c == ['installed']:
+        for a in CAT:
+            if shown(a) and state(a)['installed']: say(a['id'])
     elif c == ['list']:
         for _, _, x in listing(): say(x)
     elif c and c[0] in ('install', 'remove', 'start', 'update') and (len(c) == 2 or c == ['update']):

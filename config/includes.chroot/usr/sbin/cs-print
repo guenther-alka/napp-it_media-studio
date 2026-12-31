@@ -4,10 +4,7 @@
 # Network printers with AirPrint / IPP and most USB printers need no driver and are found by themselves. Nothing is shared in the network.
 PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH
 [ "$(id -u)" = 0 ] || exec sudo --preserve-env=LANG "$0" "$@"
-[ -n "$LANG" ] || . /etc/default/locale 2>/dev/null
-case "$LANG" in de*) DE=1 ;; *) DE=0 ;; esac
-t() { if [ $DE = 1 ]; then echo "$1"; else echo "$2"; fi; }
-ask() { local a; read -r -p "$1" a || a=; echo "$a"; }
+. /usr/lib/cs-iso/lib.sh
 P='cups cups-client cups-filters cups-pk-helper avahi-daemon libnss-mdns ipp-usb system-config-printer'
 
 install() {   # systems installed before 0.2rc4

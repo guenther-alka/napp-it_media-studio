@@ -6,9 +6,9 @@ chmod 755 /usr/lib/cs-iso/* /usr/sbin/mediastudio-config /usr/sbin/goose-config 
 chmod 700 /opt/csweb-gui/_cfg
 cs-login-hint on   # user / live at the console and in the login window
 locale-gen
-systemctl enable cs-grow.service cs-zfs-setup.service napp-it_cs.service cs-firstboot.service cs-team-start.service cs-status.service NetworkManager.service
+systemctl enable cs-grow.service cs-zfs-setup.service napp-it_cs.service cs-firstboot.service cs-team-start.service cs-status.service cs-firewall.service cs-scrub.timer cs-update.timer NetworkManager.service
 systemctl disable xrdp.service xrdp-sesman.service 2>/dev/null || true   # remote desktop: switched on with mediastudio-config, item 2
-systemctl disable ssh.service ssh.socket nfs-server.service rpcbind.service rpcbind.socket nfs-client.target iscsid.service iscsid.socket open-iscsi.service rtslib-fb-targetctl.service openipmi.service smartmontools.service sysstat.service sysstat-collect.timer sysstat-summary.timer 2>/dev/null || true
+systemctl disable ssh.service ssh.socket nfs-server.service rpcbind.service rpcbind.socket nfs-client.target iscsid.service iscsid.socket open-iscsi.service rtslib-fb-targetctl.service openipmi.service smartmontools.service ledmon.service sysstat.service sysstat-collect.timer sysstat-summary.timer 2>/dev/null || true
 K=$(ls /lib/modules | sort -V | tail -1); V=$(ls -d /usr/src/zfs-* | sed 's|.*/zfs-||' | head -1)
 echo "cs-iso: kernel $K, OpenZFS $V"
 modinfo -k "$K" zfs >/dev/null || dkms install "zfs/$V" -k "$K"
@@ -34,6 +34,8 @@ BG=/usr/share/backgrounds/xfce/xfce-x.svg; dpkg-divert --local --rename --divert
 # smaller image: 5 languages, no documentation except licenses
 find /usr/share/locale -mindepth 1 -maxdepth 1 -type d ! -name 'de*' ! -name 'en*' ! -name 'fr*' ! -name 'it*' ! -name 'es*' -exec rm -rf {} +
 find /usr/share/doc -type f ! -iname 'copyright*' ! -iname '*licen*' -delete; rm -rf /usr/share/man/* /usr/share/info/* /var/cache/man/*
+# name for iSCSI: made by Debian at the first use, not the same one in every installation
+echo GenerateName=yes > /etc/iscsi/initiatorname.iscsi; chmod 600 /etc/iscsi/initiatorname.iscsi
 # never ship keys that would be the same on every computer
 rm -rf /etc/cups/ssl/* /etc/ssl/private/ssl-cert-snakeoil.key /etc/ssl/certs/ssl-cert-snakeoil.pem /etc/xrdp/rsakeys.ini
 rm -f /var/lib/dkms/mok.key /var/lib/dkms/mok.pub /etc/ssh/ssh_host_* /etc/hostid /root/zfs.prebuilt

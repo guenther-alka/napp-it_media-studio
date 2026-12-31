@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=mediastudio-config
-Name[de]=mediastudio-config
-Exec=xfce4-terminal --geometry=112x36 --title=mediastudio-config -x sudo --preserve-env=LANG /usr/sbin/mediastudio-config
-Icon=/usr/share/cs-iso/icons/mediastudio-config.svg
-Terminal=false
-Categories=Network;System;

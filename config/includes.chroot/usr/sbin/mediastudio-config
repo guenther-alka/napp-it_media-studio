@@ -1,32 +1,27 @@
 #!/bin/bash
 # mediastudio-config: status and basic settings of napp-it @PROJECT@ (media workstation, video server, NAS) (text menu, German and English)
 #   mediastudio-config           status and menu        mediastudio-config --status   status only
-#   mediastudio-config --save [POOL]   settings to POOL/media-studio-backup (for a new stick or a job)   mediastudio-config --restore
+#   mediastudio-config --save [POOL]   settings to POOL/media-studio/backup (for a new stick or a job)   mediastudio-config --restore
 #   mediastudio-config --remote ssh|rdp|team on|off [root]   used by cs-remote (desktop icon Remote Access)
-#   mediastudio-config --first   questions of the first start (root password, ssh), then the menu
+#   mediastudio-config --first   questions of the first start (time zone, passwords, programs), then the menu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin; export PATH
 if [ "$(id -u)" != 0 ]; then exec sudo --preserve-env=LANG "$0" "$@"; fi
 B=/opt/csweb-gui; TCFG=$B/_cfg/team/team.cfg; TLOG=$B/_cfg/team/team.log; I=/var/lib/cs-iso; mkdir -p $I
 SSHC=/etc/ssh/sshd_config.d/10-cs-config.conf
 LIVE=0; [ -d /run/live/medium ] && LIVE=1
 BE=0; [ "$(findmnt -no FSTYPE /)" = zfs ] && BE=1   # system on ZFS with boot environments
-[ -n "$LANG" ] || . /etc/default/locale 2>/dev/null
-case "$LANG" in de*) DE=1 ;; *) DE=0 ;; esac
-b=$(tput bold 2>/dev/null); n=$(tput sgr0 2>/dev/null)
-t() { if [ $DE = 1 ]; then echo "$1"; else echo "$2"; fi; }                      # one line in the language of the user
-ask() { local a; read -r -p "$1" a || a=; echo "$a"; }
-yes_no() { local a; a=$(ask "$1 $(t '[j/N]' '[y/N]') "); case "$a" in [jJyY]*) return 0 ;; esac; return 1; }
+. /usr/lib/cs-iso/lib.sh
 pause() { echo; read -r -p "$(t 'Weiter mit Enter ' 'Press Enter to continue ')" _; }
-title() { echo; echo "${b}$1${n}"; }
 isip() { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
 zfs_ready() { [ -d /sys/module/zfs ]; }
+place() { if zfs list "$1/$2" >/dev/null 2>&1; then echo "$1/$2"; else echo "$1/media-studio/$3"; fi; }   # POOL OLDNAME NEWNAME
 datapool() { zpool list -H -o name 2>/dev/null | grep -vE '^(rpool|usbpool)[0-9]*$' | grep . || zpool list -H -o name 2>/dev/null; }   # first line: suggestion, a data pool before the system pool
 
 nics() { local d; for d in /sys/class/net/*; do [ -e "$d/device" ] && basename "$d"; done; }
 rdmadev() { local r; for r in /sys/class/infiniband/*; do [ -d "$r/device/net/$1" ] && basename "$r"; done 2>/dev/null; }
 
 status() {
-    local i s v ip r z p
+    local i s v ip r z p a
     echo; fold -s -w 104 <<< "@SUBTITLE@" | sed 's/^/  /'; title "napp-it @PROJECT@ $(awk '{print $3}' /usr/share/cs-iso/version 2>/dev/null)   $(hostname)  $([ $LIVE = 1 ] && t '(Live-System)' '(live system)')"
     [ $LIVE = 1 ] && t '  Live-System  nichts wird gespeichert. Installieren auf Platte oder zweiten Stick: Punkt 9' '  Live system  nothing is saved. Install to a disk or a second stick: item 9'
     for i in $(nics); do
@@ -48,28 +43,23 @@ status() {
     zfs_ready && p=$(zpool list -H -o name,size,free,health 2>/dev/null | awk -F'\t' '{printf "%s%s (%s, %s free, %s)", (NR>1?"; ":""), $1, $2, $3, $4}')
     echo "  Pools        ${p:-$(t 'keiner' 'none')}"
     ip=$(ip -4 -o addr show scope global | awk '{split($4,a,"/"); print a[1]; exit}'); ip=${ip:-localhost}
-    if pgrep -f 'proxy/linux.*/cs-proxy' >/dev/null; then echo "  napp-it cs   https://$ip/"; else echo "  napp-it cs   $(if auto_n; then t 'startet / aus' 'starting / off'; else t 'aus (Autostart: Punkt 16)' 'off (autostart: item 16)'; fi)"; fi
+    if pgrep -f 'proxy/linux.*/cs-proxy' >/dev/null; then echo "  napp-it cs   https://$ip/"; else echo "  napp-it cs   $(if auto_n; then t 'startet / aus' 'starting / off'; else t 'aus (Autostart: Punkt 15)' 'off (autostart: item 15)'; fi)"; fi
     if pgrep -x cs-team >/dev/null; then echo "  cs-team      https://$ip:9004/   SMB: $(if ss -ltn | grep -q ':445 '; then t 'an' 'on'; else t 'aus' 'off'; fi)"
-    else echo "  cs-team      $(if [ ! -f $B/_cfg/team/team.par ] || auto_t; then t 'startet / aus' 'starting / off'; else t 'aus (Autostart: Punkt 16)' 'off (autostart: item 16)'; fi)"; fi
+    else echo "  cs-team      $(if [ ! -f $B/_cfg/team/team.par ] || auto_t; then t 'startet / aus' 'starting / off'; else t 'aus (Autostart: Punkt 15)' 'off (autostart: item 15)'; fi)"; fi
     p=$(/usr/sbin/cs-vm status 2>/dev/null); [ -n "$p" ] && echo "  VMs          $p"
     ls /etc/cs-smb/*.conf >/dev/null 2>&1 && /usr/sbin/cs-smb list | sed "s/^/  $(t 'Verbunden ' 'Connected ')   /"
     if systemctl -q is-active ollama 2>/dev/null; then echo "  $(t 'Lokale KI ' 'Local AI  ')   $(HOME=/root ollama list 2>/dev/null | awk 'NR>1{printf "%s%s (%s %s)", (NR>2?", ":""), $1, $3, $4}')"; fi
     if systemctl -q is-active ssh; then echo "  SSH          $(t 'an' 'on'), root: $(if grep -qs '^PermitRootLogin yes' $SSHC; then t 'erlaubt' 'allowed'; else t 'nicht erlaubt' 'not allowed'; fi)"
     else echo "  SSH          $(t 'aus' 'off')"; fi
+    a=$(/usr/sbin/cs-firewall short); case $a in *,*) echo "  Firewall     $a" ;; esac
     on_rdp && echo "  $(t 'Remotedesktop' 'Remote desktop') $(t 'an' 'on') (RDP, port 3389)"
 }
 
 set_rootpw() {
-    local a c
+    local a
     t 'root ist fuer direkten root-Zugriff per SSH (PuTTY, WinSCP) und fuer Notfaelle. Sonst genuegt admin.' 'root is for direct root access over SSH (PuTTY, WinSCP) and for emergencies. Otherwise admin is enough.'
-    while :; do
-        read -r -s -p "$(t 'Neues root-Passwort (leer = ueberspringen): ' 'New root password (empty = skip): ')" a; echo
-        [ -z "$a" ] && { t 'Nicht geaendert.' 'Not changed.'; return 1; }
-        [ ${#a} -lt 8 ] && { t 'Bitte mindestens 8 Zeichen.' 'Please use at least 8 characters.'; continue; }
-        read -r -s -p "$(t 'Wiederholen: ' 'Repeat: ')" c; echo
-        [ "$a" = "$c" ] && break; t 'Die Eingaben sind verschieden.' 'The entries differ.'
-    done
-    printf 'root:%s\n' "$a" | chpasswd && t 'root-Passwort gesetzt.' 'root password set.'
+    new_pw "$(t 'Neues root-Passwort (leer = ueberspringen): ' 'New root password (empty = skip): ')" /run/cs-iso/root.new || { t 'Nicht geaendert.' 'Not changed.'; return 1; }
+    { printf 'root:'; head -1 /run/cs-iso/root.new; } | chpasswd && t 'root-Passwort gesetzt.' 'root password set.'; a=$?; rm -f /run/cs-iso/root.new; return $a
 }
 
 new_pw() {   # $1 = what for, $2 = file; asks twice, returns 1 if empty
@@ -138,25 +128,27 @@ rdp_on() {   # [true|false = root may sign in] Windows remote desktop: certifica
     grep -q mediastudio $s/startwm.sh || sed -i '1a # mediastudio-config\n[ -n "$CS_RDP" ] || { export CS_RDP=1; exec dbus-run-session -- /bin/sh "$0" "$@"; }' $s/startwm.sh
     systemctl enable xrdp >/dev/null 2>&1; systemctl restart xrdp-sesman xrdp
 }
-rdp_note() {   # [1 = on] desktop icon "Login data": address and user, never the password
-    local f=$I/cs-team-login.txt; [ -f $f ] || return; sed -i '/^Remotedesktop/,$d' $f; [ "$1" = 1 ] || return
-    printf 'Remotedesktop / remote desktop (RDP):  %s  (%s)\nBenutzer / user:  %s, mit dem Passwort dieses Benutzers / with the password of this user\n' "$(ip -4 -o addr show scope global | awk '{split($4,a,"/"); print a[1]; exit}')" "$(hostname)" "$(getent passwd 1000 | cut -d: -f1)" >> $f
-}
 rdp_ready() { [ $LIVE = 1 ] || [ ! -f $I/master ] || { t 'Der Benutzer hat noch das Startpasswort "live". Bitte zuerst ein eigenes setzen: Punkt 8' 'The user still has the first password "live". Please set an own one first: item 8'; return 1; }; }
-rdp_off() { systemctl disable --now xrdp xrdp-sesman >/dev/null 2>&1; rdp_note 0; t 'Remotedesktop ist aus.' 'Remote desktop is off.'; }
+rdp_off() { systemctl disable --now xrdp xrdp-sesman >/dev/null 2>&1; t 'Remotedesktop ist aus.' 'Remote desktop is off.'; }
 team_do() {   # on|off: cs-team with its SMB server, now and at boot
     local P=$B/_cfg/team/team.par i; [ -f $P ] || { t 'cs-team ist noch nicht eingerichtet, bitte kurz warten.' 'cs-team is not set up yet, please wait a moment.'; return 1; }
     sed -i "s/^autostart=.*/autostart=$([ $1 = on ] && echo yes || echo no)/" $P
     if [ $1 = on ]; then systemctl restart cs-team-start; for i in $(seq 1 20); do ss -ltn | grep -q ':9004 ' && return 0; sleep 1; done; t 'cs-team startet nicht, siehe team.log.' 'cs-team does not start, see team.log.'; return 1; fi
-    systemctl stop cs-team-start; pkill -x cs-team; for i in $(seq 1 40); do pgrep -x cs-team >/dev/null || return 0; sleep 0.5; done; t 'cs-team laeuft noch.' 'cs-team is still running.'; return 1
+    team_stop || { t 'cs-team laeuft noch.' 'cs-team is still running.'; return 1; }
 }
+smbdirect_do() {   # on|off, called by cs-firewall, says "changed": the setting is in the data of cs-team, a running cs-team restarts, that ends open RDMA connections too
+    local d j r=0; d=$(sed -n 's/^CS_DIR=//p' $TCFG 2>/dev/null); j=$d/.csteam/system/smb.json; [ -n "$d" ] && [ -f "$j" ] || return 0
+    python3 -c 'import json,sys; sys.exit(bool(json.load(open(sys.argv[1])).get("directOff")) == (sys.argv[2] == "off"))' "$j" "$1" || return 0   # is so already
+    pgrep -x cs-team >/dev/null && { r=1; team_stop || return 1; }
+    python3 -c 'import json,os,sys; f,a=sys.argv[1:]; j=json.load(open(f)); j["directOff"]=a=="off"; s=os.stat(f); open(f+".new","w").write(json.dumps(j,indent=1)); os.chmod(f+".new",s.st_mode&0o777); os.replace(f+".new",f)' "$j" "$1" && echo changed
+    [ $r = 0 ] || systemctl start cs-team-start; }
 remote_do() {   # ssh|rdp|team on|off [root]
     local r=no; [ "$3" = root ] && r=yes
     [ $r = no ] || [ "$(passwd -S root | awk '{print $2}')" = P ] || { t 'root hat noch kein Passwort. Bitte zuerst setzen: mediastudio-config, Punkt 1' 'root has no password yet. Please set it first: mediastudio-config, item 1'; return 1; }
     case "$1 $2" in
         'ssh on') ssh_on $r && on_ssh ;;
         'ssh off') ssh_off ;;
-        'rdp on') rdp_ready && rdp_on $([ $r = yes ] && echo true || echo false) && sleep 1 && on_rdp && rdp_note 1 ;;
+        'rdp on') rdp_ready && rdp_on $([ $r = yes ] && echo true || echo false) && sleep 1 && on_rdp ;;
         'rdp off') rdp_off ;;
         'team on') team_do on ;;
         'team off') team_do off ;;
@@ -172,11 +164,10 @@ set_rdp() {
         r=true; [ "$(passwd -S root | awk '{print $2}')" = P ] || { t 'root hat noch kein Passwort.' 'root has no password yet.'; set_rootpw || r=false; }
     fi
     rdp_on $r && systemctl -q is-active xrdp || { t 'Remotedesktop startet nicht: journalctl -u xrdp' 'Remote desktop does not start: journalctl -u xrdp'; return; }
-    rdp_note 1
     echo "$(t 'Remotedesktop ist an. Unter Windows: Remotedesktopverbindung, Computer' 'Remote desktop is on. On Windows: Remote Desktop Connection, computer') $(ip -4 -o addr show scope global | awk '{split($4,a,"/"); print a[1]; exit}'), $(t 'Benutzer' 'user') $(getent passwd 1000 | cut -d: -f1), root: $(if [ $r = true ]; then t 'erlaubt' 'allowed'; else t 'nicht erlaubt' 'not allowed'; fi)"
     live_pw_show; t 'Es oeffnet sich ein eigener Desktop. Fuer Video und Schnitt ist das Add-on Sunshine besser.' 'A desktop of its own is opened. For video and editing the add-on Sunshine is better.'
 }
-remote() { local a; echo "  1) SSH            $(onoff on_ssh)"; echo "  2) $(t 'Remotedesktop' 'Remote desktop')  $(onoff on_rdp)"; echo "  3) Sunshine       $(onoff on_sunshine)"; a=$(ask "$(t 'Auswahl, Enter = zurueck: ' 'Selection, Enter = back: ')"); case $a in 1) set_ssh ;; 2) set_rdp ;; 3) set_sunshine ;; esac; }
+remote() { local a; echo "  1) SSH            $(onoff on_ssh)"; echo "  2) $(t 'Remotedesktop' 'Remote desktop')  $(onoff on_rdp)"; echo "  3) Sunshine       $(onoff on_sunshine)"; echo "  4) Firewall       $(/usr/sbin/cs-firewall short)"; a=$(ask "$(t 'Auswahl, Enter = zurueck: ' 'Selection, Enter = back: ')"); case $a in 1) set_ssh ;; 2) set_rdp ;; 3) set_sunshine ;; 4) /usr/sbin/cs-firewall menu ;; esac; }
 on_sunshine() { pgrep -x sunshine >/dev/null; }
 set_sunshine() {   # picture of the screen as video for Moonlight
     local u; u=$(live_user); [ -x /usr/bin/sunshine ] || { yes_no "$(t 'Sunshine ist noch nicht installiert. Jetzt laden (25 MB)?' 'Sunshine is not installed yet. Load it now (25 MB)?')" && /usr/sbin/cs-addon install sunshine --yes; return; }
@@ -217,7 +208,7 @@ set_tz() {   # time zone: a city is enough
     done
     echo "$z, $(date '+%H:%M')"; [ "$z" = "$o" ] && return 0; systemctl -q try-restart cron 2>/dev/null
     pgrep -x cs-team >/dev/null || return 0   # reads the time zone only at its start
-    systemctl stop cs-team-start.service; pkill -x cs-team; for a in $(seq 1 40); do pgrep -x cs-team >/dev/null || break; sleep 0.5; done; systemctl start cs-team-start.service
+    team_stop; systemctl start cs-team-start.service
 }
 
 set_sys() {
@@ -269,17 +260,17 @@ rdma_show() {
 }
 
 csteam_move() {   # $1 = present data folder
-    local p f m
+    local p f m a
     zfs_ready && [ -n "$(zpool list -H -o name 2>/dev/null)" ] || { t 'Es gibt noch keinen Pool.' 'There is no pool yet.'; return; }
-    zpool list -o name,size,free,health; p=$(ask "Pool [$(datapool | head -1)]: "); p=${p:-$(datapool | head -1)}; f=$p/cs-team
+    zpool list -o name,size,free,health; p=$(ask "Pool [$(datapool | head -1)]: "); p=${p:-$(datapool | head -1)}; f=$(place "$p" cs-team cs-team)
     zpool list "$p" >/dev/null 2>&1 || { t 'Pool nicht gefunden.' 'Pool not found.'; return; }
-    zfs list "$f" >/dev/null 2>&1 || zfs create -o acltype=posix -o xattr=sa "$f" || return; m=$(zfs get -H -o value mountpoint "$f")
+    zfs list "$f" >/dev/null 2>&1 || zfs create -p -o acltype=posix -o xattr=sa "$f" || return; m=$(zfs get -H -o value mountpoint "$f")
     [ -d "$m" ] && [ "$m" != "$1" ] || { t 'Die Daten liegen schon dort.' 'The data are already there.'; return; }
     [ -z "$(ls -A "$m")" ] || { echo "$m: $(t 'Der Ordner ist nicht leer, abgebrochen.' 'The folder is not empty, cancelled.')"; return; }
     yes_no "$(t 'cs-team kurz anhalten und Daten verschieben nach' 'Stop cs-team for a moment and move the data to') $m?" || return
-    systemctl stop cs-team-start.service; pkill -x cs-team; sleep 2; pgrep -x cs-team >/dev/null && { t 'cs-team laeuft noch, abgebrochen.' 'cs-team is still running, cancelled.'; return; }
+    team_stop || { t 'cs-team laeuft noch, abgebrochen.' 'cs-team is still running, cancelled.'; return; }
     if rsync -aHAX "$1/" "$m/" && [ -d "$m/.csteam" ]; then
-        sed -i "s|^CS_DIR=.*|CS_DIR=$m|" $TCFG; sed -i "s|^dir=.*|dir=$m|" $B/_cfg/team/team.par; touch $I/cs-team.moved; mv "$1" "$1.old-$(date +%Y%m%d%H%M)"
+        sed -i "s|^CS_DIR=.*|CS_DIR=$m|" $TCFG; sed -i "s|^dir=.*|dir=$m|" $B/_cfg/team/team.par; touch $I/cs-team.moved; for a in $(grep -lx "name=cs-team" $B/_cfg/jobs/*.par 2>/dev/null); do sed -i "s|^filesystem=.*/cs-team-data$|filesystem=$f|" $a; done; mv "$1" "$1.old-$(date +%Y%m%d%H%M)"
         echo "$(t 'Fertig. Der alte Ordner bleibt als Sicherung:' 'Done. The old folder stays as a backup:') $1.old-..."
     else t 'Kopieren fehlgeschlagen, es bleibt beim alten Ordner.' 'Copying failed, the old folder is still used.'; fi
     systemctl start cs-team-start.service; sleep 3; pgrep -x cs-team >/dev/null && t 'cs-team laeuft.' 'cs-team is running.' || t 'cs-team laeuft NICHT, siehe Punkt 7 oder team.log.' 'cs-team is NOT running, see item 7 or team.log.'
@@ -296,39 +287,47 @@ csteam() {
 }
 
 # --- settings of this system in one file: for a new installation with a newer version
-SAVE="opt/csweb-gui/_cfg opt/csweb-gui/_my etc/NetworkManager/system-connections etc/hostname etc/hosts etc/hostid etc/ssh/sshd_config.d/10-cs-config.conf root/.ssh etc/default/keyboard etc/default/locale etc/timezone etc/localtime etc/cs-smb etc/cups/printers.conf etc/cups/ppd etc/cups/lpoptions var/lib/cs-iso"
+SAVE="opt/csweb-gui/_cfg opt/csweb-gui/_my etc/NetworkManager/system-connections etc/hostname etc/hosts etc/hostid etc/ssh/sshd_config.d/10-cs-config.conf root/.ssh etc/default/keyboard etc/default/locale etc/timezone etc/localtime etc/cs-smb etc/cups/printers.conf etc/cups/ppd etc/cups/lpoptions var/lib/cs-iso etc/cs-firewall.json"
 save() {   # $1 = pool
     local p d f x l
     zfs_ready && [ -n "$(zpool list -H -o name 2>/dev/null)" ] || { t 'Dafuer wird ein ZFS-Pool gebraucht.' 'This needs a ZFS pool.'; return 1; }
     p=$1; [ -n "$p" ] || { zpool list -o name,size,free,health; p=$(ask "Pool [$(datapool | head -1)]: "); p=${p:-$(datapool | head -1)}; }
-    d=$p/media-studio-backup; zfs list "$d" >/dev/null 2>&1 || zfs create -p -o sharesmb=off "$d" || return 1
+    d=$(place "$p" media-studio-backup backup); zfs list "$d" >/dev/null 2>&1 || zfs create -p -o sharesmb=off "$d" || return 1
     d=$(zfs get -H -o value mountpoint "$d"); chmod 700 "$d"; f=$d/settings-$(hostname)-$(date +%Y%m%d-%H%M).tgz
     x=$(mktemp -d); mkdir -p $x/cs-save; getent shadow root | cut -d: -f2 > $x/cs-save/root.hash; admin_user && getent shadow admin | cut -d: -f2 > $x/cs-save/admin.hash; systemctl -q is-enabled ssh 2>/dev/null && touch $x/cs-save/ssh.on; systemctl -q is-enabled xrdp 2>/dev/null && sed -n 's/^AllowRootLogin=//p' /etc/xrdp/sesman.ini > $x/cs-save/rdp.on
-    zpool list -H -o name | grep -vE '^(rpool|usbpool)[0-9]*$' > $x/cs-save/pools; cp /usr/share/cs-iso/version $x/cs-save/ 2>/dev/null; systemctl list-unit-files --no-legend 'cs-vm@*' 2>/dev/null | awk '$2=="enabled"{print $1}' > $x/cs-save/vms
+    zpool list -H -o name | grep -vE '^(rpool|usbpool)[0-9]*$' > $x/cs-save/pools; cp /usr/share/cs-iso/version $x/cs-save/ 2>/dev/null; systemctl list-unit-files --no-legend 'cs-vm@*' 2>/dev/null | awk '$2=="enabled"{print $1}' > $x/cs-save/vms; /usr/sbin/cs-addon installed > $x/cs-save/addons
     l=; for s in $SAVE $(cd /; ls etc/ssh/ssh_host_* 2>/dev/null); do [ -e "/$s" ] && l="$l $s"; done
     s=$(sed -n 's/^CS_DIR=//p' $TCFG 2>/dev/null); [ "$s" = /opt/cs-team-data ] && [ -d $s ] && l="$l opt/cs-team-data"   # data still on the stick
     (umask 077; tar -czf "$f.new" -C / --exclude=opt/csweb-gui/_my/tools --exclude=opt/csweb-gui/_my/wwwroot/webcraft --exclude='opt/csweb-gui/_cfg/*/*.pid' --exclude='var/lib/cs-iso/zfs-modules-*' --exclude='var/lib/cs-iso/zfsbootmenu*' $l -C $x cs-save)
-    if [ $? -le 1 ]; then mv "$f.new" "$f"; echo "$(t 'Gesichert:' 'Saved:') $f ($(du -h "$f" | cut -f1))"; t 'Die Datei enthaelt Passwoerter und Schluessel, bitte entsprechend schuetzen.' 'The file contains passwords and keys, please protect it.'; else rm -f "$f.new"; t 'Fehler beim Sichern.' 'Saving failed.'; fi; rm -rf $x
+    if [ $? -le 1 ]; then mv "$f.new" "$f"; echo "$(t 'Gesichert:' 'Saved:') $f ($(stat -c %s "$f" | numfmt --to=iec))"; t 'Die Datei enthaelt Passwoerter und Schluessel, bitte entsprechend schuetzen.' 'The file contains passwords and keys, please protect it.'; else rm -f "$f.new"; t 'Fehler beim Sichern.' 'Saving failed.'; fi; rm -rf $x
 }
+backups() { ls -t $(zfs list -H -o mountpoint -t filesystem | grep -E '/media-studio(-|/)backup$' | sed 's|$|/settings-*.tgz|') 2>/dev/null; }   # newest first
 restore() {
     local l a f x p
     zfs_ready || { t 'OpenZFS ist noch nicht bereit.' 'OpenZFS is not ready yet.'; return; }
-    ls /*/media-studio-backup/settings-*.tgz >/dev/null 2>&1 || { t 'Keine Sicherung gefunden. Zuerst den Pool importieren:' 'No saved settings found. Import the pool first:'; pools; }
-    l=($(ls -t $(zfs list -H -o mountpoint -t filesystem | grep '/media-studio-backup$' | sed 's|$|/settings-*.tgz|') 2>/dev/null)); [ ${#l[@]} -gt 0 ] || { t 'Keine Sicherung gefunden.' 'No saved settings found.'; return; }
+    [ -n "$(backups)" ] || { t 'Keine Sicherung gefunden. Zuerst den Pool importieren:' 'No saved settings found. Import the pool first:'; pools; }
+    l=($(backups)); [ ${#l[@]} -gt 0 ] || { t 'Keine Sicherung gefunden.' 'No saved settings found.'; return; }
     for ((a=0; a<${#l[@]} && a<12; a++)); do echo "  $((a+1))) ${l[$a]}"; done; a=$(ask "$(t 'Welche Sicherung' 'Which one') [1]: "); a=${a:-1}; [[ $a =~ ^[0-9]+$ ]] && [ "$a" -ge 1 ] && f=${l[$((a-1))]} && [ -f "$f" ] || return
     t 'Die Einstellungen dieses Systems werden durch die gesicherten ersetzt: napp-it cs, cs-team, Passwoerter, Zertifikate, Netzwerk, Name, SSH.' 'The settings of this system are replaced by the saved ones: napp-it cs, cs-team, passwords, certificates, network, name, SSH.'
     yes_no "$(t 'Fortfahren?' 'Continue?')" || return
-    systemctl stop cs-team-start 2>/dev/null; pkill -x cs-team; systemctl stop napp-it_cs cups 2>/dev/null; sleep 1; x=$(mktemp -d)
-    tar -xzpf "$f" -C / --exclude=cs-save && tar -xzf "$f" -C $x cs-save || { t 'Fehler beim Einlesen.' 'Reading failed.'; systemctl start napp-it_cs cs-team-start; return; }
+    team_stop; systemctl stop napp-it_cs cups 2>/dev/null; sleep 1; x=$(mktemp -d)
+    tar -xzpf "$f" -C / --exclude=cs-save --exclude=var/lib/cs-iso/addons.json && tar -xzf "$f" -C $x cs-save || { t 'Fehler beim Einlesen.' 'Reading failed.'; systemctl start napp-it_cs cs-team-start; return; }
     p=$(cat $x/cs-save/root.hash 2>/dev/null); [ -n "$p" ] && usermod -p "$p" root; p=$(cat $x/cs-save/admin.hash 2>/dev/null); [ -n "$p" ] && admin_user && usermod -p "$p" admin; hostname -F /etc/hostname; nmcli con reload 2>/dev/null; setupcon -k --force 2>/dev/null
     # the host ID has changed: pools imported before get the new one, otherwise they would not be imported at the next start
     for p in $(zpool list -H -o name | grep -vE '^(rpool|usbpool)[0-9]*$'); do zpool export "$p" 2>/dev/null && zpool import "$p" 2>&1 | grep -v SMB; done
     while read -r p; do [ -n "$p" ] && { zpool list "$p" >/dev/null 2>&1 || zpool import "$p" || t "Pool $p bitte mit Punkt 5 importieren." "Please import pool $p with item 5."; }; done < $x/cs-save/pools
-    while read -r p; do [ -n "$p" ] && systemctl enable "$p" >/dev/null 2>&1; done < $x/cs-save/vms
-    if [ -f $x/cs-save/ssh.on ]; then systemctl enable ssh.service >/dev/null 2>&1; systemctl restart ssh.service; fi; [ $LIVE = 0 ] && [ -f $x/cs-save/rdp.on ] && rdp_on "$(grep -x true $x/cs-save/rdp.on)" && rdp_note 1; rm -rf $x
+    /usr/sbin/cs-firewall apply
+    if [ -s $x/cs-save/vms ] && [ $LIVE = 0 ]; then   # virtual machines and containers started with the computer
+        /usr/sbin/cs-vm ready $(sed 's/[^0-9]//g' $x/cs-save/vms) || { yes_no "$(t 'VMs oder Container starteten mit dem Rechner. Die Programme dafuer jetzt laden?' 'VMs or containers were started with the computer. Load the programs for them now?')" && /usr/sbin/cs-vm setup $(sed 's/[^0-9]//g' $x/cs-save/vms); }
+        while read -r p; do [ -n "$p" ] && /usr/sbin/cs-vm ready $(echo "$p" | sed 's/[^0-9]//g') && systemctl enable "$p" >/dev/null 2>&1; done < $x/cs-save/vms; fi
+    local ADD; ADD=$(cat $x/cs-save/addons 2>/dev/null)
+    if [ -f $x/cs-save/ssh.on ]; then systemctl enable ssh.service >/dev/null 2>&1; systemctl restart ssh.service; fi; [ $LIVE = 0 ] && [ -f $x/cs-save/rdp.on ] && rdp_on "$(grep -x true $x/cs-save/rdp.on)"; rm -rf $x
     # the live user of a stick has no SSH access, on an installed system this line is not wanted
     [ $LIVE = 0 ] && [ ! -f $I/master ] && [ -f $SSHC ] && sed -i '/^DenyUsers/d' $SSHC
-    systemctl start napp-it_cs; systemctl start cups 2>/dev/null; systemctl start cs-team-start; if [ $LIVE = 1 ]; then t 'Fertig, gilt bis zum Ausschalten.' 'Done, valid until power off.'; else t 'Fertig. Bitte einmal neu starten.' 'Done. Please restart once.'; fi
+    systemctl start napp-it_cs; systemctl start cups 2>/dev/null; systemctl start cs-team-start
+    if [ $LIVE = 0 ] && [ -n "$ADD" ]; then for p in $(/usr/sbin/cs-addon installed); do ADD=$(printf '%s\n' $ADD | grep -vx "$p"); done
+        [ -n "$ADD" ] && yes_no "$(t 'Add-ons, die dort installiert waren, jetzt laden?' 'Load the add-ons that were installed there now?') ($(echo $ADD))" && for p in $ADD; do title "$p"; /usr/sbin/cs-addon install "$p" --yes </dev/null; done; fi
+    if [ $LIVE = 1 ]; then t 'Fertig, gilt bis zum Ausschalten.' 'Done, valid until power off.'; else t 'Fertig. Bitte einmal neu starten.' 'Done. Please restart once.'; fi
 }
 settings() {
     local a; a=$(ask "$(t '1) Einstellungen sichern   2) gesicherte Einstellungen uebernehmen   Enter = zurueck: ' '1) save the settings   2) take over saved settings   Enter = back: ')")
@@ -350,8 +349,8 @@ autostart() {   # napp-it cs and cs-team: start at boot and run now, or not
            else systemctl enable napp-it_cs >/dev/null 2>&1; t 'wird gestartet ...' 'starting ...'; systemctl start napp-it_cs; fi; echo "  napp-it cs: $(onoff auto_n)" ;;
         2) if auto_t; then
                t 'Ohne cs-team gibt es keine SMB-Freigaben, keinen LDAP-Server und keine Team Cloud.' 'Without cs-team there are no SMB shares, no LDAP server and no team cloud.'
-               yes_no "$(t 'Ausschalten?' 'Switch off?')" || return; sed -i 's/^autostart=.*/autostart=no/' $P; systemctl stop cs-team-start; pkill -x cs-team
-           else sed -i 's/^autostart=.*/autostart=yes/' $P; systemctl restart cs-team-start; fi; echo "  cs-team: $(onoff auto_t)" ;;
+               yes_no "$(t 'Ausschalten?' 'Switch off?')" || return; team_do off
+           else team_do on; fi; echo "  cs-team: $(onoff auto_t)" ;;
     esac
 }
 
@@ -372,7 +371,7 @@ ai_classes() {   # class: the four choices, this class is marked
     t '   Alle vier verstehen auch Bilder. Lokale Modelle antworten oft falsch, auch wenn es ueberzeugend klingt.' '   All four understand pictures too. Local models often give wrong answers, even if they sound convincing.'
 }
 ai() {   # menu of the local models, also used by goose-config
-    local a c m v=0 dir
+    local a c m v=0
     title "$(t 'Lokale KI (Ollama)' 'Local AI (Ollama)')"
     [ -x /usr/local/bin/ollama ] && { HOME=/root ollama list 2>/dev/null; echo; }
     nvidia_there && v=$(vram); c=$(gpu_class $v)
@@ -382,13 +381,14 @@ ai() {   # menu of the local models, also used by goose-config
     a=$(ask "$(t 'Auswahl: ' 'Selection: ')")
     case $a in 1) [ $c = small ] || c=test ;; 2) c=8 ;; 3) c=16 ;; 4) c=24 ;;
         5) m=$(ask "$(t 'Name wie auf ollama.com/library, z. B. gpt-oss:20b: ' 'Name as on ollama.com/library, e.g. gpt-oss:20b: ')"); [[ $m =~ ^[A-Za-z0-9._:/-]+$ ]] && ai_get own "$m"; return ;;
-        6) [ -f /etc/systemd/system/ollama.service ] || return; dir=$(sed -n 's/.*OLLAMA_MODELS=\([^ ]*\).*/\1/p' /etc/systemd/system/ollama.service)
-           yes_no "$(t 'Ollama und alle Modelle loeschen?' 'Delete Ollama and all models?') ($dir)" || return
-           systemctl disable --now ollama.service >/dev/null 2>&1; rm -rf /usr/local/bin/ollama /usr/local/lib/ollama /etc/systemd/system/ollama.service $I/ai-class; case $dir in */models) rm -rf "$dir"/blobs "$dir"/manifests ;; esac; systemctl daemon-reload; /usr/lib/cs-iso/cs-ai-use; t 'Geloescht.' 'Deleted.'; return ;;
+        6) [ -f /etc/systemd/system/ollama.service ] || return; yes_no "$(t 'Ollama und alle Modelle loeschen?' 'Delete Ollama and all models?') ($(ai_dir))" && ai_remove; return ;;
         *) return ;; esac
     case $c in 8|16|24) [ $v -ge $((c*940)) ] || yes_no "$(t 'Vorgesehen ist dafuer eine NVIDIA-Karte mit' 'It is made for an NVIDIA card with') $c GB. $(t 'Ohne sie ist es sehr langsam oder bricht ab. Trotzdem laden?' 'Without it, it is very slow or stops. Load it anyway?')" || return ;; esac
     ai_get $c
 }
+ai_dir() { sed -n 's/.*OLLAMA_MODELS=\([^ ]*\).*/\1/p' /etc/systemd/system/ollama.service 2>/dev/null; }
+ai_remove() { local dir; dir=$(ai_dir); systemctl disable --now ollama.service >/dev/null 2>&1; rm -rf /usr/local/bin/ollama /usr/local/lib/ollama /etc/systemd/system/ollama.service $I/ai-class
+    case $dir in */models) rm -rf "$dir"/blobs "$dir"/manifests ;; esac; systemctl daemon-reload; /usr/lib/cs-iso/cs-ai-use; t 'Geloescht.' 'Deleted.'; }
 ollama_bin() {   # Ollama from GitHub, without the NVIDIA part if there is no NVIDIA driver
     local j url sum tmp ex
     j=$(curl -fsSL https://api.github.com/repos/ollama/ollama/releases/latest) || { t 'Keine Verbindung zu GitHub.' 'No connection to GitHub.'; return 1; }
@@ -405,10 +405,10 @@ for a in json.load(sys.stdin)["assets"]:
 }
 ai_get() {   # class [model]: load Ollama if necessary and one model
     local c=$1 m=${2:-$(ml $1 2)} need p v=0 ctx=16384 free dir=/var/lib/ollama/models; need=$(ml $c 3); need=${need:-1000}; [ -n "$m" ] || return 1
-    [ -f /etc/systemd/system/ollama.service ] && dir=$(sed -n 's/.*OLLAMA_MODELS=\([^ ]*\).*/\1/p' /etc/systemd/system/ollama.service)
+    [ -f /etc/systemd/system/ollama.service ] && dir=$(ai_dir)
     nvidia_there && v=$(vram); [ $v -ge 15000 ] && ctx=32768
-    if [ -z "$FIRST" ] && [ ! -f /etc/systemd/system/ollama.service ] && zfs_ready && p=$(datapool | head -1) && [ -n "$p" ]; then
-        yes_no "$(t 'Modelle auf dem Pool speichern (empfohlen)?' 'Store the models on the pool (recommended)?') $p/ollama" && { zfs list "$p/ollama" >/dev/null 2>&1 || zfs create "$p/ollama" || return; dir=$(zfs get -H -o value mountpoint "$p/ollama")/models; }
+    if [ -z "$FIRST" ] && [ ! -f /etc/systemd/system/ollama.service ] && zfs_ready && p=${CS_POOL:-$(datapool | head -1)} && [ -n "$p" ]; then
+        p=$(place "$p" ollama ollama); { [ -n "$CS_POOL" ] || yes_no "$(t 'Modelle auf dem Pool speichern (empfohlen)?' 'Store the models on the pool (recommended)?') $p"; } && { zfs list "$p" >/dev/null 2>&1 || zfs create -p "$p" || return; dir=$(zfs get -H -o value mountpoint "$p")/models; }
     fi
     mkdir -p "$dir"; free=$(df -m --output=avail "$dir" | tail -1 | tr -d ' ')
     [ $LIVE = 1 ] && [[ $dir == /var/lib/* ]] && t 'Im Live-System liegt alles im RAM und ist nach dem Ausschalten weg.' 'In the live system everything is in RAM and is lost at power off.'
@@ -470,22 +470,20 @@ ai_load() {   # loads the model of ai_pick
     llm_note
 }
 
-first_load() {   # [menu] first start of the installed system: one question for the apps and the assistant; from the menu always
-    local a f n=; if [ -z "$1" ]; then [ $LIVE = 1 ] && return
-        if [ -x /usr/local/bin/ollama ] && [ -x /usr/bin/filmcraft ]; then   # already there (master): only what depends on this computer
-            [ -n "$(nvidia_card)" ] && ! nvidia_there || return; title "$(t 'Grafikkarte' 'Graphics card')"
-            n=$(ask "$(nvidia_card): $(t 'Treiber von NVIDIA laden (150 MB, schneller fuer Schnitt und KI)? [J/n] ' 'load the driver of NVIDIA (150 MB, faster for editing and AI)? [Y/n] ')"); case $n in [nN]*) return ;; esac
-            nvidia_load; t 'Nach dem Neustart mit Punkt 11 das KI-Modell waehlen, das zu dieser Karte passt.' 'After the restart choose the AI model that fits this card with item 11.'; return
-        fi
+first_load() {   # first start of the installed system: one question for the apps and the assistant
+    local a f n=; [ $LIVE = 1 ] && return
+    if [ -x /usr/local/bin/ollama ] && [ -x /usr/bin/filmcraft ]; then   # already there (master): only what depends on this computer
+        [ -n "$(nvidia_card)" ] && ! nvidia_there || return; title "$(t 'Grafikkarte' 'Graphics card')"
+        n=$(ask "$(nvidia_card): $(t 'Treiber von NVIDIA laden (150 MB, schneller fuer Schnitt und KI)? [J/n] ' 'load the driver of NVIDIA (150 MB, faster for editing and AI)? [Y/n] ')"); case $n in [nN]*) return ;; esac
+        nvidia_load; t 'Nach dem Neustart mit Punkt 11 das KI-Modell waehlen, das zu dieser Karte passt.' 'After the restart choose the AI model that fits this card with item 11.'; return
     fi
-    [ $LIVE = 1 ] && t 'Im Live-System liegt alles im RAM und ist nach dem Ausschalten weg.' 'In the live system everything is in RAM and is lost at power off.'
-    curl -fsI -m 8 https://github.com >/dev/null 2>&1 || { t 'Kein Internet: Programme spaeter mit Punkt 15 laden.' 'No internet: load the programs later with item 15.'; return; }
+    curl -fsI -m 8 https://github.com >/dev/null 2>&1 || { t 'Kein Internet: Programme spaeter mit Add-ons & Updates laden.' 'No internet: load the programs later with Add-ons & Updates.'; return; }
     f=$(df -m --output=avail / | tail -1); title "$(t 'Programme laden' 'Load programs')"
     t '1) alles: FilmCraft, EffectCraft, PhotoCraft, 9 Web-Apps und lokale KI (4,5 GB)' '1) all: FilmCraft, EffectCraft, PhotoCraft, 9 web apps and local AI (4.5 GB)'
     t '2) alles ohne lokale KI (0,8 GB)' '2) all without local AI (0.8 GB)'
-    t '3) nichts, spaeter mit Punkt 15 oder den Symbolen auf dem Desktop' '3) nothing, later with item 15 or the icons on the desktop'
+    t '3) nichts, spaeter mit dem Symbol Add-ons & Updates' '3) nothing, later with the icon Add-ons & Updates'
     a=$(ask "$(t 'Auswahl, Enter = 1: ' 'Selection, Enter = 1: ')")
-    if [ $LIVE = 0 ] && [ -n "$(nvidia_card)" ] && ! nvidia_there; then n=$(ask "$(nvidia_card): $(t 'Treiber von NVIDIA laden (150 MB, schneller fuer Schnitt und KI)? [J/n] ' 'load the driver of NVIDIA (150 MB, faster for editing and AI)? [Y/n] ')"); case $n in [nN]*) n= ;; *) n=1 ;; esac; fi
+    if [ -n "$(nvidia_card)" ] && ! nvidia_there; then n=$(ask "$(nvidia_card): $(t 'Treiber von NVIDIA laden (150 MB, schneller fuer Schnitt und KI)? [J/n] ' 'load the driver of NVIDIA (150 MB, faster for editing and AI)? [Y/n] ')"); case $n in [nN]*) n= ;; *) n=1 ;; esac; fi
     PICK=; case $a in 2|3) ;; *) [ "$f" -gt 6800 ] && ai_pick $n ;; esac   # all questions first, then it runs alone
     [ "$n" = 1 ] && nvidia_load; [ "$a" = 3 ] && return
     if [ "$f" -lt 2800 ]; then t 'Zu wenig Platz, 3 GB noetig.' 'Not enough space, 3 GB needed.'; return; fi
@@ -493,22 +491,27 @@ first_load() {   # [menu] first start of the installed system: one question for 
     if [ "$f" -gt 6800 ]; then ai_load; else t 'Lokale KI: zu wenig Platz, 7 GB noetig.' 'Local AI: not enough space, 7 GB needed.'; fi
 }
 
-set_userpw() {   # system from a master image: user "user" with the password "live" and sudo without password until now
-    local u a c; u=$(getent passwd 1000 | cut -d: -f1); [ -n "$u" ] || return
-    while :; do read -r -s -p "$(t "Neues Passwort fuer den Benutzer $u (ab 8 Zeichen, leer = bleibt \"live\"): " "New password for the user $u (8 characters or more, empty = stays \"live\"): ")" a; echo; [ -n "$a" ] || return
-        [ ${#a} -ge 8 ] || { t 'Bitte mindestens 8 Zeichen.' 'Please use at least 8 characters.'; continue; }
-        read -r -s -p "$(t 'Wiederholen: ' 'Repeat: ')" c; echo; [ "$a" = "$c" ] && break; t 'Die Eingaben sind verschieden.' 'The entries differ.'; done
-    printf '%s:%s\n' "$u" "$a" | chpasswd && { rm -f /etc/sudoers.d/cs-master $I/master; cs-login-hint off; [ -f $SSHC ] && sed -i '/^DenyUsers/d' $SSHC; t 'Passwort gesetzt. sudo fragt ab jetzt danach.' 'Password set. From now on sudo asks for it.'; }
+set_userpw() {   # system from a master image: the user has the password "live" and sudo without password until now
+    local u; u=$(getent passwd 1000 | cut -d: -f1); [ -n "$u" ] || return
+    new_pw "$(t "Neues Passwort fuer den Benutzer $u (ab 8 Zeichen, leer = bleibt \"live\"): " "New password for the user $u (8 characters or more, empty = stays \"live\"): ")" /run/cs-iso/user.new || return
+    { printf '%s:' "$u"; head -1 /run/cs-iso/user.new; } | chpasswd && { rm -f /etc/sudoers.d/cs-master $I/master; cs-login-hint off; [ -f $SSHC ] && sed -i '/^DenyUsers/d' $SSHC; t 'Passwort gesetzt. sudo fragt ab jetzt danach.' 'Password set. From now on sudo asks for it.'; }; rm -f /run/cs-iso/user.new
 }
 
+snapjobs() {   # two ordinary snap jobs of napp-it cs for the data on the system pool, every hour. They can be changed or deleted there: Jobs > Snap
+    local J=$B/_cfg/jobs i=0 d n f; [ $BE = 1 ] && [ -d $J ] && ! ls $J/*.par >/dev/null 2>&1 || return 0
+    for d in "home /home" "cs-team $(sed -n 's/^CS_DIR=//p' $TCFG 2>/dev/null)"; do n=${d%% *}; f=$(findmnt -no SOURCE -t zfs "${d#* }" 2>/dev/null); [ -n "$f" ] || continue; i=$((i+1))
+        printf 'job=snap\nmember=localhost~127.0.0.1\nfilesystem=%s\ndisable-rec=no\nkeep=24\nhold=7\nname=%s\nprejob=no\nfreeze=off\nesxi_ip=\ninclude=\ndelzero=yes\nmonth=every\nday=every\nhour=every\nmin=%s\nstatus=active\nclusterjob=\nlast=new\n' "$f" "$n" $((40+i*5)) > $J/$(($(date +%s)+i)).par; done
+    [ $i = 0 ] || t 'Snapshots: /home und cs-team werden jede Stunde gesichert und mindestens 7 Tage behalten (napp-it cs, Jobs > Snap).' 'Snapshots: /home and cs-team are saved every hour and kept for at least 7 days (napp-it cs, Jobs > Snap).'
+}
 first() {
     clear; title "$(t 'Willkommen bei napp-it @PROJECT@' 'Welcome to napp-it @PROJECT@')"
-    t 'Kurze Fragen zu Zeitzone, root, SSH, Remotedesktop und admin, danach kommt das Menue. Spaeter jederzeit mit: mediastudio-config' 'Short questions about time zone, root, SSH, remote desktop and admin, then the menu. Later at any time with: mediastudio-config'; echo
+    t 'Kurze Fragen zu Zeitzone, Passwoertern und Programmen, danach kommt das Menue. Spaeter jederzeit mit: mediastudio-config' 'Short questions about time zone, passwords and programs, then the menu. Later at any time with: mediastudio-config'; echo
     set_tz; echo
     if admin_user; then   # one user, one password: set at the installation, a copy of a master asks for it
         if [ -f $I/admin.same ] || [ -s /opt/cs-team-data/.admin.new ]; then t 'Benutzer admin: das Passwort der Installation gilt auch fuer napp-it cs und cs-team.' 'User admin: the password of the installation is also valid for napp-it cs and cs-team.'; else set_admin; fi; echo
     elif [ -f $I/master ]; then set_userpw; echo; fi
-    set_rootpw; echo; set_ssh; echo; set_rdp; echo; admin_user || set_admin; first_load; touch $I/config.done; echo pause
+    set_rootpw; echo; admin_user || set_admin; first_load; echo; snapjobs; touch $I/config.done; echo
+    t 'SSH, Remotedesktop und Sunshine sind aus. Einschalten: Symbol Remote Access auf dem Desktop oder hier Punkt 2.' 'SSH, remote desktop and Sunshine are off. Switch them on with the icon Remote Access on the desktop or here with item 2.'; pause
 }
 
 case "$1" in
@@ -516,6 +519,12 @@ case "$1" in
     --save) save "$2"; exit ;;
     --ai) ai; exit ;;
     --ollama) ollama_new; exit ;;
+    --ai-install) [ -n "$CS_POOL" ] || FIRST=1; ai_get "$2" $3; exit ;;   # called by cs-addon: small|test|8|16|24, pool in CS_POOL
+    --ai-remove) ai_remove; exit ;;
+    --ai-class) nvidia_there && v=$(vram) || v=0; gpu_class $v; exit ;;
+    --nvidia) nvidia_there && exit; BE_NEW=1; nvidia_load; nvidia_there; exit ;;
+    --snapjobs) snapjobs; exit ;;
+    --smbdirect) smbdirect_do "$2"; exit ;;
     --restore) restore; exit ;;
     --remote) remote_do "$2" "$3" "$4"; exit ;;
     --first)  [ -f $I/config.done ] || first ;;
@@ -523,25 +532,24 @@ esac
 while :; do
     clear; status; echo
     t '  1) root-Passwort                    6) SMB-Freigabe anlegen' '  1) root password                    6) create SMB share'
-    t '  2) Fernzugriff: SSH, RDP, Sunshine  7) RDMA pruefen' '  2) remote: SSH, RDP, Sunshine       7) check RDMA'
+    t '  2) Fernzugriff und Firewall         7) RDMA pruefen' '  2) remote access and firewall       7) check RDMA'
     t '  3) Netzwerk                         8) admin Passwort, cs-team Daten auf Pool' '  3) network                          8) admin password, cs-team data to pool'
     t '  4) Name, Sprache, Tastatur, Zeit    9) Installieren, Backup, Master, Images (studio-imager)' '  4) name, language, keyboard, time   9) install, backup, master, images (studio-imager)'
     t '  5) ZFS-Pool importieren' '  5) import ZFS pool'
     echo
-    t ' 10) Add-ons und Updates             11) Lokale KI (Ollama): Modell waehlen' ' 10) add-ons and updates             11) local AI (Ollama): choose the model'
+    t ' 10) Add-ons, Programme, Updates     11) Lokale KI (Ollama): Modell waehlen' ' 10) add-ons, programs, updates      11) local AI (Ollama): choose the model'
     [ $BE = 1 ] && echo ' 12) Boot Environments'
-    t ' 13) Virtuelle Maschinen: Import aus Proxmox-Replikation, starten, stoppen' ' 13) virtual machines: import from a Proxmox replication, start, stop'
+    t ' 13) VMs und LXC-Container: Import aus Proxmox-Replikation, starten, stoppen' ' 13) VMs and LXC containers: import from a Proxmox replication, start, stop'
     t ' 14) Einstellungen sichern / uebernehmen (neues System)' ' 14) save / take over settings (new system)'
-    t ' 15) Programme laden: Medien-Apps, Web-Apps, KI-Assistent' ' 15) load programs: media apps, web apps, AI assistant'
-    t ' 16) Autostart von napp-it cs und cs-team an / aus' ' 16) autostart of napp-it cs and cs-team on / off'
-    t ' 17) SMB-Freigaben anderer Server verbinden (mit RDMA-Karte: SMB Direct)' ' 17) connect SMB shares of other servers (with an RDMA card: SMB Direct)'
-    t ' 18) Drucker' ' 18) printers'
+    t ' 15) Autostart von napp-it cs und cs-team an / aus' ' 15) autostart of napp-it cs and cs-team on / off'
+    t ' 16) SMB-Freigaben anderer Server verbinden (mit RDMA-Karte: SMB Direct)' ' 16) connect SMB shares of other servers (with an RDMA card: SMB Direct)'
+    t ' 17) Drucker' ' 17) printers'
     echo
     t '  0) Ende                            Enter = Anzeige erneuern' '  0) quit                            Enter = refresh'; echo
     read -r -p "$(t 'Auswahl: ' 'Choice: ')" x || exit 0
     case $x in
         1) set_rootpw ;; 2) remote ;; 3) set_net ;; 4) set_sys ;; 5) pools ;; 6) share ;; 7) rdma_show ;; 8) csteam ;; 9) studio-imager --text; continue ;; 10) /usr/sbin/cs-addon --text; continue ;;
-        11) ai ;; 12) /usr/sbin/cs-install be ;; 13) /usr/sbin/cs-vm menu; continue ;; 14) settings ;; 15) first_load menu ;; 16) autostart ;; 17) /usr/sbin/cs-smb menu ;; 18) /usr/sbin/cs-print menu ;;
+        11) ai ;; 12) /usr/sbin/cs-install be ;; 13) /usr/sbin/cs-vm menu; continue ;; 14) settings ;; 15) autostart ;; 16) /usr/sbin/cs-smb menu ;; 17) /usr/sbin/cs-print menu ;;
         0|q) exit 0 ;; *) continue ;;
     esac; pause
 done

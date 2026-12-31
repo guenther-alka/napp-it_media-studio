@@ -3,9 +3,14 @@
 case "${LANG:-en}" in de*) de=1 ;; *) de=0 ;; esac
 t() { [ $de = 1 ] && echo "$1" || echo "$2"; }
 D=$(xdg-user-dir DESKTOP 2>/dev/null); [ -n "$D" ] || D=$HOME/Desktop; mkdir -p "$D"
-for f in /usr/share/cs-iso/desktop/*.desktop; do
-    b=$D/$(basename "$f"); [ -e "$b" ] || install -m 755 "$f" "$b"
-    cmp -s "$f" "$b" && gio set "$b" metadata::xfce-exe-checksum "$(sha256sum "$b" | cut -d' ' -f1)" 2>/dev/null
+# every icon is put on the desktop once: one that the user deletes stays away, one that he has not changed follows a new version
+L=$HOME/.local/share/cs-iso/icons; mkdir -p "${L%/*}"; touch "$L"; W=$(cat /usr/share/cs-iso/desktop.list); sum() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
+if [ -f /var/lib/cs-iso/admin.same ] || ! grep -qs '^Startpasswort' /var/lib/cs-iso/cs-team-login.txt || grep -qs 'changed)' /var/lib/cs-iso/cs-team-login.txt; then rm -f "$D/cs-team-login.desktop"; else W="$W cs-team-login"; fi   # start password: only as long as it is valid
+for n in $W; do
+    f=/usr/share/applications/cs-iso-$n.desktop; [ -f "$f" ] || f=/usr/local/share/applications/$n.desktop; [ -f "$f" ] || continue
+    b=$D/$n.desktop; s=$(sum "$f"); o=$(awk -v n="$n" '$1==n{print $2}' "$L")
+    if [ -z "$o" ] || [ "$(sum "$b")" = "$o" ]; then [ "$s" = "$o" ] || { install -m 755 "$f" "$b"; sed -i "/^$n /d" "$L"; echo "$n $s" >> "$L"; }; fi
+    [ "$(sum "$b")" = "$s" ] && gio set "$b" metadata::xfce-exe-checksum "$s" 2>/dev/null
 done
 [ -z "$XRDP_SESSION" ] || exit 0   # remote desktop: only the icons, no questions and no start page
 /usr/sbin/goose-config setup >/dev/null 2>&1 &   # AI assistant: first settings, present local model, newest rules
