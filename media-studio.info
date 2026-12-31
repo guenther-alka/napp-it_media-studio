@@ -73,6 +73,13 @@ A2. FIXED DECISIONS (media-studio)
 - Remote access (decision 2026-12-31): RDP for administration in the base system, Sunshine for editing as add-on, no VNC (no advantage, 8 character passwords).
   cs-remote = window, root part is mediastudio-config --remote ssh|rdp on|off [root], Sunshine belongs to the desktop user (cs-addon sunshine on|off, no root).
   Measured in a VM (4 cores, no GPU, 1080p): RDP 41 ms, 24 of 30 pictures/s, CPU 49 % | Sunshine 47 ms, 30 of 30, CPU 77 % | VNC 43 ms, 20 of 30, CPU 37 %.
+- PLANNED, not built (2026-12-31): VM Launcher as desktop app, a window for cs-vm (which stays the text way).
+  Stage 1: list with state, start, stop, restart, screen, autostart, import from a replication with /etc/pve.
+  Stage 2: import directly from a Proxmox server of the same napp-it cs group (copy while it runs, or move with a last sync); disks on ZFS only.
+  Option: Proxmox VE itself as a VM on media-studio, to create and test VMs. cs-vm can run it (cpu: host, nested virtualization), but cannot create a VM
+  from an ISO yet. Needs the bridge vmbr0 if its VMs shall reach the LAN. Finished VMs come over with stage 2. For tests, not for production.
+  Docker: possible and partly there (add-on Immich: docker.io, compose, data on the pool, unit that waits for the pool). Idea: own tab or window for
+  compose projects in POOL/media-studio/apps/NAME, same rules as Immich. Not in the VM Launcher itself.
 - cs-status belongs to media-studio. It is no tool of its own and is reachable only from this computer.
 - License of the own parts: BSD 2-Clause (file LICENSE). A release always has the Debian source packages next to the image
   (build-sources.sh, <name>-sources-N.tar, GPL). A build with NO_SOURCES=1 is only for tests.
