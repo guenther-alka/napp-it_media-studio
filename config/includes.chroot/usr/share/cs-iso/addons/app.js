@@ -1,0 +1,102 @@
+'use strict';
+const key = location.hash.slice(1), $ = id => document.getElementById(id);
+let S = null, J = null, seen = true;
+const t = (d, e) => S && S.de ? d : e;
+async function api(p, body) {
+  const r = await fetch('/api/' + p, { method: body ? 'POST' : 'GET', headers: { 'X-Key': key }, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: r.statusText }));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+// el('div', {class: 'x', onclick: f}, child, 'text'): text is never read as HTML
+function el(tag, attr, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attr || {})) {
+    if (k.startsWith('on')) e[k] = v;
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  e.append(...kids.filter(x => x != null && x !== false));
+  return e;
+}
+const btn = (text, f, cls, off) => el('button', { type: 'button', class: cls, disabled: off, onclick: f }, text);
+function message(s, err) { const m = $('msg'); m.textContent = s || ''; m.hidden = !s; m.className = err ? 'err' : ''; if (s) m.scrollIntoView({ block: 'nearest' }); }
+
+function card(a) {
+  const run = J && J.running, mine = run && J.id === a.id, off = run || S.live;
+  const web = a.port ? 'http://' + S.host + ':' + a.port + '/' : '';
+  let info = a.load + t(' Download, ', ' download, ') + a.disk + t(' auf der Platte', ' on the disk'), cls = '';
+  if (a.installed) [info, cls] = a.running ? [a.port ? t('Läuft: ', 'Running: ') + web : t('Installiert', 'Installed'), 'on'] : [t('Läuft nicht', 'Not running'), 'off'];
+  const foot = el('div', { class: 'foot' }, el('small', { class: cls }, info));
+  if (a.installed) {
+    foot.append(btn(t('Entfernen', 'Remove'), () => remove(a), 'quiet', off));
+    if (a.newer) foot.append(btn(t('Aktualisieren', 'Update'), () => go('update', a), '', off));
+    if (a.running) foot.append(btn(t('Öffnen', 'Open'), () => open(a), a.newer ? '' : 'go'));
+    else foot.append(btn(t('Starten', 'Start'), () => go('start', a), 'go', off));
+  } else foot.append(btn(t('Installieren', 'Install'), () => install(a), 'go', off));
+  const c = el('article', { id: 'a-' + a.id }, el('img', { src: a.id + '.svg', alt: '' }),
+    el('h3', {}, a.name, a.version && el('small', {}, a.version + (a.newer ? '  \u2192  ' + a.newer : ''))), el('p', {}, el('b', { class: 'use' }, a.use), a.text));
+  c.append(mine ? el('div', { class: 'job', 'aria-live': 'polite' }, el('div', { class: 'bar' }, el('div', { id: 'fill' })), el('small', { id: 'line' })) : foot);
+  return c;
+}
+function draw() {
+  document.documentElement.lang = S.de ? 'de' : 'en';
+  $('sub').textContent = S.live ? t('Das Live-System speichert nichts. Add-ons gibt es nach der Installation.', 'The live system saves nothing. Add-ons come after the installation.')
+    : t('Programme und Server zum Nachladen. Vor jeder Änderung entsteht ein Boot Environment, damit geht es immer zurück. Frei: ', 'Optional programs and servers. A boot environment is made before every change, so there is always a way back. Free: ') + S.free;
+  $('main').replaceChildren(...S.groups.map(g => el('section', {}, el('h2', {}, g.name, el('small', {}, g.text)), el('div', { class: 'grid' }, ...S.addons.filter(a => a.group === g.id).map(card)))));
+  progress();
+}
+function progress() {
+  const f = $('fill'); if (!f || !J) return;
+  f.className = J.percent < 0 ? 'wait' : ''; if (J.percent >= 0) f.style.width = J.percent + '%'; else f.style.width = '';
+  $('line').textContent = J.title + (J.percent >= 0 ? '  ' + J.percent + ' %' : '') + (J.line ? '  \u00b7  ' + J.line : '');
+}
+function ask(title, body, yes, cls) {
+  return new Promise(done => {
+    $('askTitle').textContent = title; $('askBody').replaceChildren(...body); $('askNo').textContent = t('Abbrechen', 'Cancel'); $('askYes').textContent = yes; $('askYes').className = cls || 'go';
+    const d = $('ask'); let r = false; $('askNo').onclick = () => d.close(); $('askYes').onclick = () => { r = true; d.close(); }; d.onclose = () => done(r); d.showModal();
+  });
+}
+const p = s => el('p', {}, s);
+function select(label, hint, list) {
+  const s = el('select', {}, ...list.map(([v, n]) => el('option', { value: v }, n))), h = el('small', {}); const set = () => { h.textContent = typeof hint === 'function' ? hint(s.value) : hint; }; s.onchange = set; set();
+  return [s, el('label', {}, label, s, h)];
+}
+async function install(a) {
+  const o = { action: 'install', id: a.id }, body = [];
+  if (a.port) body.push(p(t('Der Server ist im ganzen Netz erreichbar. Bitte danach gleich öffnen und das Benutzerkonto anlegen.', 'The server can be reached in the whole network. Please open it right after that and create the user account.')));
+  if (a.id === 'immich') {
+    let l; const [ai, la] = select(t('Ausstattung', 'Features'), v => v ? t('Zusätzlich Gesichter und Suche nach Bildinhalt. 4 GB mehr, 8 GB RAM empfohlen.', 'Also faces and search by content. 4 GB more, 8 GB RAM recommended.') : t('Handy-Backup, Zeitachse, Alben und Karte.', 'Phone backup, timeline, albums and map.'), [['', t('Light, ohne KI', 'Light, without AI')], ['1', t('Mit KI', 'With AI')]]);
+    body.push(la); let pool, media;
+    if (S.immich) body.push(p(t('Vorhandene Fotos und Datenbank werden übernommen: ', 'Existing photos and database are taken over: ') + S.immich));
+    else {
+      const sys = n => (S.pools.find(x => x.name === n) || {}).system;
+      [pool, l] = select(t('Pool für Fotos und Datenbank', 'Pool for photos and database'), n => sys(n) ? t('Systempool: studio-imager sichert diese Fotos nicht mit. Besser ist ein eigener Datenpool.', 'System pool: studio-imager does not back up these photos. A data pool of its own is better.') : t('Sichern mit Snapshots und Replikation in napp-it cs.', 'Back up with snapshots and replication in napp-it cs.'), S.pools.map(x => [x.name, x.name + '  (' + x.free + t(' frei)', ' free)')])); body.push(l);
+      if (S.folders.length) { [media, l] = select(t('Vorhandener Fotoordner (freiwillig)', 'Existing photo folder (optional)'), t('Wird nur gelesen. In Immich als externe Bibliothek /mnt/media eintragen.', 'Only read. Enter it in Immich as external library /mnt/media.'), [['', t('keiner', 'none')], ...S.folders.map(f => [f, f])]); body.push(l); }
+    }
+    if (!await ask(t('Immich installieren?', 'Install Immich?'), body, t('Installieren', 'Install'))) return;
+    o.ai = !!ai.value; if (pool) o.pool = pool.value; if (media && media.value) o.media = media.value;
+  } else if (body.length && !await ask(a.name + t(' installieren?', ': install?'), body, t('Installieren', 'Install'))) return;
+  start(o);
+}
+async function remove(a) {
+  const s = a.id === 'immich' ? t('Fotos, Datenbank und Einstellungen bleiben auf dem Pool: ', 'Photos, database and settings stay on the pool: ') + a.data
+    : a.id === 'jellyfin' ? t('Die Einstellungen von Jellyfin werden gelöscht, Ihre Filme und Ordner bleiben.', 'The settings of Jellyfin are deleted, your films and folders stay.') : t('Ihre Dateien und Projekte bleiben.', 'Your files and projects stay.');
+  if (await ask(a.name + t(' entfernen?', ': remove?'), [p(s)], t('Entfernen', 'Remove'), 'danger')) start({ action: 'remove', id: a.id });
+}
+const go = (action, a) => start({ action, id: a.id });
+async function open(a) { try { await api('open', { id: a.id }); } catch (e) { message(e.message, true); } }
+async function start(o) { message(''); try { await api('start', o); seen = false; await poll(); } catch (e) { message(e.message, true); } }
+async function load() { S = await api('list'); draw(); }
+let timer = 0;
+async function poll() {
+  clearTimeout(timer);
+  try {
+    const was = J && J.running; J = await api('job');
+    if (J.running && !was) draw(); else if (J.running) progress();
+    else if (!seen) { seen = true; await load(); message(J.done ? J.log.slice(-3).join('\n') : J.name + ': ' + J.error, !J.done); }
+    if (J.running) timer = setTimeout(poll, 700);
+  } catch (e) { timer = setTimeout(poll, 2000); }
+}
+load().then(poll).catch(e => message(e.message, true));
+setTimeout(() => { if (!(J && J.running) && !$('ask').open) load().catch(() => {}); }, 6000);

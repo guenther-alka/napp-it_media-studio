@@ -29,6 +29,11 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 - Debian, OpenZFS, SMB server and cs-team: open source, free to use
 - napp-it cs web GUI: free for a single server, also for commercial use. For noncommercial home use also free for a cluster of up to three servers
 
+## New in 0.4.0
+
+- **Add-ons:** new desktop icon (also `mediastudio-config`, item 19) that installs, updates and removes optional programs, sorted by the effort of the setup: Kdenlive, mpv, Audacity, darktable, digiKam (simple), DisplayCAL, Jellyfin (medium), Immich (complex)
+- A boot environment is made before every change. Jellyfin only reads the media folders. Immich keeps photos and database together on the data pool and is found again after a new installation
+
 ## New in 0.3.0
 
 - **New look:** napp-it cs and cs-team have a common interface, light by default, also dark or automatic (napp-it cs: About > Settings, cs-team: Settings > Basics)
@@ -74,7 +79,7 @@ As always, keep a separate backup of important data.
 
 ## Versions
 
-The present version is `0.3.0` (release candidate), the ones before were `0.2rc1` to `0.2rc4`. The number is in the file name, the boot menu and at the top of `mediastudio-config`. For a build it is in the file `VERSION`, the GitHub release gets the tag `v` + number.
+The present version is `0.4.0` (release candidate), the ones before were `0.2rc1` to `0.2rc4` and `0.3.0`. The number is in the file name, the boot menu and at the top of `mediastudio-config`. For a build it is in the file `VERSION`, the GitHub release gets the tag `v` + number.
 
 ## Please note: answers of the local AI are often wrong
 
@@ -193,7 +198,7 @@ After about 15 minutes `/root/iso-out` has `media-studio-<version>.iso`, `studio
 
 The manual is made with `manual/build_manual.py de out.pdf` (or `en`); it needs Python with reportlab and the DejaVu fonts (Debian package fonts-dejavu) in `manual/fonts`.
 
-`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.3.0`), item 10 compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
+`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.4.0`), item 10 compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
 
 ## Licenses
 
@@ -201,4 +206,4 @@ This project (scripts, `studio-imager`, `cs-status`, manual): BSD 2-Clause, see 
 
 **Source code:** the source packages of the Debian packages in the image are in the same release, `media-studio-<version>-sources-1.tar` and following, in exactly the versions of the image. `media-studio-<version>.packages.txt` lists every package with its source. Unpack one with `dpkg-source -x <package>.dsc`. Only the fonts Noto (license OFL) are left out, their source is on packages.debian.org.
 
-Debian packages: their own licenses. OpenZFS: CDDL. ArtCraft apps: MIT or Apache-2.0, unchanged original packages, names and logos belong to ArtCraft. Ollama: MIT (loaded on request, not part of the image). Goose: Apache-2.0, unchanged original package. Qwen 3.5: Apache-2.0. Firmware: non-free, may be passed on unchanged.
+Debian packages: their own licenses. OpenZFS: CDDL. ArtCraft apps: MIT or Apache-2.0, unchanged original packages, names and logos belong to ArtCraft. Ollama: MIT (loaded on request, not part of the image). Goose: Apache-2.0, unchanged original package. Qwen 3.5: Apache-2.0. Add-ons are not part of the image, they are loaded from Debian, repo.jellyfin.org (key checked) and ghcr.io (Immich, AGPL-3.0). Firmware: non-free, may be passed on unchanged.

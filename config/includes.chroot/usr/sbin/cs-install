@@ -140,7 +140,8 @@ master_clean() {   # $1 = root of the copy: no passwords, keys, identity, users 
     local P=$1 B=$1/opt/csweb-gui
     find $B/_cfg -mindepth 1 \( -type f -o -type l \) -delete 2>/dev/null; rm -rf $B/_cfg/team $B/_my/tools/cs-team/linux.amd64/team.* $P/opt/cs-team-data.old-*
     find $P/opt/cs-team-data $P/home $P/root/.ssh $P/root/.cache $P/root/.config $P/var/lib/ollama/.ollama $P/var/lib/live/config -mindepth 1 -delete 2>/dev/null
-    find $P$I -type f ! -name 'zfs-modules-*' ! -name 'zfsbootmenu*' -delete 2>/dev/null
+    find $P$I -type f ! -name 'zfs-modules-*' ! -name 'zfsbootmenu*' ! -name addons.json -delete 2>/dev/null
+    rm -rf $P/var/lib/jellyfin/* $P/var/cache/jellyfin/* $P/var/log/jellyfin/*; rm -f $P/etc/systemd/system/cs-immich.service $P/etc/systemd/system/multi-user.target.wants/cs-immich.service   # add-ons: programs stay, accounts and data do not
     rm -f $P/etc/ssh/ssh_host_* $P/etc/ssh/sshd_config.d/10-cs-config.conf $P/var/lib/dkms/mok.key $P/etc/NetworkManager/system-connections/* $P/var/lib/NetworkManager/*lease* $P/root/.bash_history $P/etc/zfs/zpool.cache
     rm -rf $P/etc/cs-smb $P/etc/cups/printers.conf* $P/etc/cups/ppd/* $P/etc/cups/ssl/* $P/etc/cups/lpoptions $P/var/spool/cups/[acd]* $P/var/cache/cups/*; rm -f $P/etc/systemd/system/multi-user.target.wants/cs-smb.service $P/etc/sudoers.d/live $P/usr/share/polkit-1/rules.d/sudo_on_live.rules $P/etc/lightdm/lightdm.conf.d/50-cs-autologin.conf $P/etc/systemd/system/multi-user.target.wants/ssh.service $P/etc/systemd/system/sshd.service
     [ -c $P/etc/systemd/system/multi-user.target.wants/napp-it_cs.service ] && rm -f $P/etc/systemd/system/multi-user.target.wants/napp-it_cs.service

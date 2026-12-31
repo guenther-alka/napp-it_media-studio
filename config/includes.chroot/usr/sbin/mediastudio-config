@@ -280,7 +280,7 @@ update() {
     title "$(t 'Verfuegbare Updates' 'Available updates')"; apt list --upgradable 2>/dev/null | grep -c upgradable; df -h --output=avail / | tail -1 | sed "s/^ */$(t 'freier Platz: ' 'free space: ')/"
     yes_no "$(t 'Jetzt installieren?' 'Install now?')" || return
     be_once || return
-    apt-get -y --with-new-pkgs upgrade; /usr/lib/cs-iso/cs-icon-names; /usr/sbin/cs-craft update; [ $BE = 0 ] || kernel_check; /usr/sbin/cs-smb update; /usr/sbin/cs-print install; apt-get clean
+    apt-get -y --with-new-pkgs upgrade; /usr/lib/cs-iso/cs-icon-names; /usr/sbin/cs-craft update; [ $BE = 0 ] || kernel_check; /usr/sbin/cs-smb update; /usr/sbin/cs-print install; /usr/sbin/cs-addon update --ask; apt-get clean
     t 'napp-it cs und cs-team: napp-it cs im Browser, Menue About > Frontend Update, Backend Update und CS Tools Download.' 'napp-it cs and cs-team: napp-it cs in the browser, menu About > Frontend Update, Backend Update and CS Tools Download.'
     if [ -f /var/run/reboot-required ] || ! modinfo -F version zfs 2>/dev/null | grep -qxF "$(cat /sys/module/zfs/version 2>/dev/null)"; then t 'Bitte neu starten.' 'Please restart.'; fi
 }
@@ -496,13 +496,13 @@ while :; do
     t ' 15) Programme laden: Medien-Apps, Web-Apps, KI-Assistent' ' 15) load programs: media apps, web apps, AI assistant'
     t ' 16) Autostart von napp-it cs und cs-team an / aus' ' 16) autostart of napp-it cs and cs-team on / off'
     t ' 17) SMB-Freigaben anderer Server verbinden (mit RDMA-Karte: SMB Direct)' ' 17) connect SMB shares of other servers (with an RDMA card: SMB Direct)'
-    t ' 18) Drucker' ' 18) printers'
+    t ' 18) Drucker                         19) Add-ons: Kdenlive, darktable, digiKam, Jellyfin, Immich ...' ' 18) printers                        19) add-ons: Kdenlive, darktable, digiKam, Jellyfin, Immich ...'
     echo
     t '  0) Ende                            Enter = Anzeige erneuern' '  0) quit                            Enter = refresh'; echo
     read -r -p "$(t 'Auswahl: ' 'Choice: ')" x || exit 0
     case $x in
         1) set_rootpw ;; 2) set_ssh ;; 3) set_net ;; 4) set_sys ;; 5) pools ;; 6) share ;; 7) rdma_show ;; 8) csteam ;; 9) studio-imager --text; continue ;; 10) update ;;
-        11) ai ;; 12) /usr/sbin/cs-install be ;; 13) /usr/sbin/cs-vm menu; continue ;; 14) settings ;; 15) first_load menu ;; 16) autostart ;; 17) /usr/sbin/cs-smb menu ;; 18) /usr/sbin/cs-print menu ;;
+        11) ai ;; 12) /usr/sbin/cs-install be ;; 13) /usr/sbin/cs-vm menu; continue ;; 14) settings ;; 15) first_load menu ;; 16) autostart ;; 17) /usr/sbin/cs-smb menu ;; 18) /usr/sbin/cs-print menu ;; 19) /usr/sbin/cs-addon --text; continue ;;
         0|q) exit 0 ;; *) continue ;;
     esac; pause
 done

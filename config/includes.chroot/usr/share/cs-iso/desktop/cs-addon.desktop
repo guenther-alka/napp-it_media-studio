@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Add-ons
+Comment=Optional programs and servers
+Comment[de]=Programme und Server zum Nachladen
+Exec=/usr/sbin/cs-addon
+Icon=/usr/share/cs-iso/icons/cs-addon.svg
+Terminal=false
+Categories=System;
+StartupWMClass=cs-addon

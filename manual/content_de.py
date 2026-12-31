@@ -2,9 +2,9 @@
 # Blocks: ('h1',t) ('h2',t) ('p',t) ('ul',[t..]) ('ol',[t..]) ('code',t) ('img',name,caption) ('table',rows,widths_cm) ('note',t) ('pb',) ('part',title,text)
 L = 'de'
 TITLE = 'napp-it media-studio'
-SUBTITLE = 'Handbuch v. 0.3.0'
+SUBTITLE = 'Handbuch v. 0.4.0'
 TAGLINE = 'AI managed Debian on USB with ZFS Web-GUI, SMB Direct with Windows-alike ACL, server-side copy, snaps as previous versions, LDAP Server, Team Cloud, ArtCraft Apps and Proxmox VM Launcher'
-VERSION = 'Version @VERSION@ - Stand 30. Dezember 2026'
+VERSION = 'Version @VERSION@ - Stand 31. Dezember 2026'
 TOC = 'Inhalt'
 PAGE = 'Seite'
 FOOT = 'napp-it media-studio Handbuch'
@@ -31,10 +31,11 @@ a(('h2', '1.3 Was enthalten ist'))
 a(('table', [('Baustein', 'Version', 'Aufgabe'),
  ('Debian 13 mit XFCE', 'Kernel 6.12', 'Grundsystem und einfache grafische Oberfläche'),
  ('OpenZFS', '2.4.5', 'Datenpools, Snapshots, Replikation'),
- ('napp-it cs', 'rc 26.12.28', 'Web-Oberfläche für Pools, Dateisysteme, Snapshots und Jobs'),
- ('cs-team', '0.89.1', 'SMB-Server mit SMB Direct, LDAP-Server, Team Cloud'),
+ ('napp-it cs', 'rc 26.12.30', 'Web-Oberfläche für Pools, Dateisysteme, Snapshots und Jobs'),
+ ('cs-team', '0.90.0', 'SMB-Server mit SMB Direct, LDAP-Server, Team Cloud'),
  ('cs-Werkzeuge', '', 'cs-sync, cs-stream, cs-send, cs-freeze4snap, cs-sleeper, cs-console, cs-s3gateway, cs-imageindex und cs-aihelp (AI Helpdesk) für napp-it cs'),
  ('Medien-Apps', '', 'FilmCraft, EffectCraft und PhotoCraft als Symbole auf dem Desktop, werden beim ersten Start geladen'),
+ ('Add-ons', '', 'Kdenlive, darktable, digiKam, Jellyfin, Immich und andere, auf Wunsch nachgeladen (5.12)'),
  ('ArtCraft Launcher', '0.21.3', 'lädt alle weiteren ArtCraft-Apps aus dem Internet'),
  ('ArtCraft Web-Apps', '', 'WordCraft, GridCraft, DeckCraft, PDFCraft, DesignCraft, PhotoCraft, FilmCraft, EffectCraft und SoundCraft im Browser, über den darauf optimierten Webserver von cs-team'),
  ('Werkzeuge', '', 'Firefox, VLC, ffmpeg, Midnight Commander, smartmontools, SSH-Server, RDMA-Werkzeuge'),
@@ -155,7 +156,8 @@ a(('table', [('Punkt', 'Funktion'),
  ('15', 'Programme laden: Medien-Apps, Web-Apps, KI-Assistent.'),
  ('16', 'Autostart von napp-it cs und cs-team ein- und ausschalten. Ohne napp-it cs laufen auch seine Jobs nicht, ohne cs-team gibt es keine SMB-Freigaben.'),
   ('17', 'SMB-Freigaben anderer Server verbinden, mit RDMA-Karte über SMB Direct (5.10).'),
-  ('18', 'Drucker einrichten, Testseite, Zusatztreiber (5.11).')], [2, 15]))
+  ('18', 'Drucker einrichten, Testseite, Zusatztreiber (5.11).'),
+  ('19', 'Add-ons: weitere Programme und Server nachladen (5.12).')], [2, 15]))
 
 a(('h1', '5. Funktionen'))
 a(('h2', '5.1 ZFS-Speicher mit napp-it cs'))
@@ -224,7 +226,7 @@ a(('p', 'Das Symbol <b>Status</b> auf dem Desktop öffnet ein Fenster, das man o
 a(('img', 'status', 'Statusanzeige nach dem Ausfall einer Platte'))
 a(('ul', ['<b>Meldungen</b> nennt Fehler von System, Pools und Platten im Klartext, mit Modell und Seriennummer der Platte. Behobene Fehler bleiben bis zum Neustart grau stehen.', '<b>Gelb</b> wird es unter anderem bei einem Pool ab 80 % Belegung, einer zu warmen Platte, ersten SMART-Warnungen, Lesefehlern oder einem Dienst, der nicht läuft.', '<b>Rot</b> bei einer ausgefallenen Platte, beschädigten Dateien, SMART-Ausfallwarnung, vollem Speicher oder einem Pool ab 92 % Belegung.', 'SMART wird alle 10 Minuten gelesen. Schlafende Platten werden dafür nicht geweckt.', '<b>Bildschirm anlassen</b> verhindert, dass der Monitor abschaltet, solange das Fenster sichtbar ist.', 'Die Anzeige ändert nichts am System und ist nur am Gerät selbst erreichbar, nicht aus dem Netz.']))
 a(('h2', '5.9 Weitere Programme'))
-a(('p', 'Enthalten sind auch Bluetooth, Farbprofile für Monitore (Einstellungen > Farbprofile), exiftool für Metadaten, 7zip sowie testdisk und ddrescue zur Datenrettung. Alles andere aus Debian lässt sich in der Konsole nachladen:'))
+a(('p', 'Enthalten sind auch Bluetooth, Farbprofile für Monitore (Einstellungen > Farbprofile), exiftool für Metadaten, 7zip sowie testdisk und ddrescue zur Datenrettung. Häufig gewünschte Programme gibt es als Add-on (5.12). Alles andere aus Debian lässt sich in der Konsole nachladen:'))
 a(('code', 'sudo apt update\nsudo apt install cups system-config-printer     # Drucken\nsudo apt install obs-studio                     # Bildschirm aufnehmen, streamen\nsudo apt install nut                            # USV überwachen'))
 a(('h2', '5.10 Arbeitsgruppe: Freigaben anderer Server verbinden'))
 a(('p', 'Ein media-studio ist der Server, die anderen arbeiten auf seinen Freigaben, mit RDMA-Karten über SMB Direct. <b>mediastudio-config, Punkt 17</b> verbindet eine Freigabe als Ordner unter /media. Das geht auch mit cs-team auf anderen Systemen, Samba oder Windows.'))
@@ -235,6 +237,13 @@ a(('h2', '5.11 Drucken'))
 a(('p', 'Netzwerkdrucker mit AirPrint oder IPP, also fast alle Geräte der letzten zehn Jahre, und die meisten USB-Drucker brauchen keinen Treiber. Sie erscheinen von selbst im Druckdialog der Programme. Fest einrichten und als Standard wählen lassen sie sich so:'))
 a(('ul', ['Auf dem Desktop: <b>Anwendungen > Einstellungen > Druckeinstellungen</b>.', 'Im Textmenü, auch über SSH: <b>mediastudio-config, Punkt 18</b>. Es sucht Drucker, nimmt auch eine IP-Adresse und druckt eine Testseite.', 'Ältere Drucker brauchen einen Treiber: Punkt 18, dann 3. Zur Wahl stehen HP sowie Epson, Canon, Brother, Samsung und andere.']))
 a(('p', 'Der eigene Drucker wird nicht im Netz freigegeben.'))
+a(('h2', '5.12 Add-ons: Programme und Server nachladen'))
+a(('p', 'Das Symbol <b>Add-ons</b> auf dem Desktop installiert weitere Programme mit einem Klick, aktualisiert und entfernt sie wieder. Die Liste ist danach geordnet, wie viel einzurichten ist. Ohne Desktop geht dasselbe mit <b>mediastudio-config, Punkt 19</b>, oder cs-addon --text.'))
+a(('img', 'addons', 'Add-ons, geordnet nach dem Aufwand der Einrichtung'))
+a(('table', [('Add-on', 'Wofür', 'Aufwand'), ('Kdenlive', 'Videoschnitt, Ersatz und Gegenprobe zu FilmCraft', 'einfach'), ('mpv', 'schlanker Player zur Bildkontrolle', 'einfach'), ('Audacity', 'Tonaufnahme und Tonschnitt', 'einfach'), ('darktable', 'RAW-Entwicklung', 'einfach'), ('digiKam', 'Fotoverwaltung am Arbeitsplatz, mit Gesichtern', 'einfach'), ('DisplayCAL', 'Monitor kalibrieren, braucht ein Messgerät', 'mittel'), ('Jellyfin', 'Filme und fertige Videos auf TV, Handy und Browser', 'mittel'), ('Immich', 'Fotogalerie mit Handy-Backup, ähnlich Google Fotos', 'aufwendig')], [3.6, 10.4, 3]))
+a(('ul', ['<b>Es geht immer zurück:</b> Vor jeder Änderung entsteht ein Boot Environment (6.2), die letzten drei bleiben erhalten.', '<b>Jellyfin und Immich sind im ganzen Netz erreichbar.</b> Nach der Installation gleich öffnen und das Benutzerkonto anlegen, bis dahin kann das jeder im Netz tun.', '<b>Jellyfin</b> (Port 8096) liest die Medienordner nur und kann dort nichts ändern oder löschen. Als Bibliothek den Ordner der Freigabe wählen, zum Beispiel /tank/video. Ohne Grafikkarte ist das Umrechnen von 4K langsam.', '<b>Handy-Fotos ohne Server sichern:</b> Eine App wie PhotoSync kann direkt in eine SMB-Freigabe von cs-team kopieren, digiKam verwaltet die Bilder dann.']))
+a(('p', '<b>Immich</b> (Port 2283) besteht aus mehreren Diensten in Docker. Fotos, Datenbank und Einstellungen liegen zusammen in einem eigenen ZFS-Dateisystem auf dem Datenpool, zum Beispiel tank/immich. Die Programme liegen auf dem Systempool und werden bei Bedarf neu geladen.'))
+a(('ul', ['<b>Sichern:</b> in napp-it cs Snapshots und Replikation für pool/immich mit allen Unterdateisystemen einrichten. Fotos und Datenbank gehören zusammen und werden immer gemeinsam zurückgesetzt. studio-imager sichert nur das System, nicht diese Fotos.', '<b>Neues System:</b> den Pool importieren und das Add-on installieren. Es findet die vorhandenen Fotos, Alben und Benutzer wieder.', '<b>Entfernen</b> löscht nur die Programme, die Fotos bleiben auf dem Pool.', '<b>Mit KI</b> gibt es auch Gesichter und die Suche nach Bildinhalt. Das braucht 4 GB mehr Platz und besser 8 GB RAM. Vorgabe ist ohne KI.', '<b>Updates</b> kommen mit Punkt 10 oder im Fenster. Vorher entsteht ein Snapshot. Gelingt das Update nicht, läuft danach wieder die alte Version.']))
 a(('h1', '6. Betrieb'))
 a(('h2', '6.1 Boot-Stick im Notfall'))
 a(('p', 'Fällt ein Rechner aus, startet der Boot-Stick einen beliebigen anderen PC, im Dialog <b>Live / Notfall</b> wählen:'))
@@ -391,7 +400,7 @@ a(('p', 'Schreiben auf einen echten 16-GB-Stick (ADATA S102 Pro): 23 MB/s, Lesen
 
 a(('h1', '12. Sicherheit'))
 a(('ul', ['<b>Eigene Schlüssel je System</b>: Zertifikate, SSH-Schlüssel und Startpasswort entstehen beim ersten Start. Im Image sind keine enthalten.', '<b>SSH ist aus</b>, bis man es einschaltet. Der Live-Benutzer kann sich nie per SSH anmelden.', '<b>Im Live-System hat der Benutzer alle Rechte.</b> Wer vor dem Rechner sitzt, kann alles ändern. Das installierte System fragt nach dem Passwort des eigenen Benutzers.', '<b>Systemplatte und Backup wie einen Schlüssel behandeln</b>: Sie enthalten Passwörter und Zertifikate und sind nicht verschlüsselt. Boot-Stick und Master enthalten keine.', '<b>Nur in geschützten Netzen betreiben.</b> napp-it cs und cs-team nicht direkt aus dem Internet erreichbar machen.']))
-a(('table', [('Port', 'Dienst'), ('80, 443', 'napp-it cs und Web-Apps'), ('9004', 'cs-team'), ('445, 135, 137', 'SMB-Server von cs-team'), ('5445', 'SMB Direct mit iWARP-Karten'), ('45000', 'napp-it Backend, nur mit Schlüssel'), ('22', 'SSH, nur wenn eingeschaltet')], [4, 13]))
+a(('table', [('Port', 'Dienst'), ('80, 443', 'napp-it cs und Web-Apps'), ('9004', 'cs-team'), ('445, 135, 137', 'SMB-Server von cs-team'), ('5445', 'SMB Direct mit iWARP-Karten'), ('45000', 'napp-it Backend, nur mit Schlüssel'), ('22', 'SSH, nur wenn eingeschaltet'), ('8096, 2283', 'Jellyfin, Immich, nur wenn als Add-on installiert')], [4, 13]))
 
 a(('h1', '13. Fehlersuche'))
 a(('table', [('Problem', 'Lösung'),
@@ -410,7 +419,7 @@ a(('h1', '14. Lizenzen und Stand'))
 a(('p', 'napp-it media-studio ist eine Zusammenstellung freier Software: Debian (verschiedene freie Lizenzen, Firmware unverändert weitergegeben), OpenZFS (CDDL, als Quelltext), cs-team (BSD 2-Clause), Goose (Apache 2.0, unverändertes Original), ZFSBootMenu (MIT) und Ollama (MIT), diese beiden werden nur bei Bedarf geladen, ArtCraft Launcher und Web-Apps (MIT oder Apache 2.0, unveränderte Originale; Name und Logo gehören ArtCraft). Proxmox ist eine eingetragene Marke der Proxmox Server Solutions GmbH, mit der dieses Projekt nicht verbunden ist. Für napp-it cs gelten die Bedingungen in dessen Menü About (kostenlos für einen einzelnen Rechner, privat auch für einen Cluster mit bis zu drei Rechnern).'))
 a(('p', '<b>Eigene Teile:</b> Die Skripte, studio-imager, die Statusseite und dieses Handbuch stehen unter der Lizenz BSD 2-Clause. Sie gilt nicht für die mitgelieferten Programme.'))
 a(('p', '<b>Quellcode:</b> Die Quellpakete der Debian-Programme im Image liegen im selben GitHub-Release neben dem Image (media-studio-Version-sources-1.tar und folgende), in genau den Versionen des Images. Die Datei media-studio-Version.packages.txt nennt zu jedem Paket die Quelle.'))
-a(('p', '<b>Versionen:</b> 0.3.0 release candidate. Die Nummer steht im Dateinamen, im Startmenü und oben in mediastudio-config.'))
+a(('p', '<b>Versionen:</b> 0.4.0 release candidate. Die Nummer steht im Dateinamen, im Startmenü und oben in mediastudio-config.'))
 a(('p', '<b>Stand der einzelnen Teile:</b>'))
 a(('table', [('Baustein', 'Stand'), ('Debian 13, OpenZFS', 'stabil'), ('Web-GUI napp-it cs', 'ausgereift, seit Jahren im Einsatz'), ('cs-team mit SMB-Server', 'Release Candidate'), ('Installation und studio-imager', 'Release Candidate, neu. Getestet in virtuellen Maschinen und auf echter Hardware (Intel, UEFI und BIOS): Installation, Boot Environments und Backup auf eine USB-Platte'), ('ArtCraft Medien-Apps', 'teils Alpha'), ('SMB Direct', 'mit Chelsio T6225 (25G) getestet'), ('Noch nicht getestet', 'andere RDMA-Karten, NVIDIA-Karten')], [6, 11]))
 a(('p', 'Wichtige Daten wie immer zusätzlich sichern.'))

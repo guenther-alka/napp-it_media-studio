@@ -2,9 +2,9 @@
 # English version of content_de.py: same blocks in the same order, change both together (see content_de.py for the block types)
 L = 'en'
 TITLE = 'napp-it media-studio'
-SUBTITLE = 'Manual v. 0.3.0'
+SUBTITLE = 'Manual v. 0.4.0'
 TAGLINE = 'AI managed Debian on USB with ZFS Web-GUI, SMB Direct with Windows-alike ACL, server-side copy, snaps as previous versions, LDAP Server, Team Cloud, ArtCraft Apps and Proxmox VM Launcher'
-VERSION = 'Version @VERSION@ - as of 30 December 2026'
+VERSION = 'Version @VERSION@ - as of 31 December 2026'
 TOC = 'Contents'
 PAGE = 'Page'
 FOOT = 'napp-it media-studio manual'
@@ -31,10 +31,11 @@ a(('h2', '1.3 What is included'))
 a(('table', [('Part', 'Version', 'Purpose'),
  ('Debian 13 with XFCE', 'Kernel 6.12', 'base system and simple graphical desktop'),
  ('OpenZFS', '2.4.5', 'data pools, snapshots, replication'),
- ('napp-it cs', 'rc 26.12.28', 'web GUI for pools, filesystems, snapshots and jobs'),
- ('cs-team', '0.89.1', 'SMB server with SMB Direct, LDAP server, team cloud'),
+ ('napp-it cs', 'rc 26.12.30', 'web GUI for pools, filesystems, snapshots and jobs'),
+ ('cs-team', '0.90.0', 'SMB server with SMB Direct, LDAP server, team cloud'),
  ('cs tools', '', 'cs-sync, cs-stream, cs-send, cs-freeze4snap, cs-sleeper, cs-console, cs-s3gateway, cs-imageindex and cs-aihelp (AI Helpdesk) for napp-it cs'),
  ('Media apps', '', 'FilmCraft, EffectCraft and PhotoCraft as icons on the desktop, loaded at the first start'),
+ ('Add-ons', '', 'Kdenlive, darktable, digiKam, Jellyfin, Immich and others, loaded on request (5.12)'),
  ('ArtCraft Launcher', '0.21.3', 'loads all other ArtCraft apps from the internet'),
  ('ArtCraft web apps', '', 'WordCraft, GridCraft, DeckCraft, PDFCraft, DesignCraft, PhotoCraft, FilmCraft, EffectCraft and SoundCraft in the browser, served by the cs-team web server that is optimized for them'),
  ('Tools', '', 'Firefox, VLC, ffmpeg, Midnight Commander, smartmontools, SSH server, RDMA tools'),
@@ -155,7 +156,8 @@ a(('table', [('Item', 'Function'),
  ('15', 'Load programs: media apps, web apps, AI assistant.'),
  ('16', 'Switch the autostart of napp-it cs and cs-team on and off. Without napp-it cs its jobs do not run either, without cs-team there are no SMB shares.'),
   ('17', 'Connect SMB shares of other servers, with an RDMA card over SMB Direct (5.10).'),
-  ('18', 'Set up printers, test page, additional drivers (5.11).')], [2, 15]))
+  ('18', 'Set up printers, test page, additional drivers (5.11).'),
+  ('19', 'Add-ons: load more programs and servers (5.12).')], [2, 15]))
 
 a(('h1', '5. Functions'))
 a(('h2', '5.1 ZFS storage with napp-it cs'))
@@ -224,7 +226,7 @@ a(('p', 'The icon <b>Status</b> on the desktop opens a window that you can leave
 a(('img', 'status', 'Status page after the failure of a disk'))
 a(('ul', ['<b>Messages</b> names errors of system, pools and disks in plain words, with model and serial number of the disk. Solved errors stay visible in grey until the restart.', '<b>Yellow</b> is used, among others, for a pool from 80 % usage, a disk that is too warm, first SMART warnings, read errors or a service that is not running.', '<b>Red</b> for a failed disk, damaged files, a SMART failure warning, full storage or a pool from 92 % usage.', 'SMART is read every 10 minutes. Sleeping disks are not woken up for it.', '<b>Keep screen on</b> prevents the monitor from switching off as long as the window is visible.', 'The page changes nothing in the system and can only be opened on the machine itself, not from the network.']))
 a(('h2', '5.9 Other programs'))
-a(('p', 'Also included are Bluetooth, color profiles for monitors (Settings > Color Profiles), exiftool for metadata, 7zip, and testdisk and ddrescue for data recovery. Everything else of Debian can be loaded in the console:'))
+a(('p', 'Also included are Bluetooth, color profiles for monitors (Settings > Color Profiles), exiftool for metadata, 7zip, and testdisk and ddrescue for data recovery. Programs that are often wanted are add-ons (5.12). Everything else of Debian can be loaded in the console:'))
 a(('code', 'sudo apt update\nsudo apt install cups system-config-printer     # printing\nsudo apt install obs-studio                     # record the screen, streaming\nsudo apt install nut                            # monitor a UPS'))
 a(('h2', '5.10 Workgroup: connect shares of other servers'))
 a(('p', 'One media-studio is the server, the others work on its shares, with RDMA cards over SMB Direct. <b>mediastudio-config, item 17</b> connects a share as a folder in /media. This also works with cs-team on other systems, Samba or Windows.'))
@@ -235,6 +237,13 @@ a(('h2', '5.11 Printing'))
 a(('p', 'Network printers with AirPrint or IPP, that is nearly every device of the last ten years, and most USB printers need no driver. They appear by themselves in the print dialog of the programs. To set them up permanently and choose a default:'))
 a(('ul', ['On the desktop: <b>Applications > Settings > Print Settings</b>.', 'In the text menu, also over SSH: <b>mediastudio-config, item 18</b>. It looks for printers, takes an IP address too and prints a test page.', 'Older printers need a driver: item 18, then 3. You can choose HP or Epson, Canon, Brother, Samsung and others.']))
 a(('p', 'Your own printer is not shared in the network.'))
+a(('h2', '5.12 Add-ons: load programs and servers'))
+a(('p', 'The icon <b>Add-ons</b> on the desktop installs more programs with one click, updates them and removes them again. The list is sorted by how much there is to set up. Without a desktop use <b>mediastudio-config, item 19</b>, or cs-addon --text.'))
+a(('img', 'addons', 'Add-ons, sorted by the effort of the setup'))
+a(('table', [('Add-on', 'What for', 'Setup'), ('Kdenlive', 'video editing, fallback and cross-check for FilmCraft', 'simple'), ('mpv', 'lean player for picture checks', 'simple'), ('Audacity', 'sound recording and editing', 'simple'), ('darktable', 'RAW development', 'simple'), ('digiKam', 'photo management at the desk, with faces', 'simple'), ('DisplayCAL', 'display calibration, needs a measuring device', 'medium'), ('Jellyfin', 'films and finished videos on TV, phone and browser', 'medium'), ('Immich', 'photo gallery with phone backup, similar to Google Photos', 'complex')], [3.6, 10.4, 3]))
+a(('ul', ['<b>There is always a way back:</b> a boot environment (6.2) is made before every change, the last three are kept.', '<b>Jellyfin and Immich can be reached in the whole network.</b> Open them right after the installation and create the user account, until then everybody in the network can do that.', '<b>Jellyfin</b> (port 8096) only reads the media folders and cannot change or delete anything there. Choose the folder of the share as library, for example /tank/video. Without a graphics card the conversion of 4K is slow.', '<b>Phone photos without a server:</b> an app like PhotoSync can copy directly to an SMB share of cs-team, digiKam then manages the pictures.']))
+a(('p', '<b>Immich</b> (port 2283) consists of several services in Docker. Photos, database and settings are together in a ZFS file system of their own on the data pool, for example tank/immich. The programs are on the system pool and are loaded again when needed.'))
+a(('ul', ['<b>Backup:</b> set up snapshots and replication in napp-it cs for pool/immich with all file systems below it. Photos and database belong together and are always rolled back together. studio-imager backs up only the system, not these photos.', '<b>New system:</b> import the pool and install the add-on. It finds the existing photos, albums and users again.', '<b>Remove</b> deletes only the programs, the photos stay on the pool.', '<b>With AI</b> there are also faces and the search by content. This needs 4 GB more space and rather 8 GB RAM. The default is without AI.', '<b>Updates</b> come with item 10 or in the window. A snapshot is made before. If the update does not work, the old version runs again afterwards.']))
 a(('h1', '6. Operation'))
 a(('h2', '6.1 Boot stick in an emergency'))
 a(('p', 'If a computer fails, the boot stick starts any other PC, choose <b>Live / emergency</b> in the dialog:'))
@@ -391,7 +400,7 @@ a(('p', 'Writing to a real 16 GB stick (ADATA S102 Pro): 23 MB/s, reading: 67 MB
 
 a(('h1', '12. Security'))
 a(('ul', ['<b>Own keys per system</b>: certificates, SSH keys and the start password are created at the first start. The image contains none.', '<b>SSH is off</b> until you switch it on. The live user can never sign in over SSH.', '<b>In the live system the user has all rights.</b> Whoever sits in front of the computer can change everything. The installed system asks for the password of your own user.', '<b>Treat the system disk and a backup like a key</b>: they contain passwords and certificates and are not encrypted. Boot stick and master contain none.', '<b>Only use it in protected networks.</b> Do not make napp-it cs and cs-team directly reachable from the internet.']))
-a(('table', [('Port', 'Service'), ('80, 443', 'napp-it cs and web apps'), ('9004', 'cs-team'), ('445, 135, 137', 'SMB server of cs-team'), ('5445', 'SMB Direct with iWARP cards'), ('45000', 'napp-it backend, only with key'), ('22', 'SSH, only if switched on')], [4, 13]))
+a(('table', [('Port', 'Service'), ('80, 443', 'napp-it cs and web apps'), ('9004', 'cs-team'), ('445, 135, 137', 'SMB server of cs-team'), ('5445', 'SMB Direct with iWARP cards'), ('45000', 'napp-it backend, only with key'), ('22', 'SSH, only if switched on'), ('8096, 2283', 'Jellyfin, Immich, only if installed as add-on')], [4, 13]))
 
 a(('h1', '13. Troubleshooting'))
 a(('table', [('Problem', 'Solution'),
@@ -410,7 +419,7 @@ a(('h1', '14. Licenses and status'))
 a(('p', 'napp-it media-studio is a compilation of free software: Debian (different free licenses, firmware passed on unchanged), OpenZFS (CDDL, as source), cs-team (BSD 2-Clause), Goose (Apache 2.0, unchanged original), ZFSBootMenu (MIT) and Ollama (MIT), these two are only loaded when needed, ArtCraft Launcher and web apps (MIT or Apache 2.0, unchanged originals; name and logo belong to ArtCraft). Proxmox is a registered trademark of Proxmox Server Solutions GmbH, this project is not connected with them. For napp-it cs the conditions in its menu About apply (free of charge for a single computer, for private use also for a cluster with up to three computers).'))
 a(('p', '<b>Own parts:</b> The scripts, studio-imager, the status page and this manual are under the license BSD 2-Clause. It does not cover the included programs.'))
 a(('p', '<b>Source code:</b> The source packages of the Debian programs in the image are in the same GitHub release next to the image (media-studio-version-sources-1.tar and following), in exactly the versions of the image. The file media-studio-version.packages.txt names the source of every package.'))
-a(('p', '<b>Versions:</b> 0.3.0 release candidate. The number is in the file name, in the boot menu and at the top of mediastudio-config.'))
+a(('p', '<b>Versions:</b> 0.4.0 release candidate. The number is in the file name, in the boot menu and at the top of mediastudio-config.'))
 a(('p', '<b>Status of the parts:</b>'))
 a(('table', [('Part', 'Status'), ('Debian 13, OpenZFS', 'stable'), ('Web GUI napp-it cs', 'mature, in use for years'), ('cs-team with its SMB server', 'release candidate'), ('Installation and studio-imager', 'release candidate, new. Tested in virtual machines and on real hardware (Intel, UEFI and BIOS): installation, boot environments and backup to a USB disk'), ('ArtCraft media apps', 'partly alpha'), ('SMB Direct', 'tested with Chelsio T6225 (25G)'), ('Not yet tested', 'other RDMA cards, NVIDIA cards')], [6, 11]))
 a(('p', 'As always, keep a separate backup of important data.'))

@@ -12,7 +12,10 @@ studio-imager (desktop icon, terminal: studio-imager --text): copies the RUNNING
 Settings: desktop icon "mediastudio config" (sudo mediastudio-config): 1 root password, 2 SSH, 3 network, 5 import pool,
  6 SMB share, 7 RDMA, 8 admin password, 9 studio-imager, 10 update, 11 local AI model, 12 boot environments,
  13 virtual machines from Proxmox, 14 save/take over settings, 15 load programs, 16 autostart napp-it cs and cs-team,
-  17 connect SMB shares of other servers (SMB Direct client), 18 printers.
+  17 connect SMB shares of other servers (SMB Direct client), 18 printers, 19 add-ons.
+Add-ons (desktop icon "Add-ons", terminal: cs-addon list|install|remove|update NAME): Kdenlive, mpv, Audacity, darktable, digiKam = simple |
+ DisplayCAL, Jellyfin (port 8096, reads media folders only) = medium | Immich (port 2283, Docker, photos + database in POOL/immich, back up with
+ napp-it snapshots and replication, NOT in the studio-imager backup) = complex. Open the servers at once and create the account.
 AI assistant Goose: desktop icon Goose, settings with goose-config: 1 local model (Ollama), 2 large LLM with API key
  (recommended), 3 safety rules and root rights, 4 connect ArtCraft apps (video, photos, XLSX, DOCX, PDF), 5 MCP servers.
 Local model by graphics card (all understand pictures): none = Qwen 3.5 4B, only for tests | 8 GB = Qwen 3.5 9B, simple
@@ -28,7 +31,7 @@ Problems: black screen = boot menu "basic graphics" | OpenZFS missing = Secure B
 Never: overwrite a disk without checking size, model, serial number; run commands of an AI unchecked; zpool upgrade on rpool.
 More: Part A = project rules, Part B = details for users. Manuals: napp-it_media-studio_en.pdf and _de.pdf (desktop icon).
 
-Status: 2026-12-30, version 0.3.0 (release candidate). Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
+Status: 2026-12-31, version 0.4.0 (release candidate, not published yet). Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
 Sources: C:\opt\media-studio-src   Work status: newest C:\opt\last_*.info
 The AI Helpdesk gives a model only about 30 lines from the first hit: keep the short answers above at the top and current.
 
@@ -58,6 +61,9 @@ A2. FIXED DECISIONS (media-studio)
 - All desktop icons have English names in every language (Home, File System, Trash, Console, Login data, Read me ...).
 - Desktop background: "napp-it 4ai", "media-studio", below it the subtitle in small type.
 - AI assistant is Goose. AionUi was removed (newer versions need an account of the manufacturer), do not bring it back.
+- Add-ons (decision 2026-12-31): optional programs are not in the image, cs-addon loads them. List: usr/share/cs-iso/addons/addons.json, sorted by setup complexity
+  (simple, medium, complex), every entry has a use case. No add-on may write to media folders without need; data of servers go to the data pool, not to the system.
+  Immich: without its AI by default, started only by cs-immich.service when the pool is mounted (restart: on-failure, otherwise Docker would start it with empty folders).
 - cs-status belongs to media-studio. It is no tool of its own and is reachable only from this computer.
 - License of the own parts: BSD 2-Clause (file LICENSE). A release always has the Debian source packages next to the image
   (build-sources.sh, <name>-sources-N.tar, GPL). A build with NO_SOURCES=1 is only for tests.

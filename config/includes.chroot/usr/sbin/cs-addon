@@ -1,0 +1,405 @@
+#!/usr/bin/python3
+"""cs-addon: optional programs and servers of napp-it @PROJECT@ (desktop icon "Add-ons", mediastudio-config item 19)
+  cs-addon                         window                 cs-addon --text     menu in the terminal
+  cs-addon list                    add-ons and their state
+  cs-addon install NAME [--pool=POOL] [--media=FOLDER] [--ai] [--yes]       cs-addon remove NAME [--yes]
+  cs-addon update [NAME] [--ask]   newer version          cs-addon start NAME
+The list is /usr/share/cs-iso/addons/addons.json. Before every change of the system a boot environment is made."""
+import fcntl, hashlib, http.server, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, urllib.request
+
+D = '/usr/share/cs-iso/addons'; STATE = '/var/lib/cs-iso/addons.json'; LOG = '/var/log/cs-addon.log'; PROP = 'napp-it:addon'
+os.environ['PATH'] = '/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin'
+DE = os.environ.get('LANG', '').startswith('de')
+def t(de, en): return de if DE else en
+class Stop(Exception): pass
+def say(s): print(s, flush=True)
+def out(*c, **k): return subprocess.run(c, capture_output=True, text=True, **k).stdout.strip()
+def log(): f = open(LOG, 'a'); os.chmod(LOG, 0o640); return f
+def run(*c, **k):   # a step that has to work, output to the log
+    with log() as f:
+        f.write('$ ' + ' '.join(c) + '\n'); f.flush()
+        if subprocess.run(c, stdout=f, stderr=f, stdin=subprocess.DEVNULL, **k).returncode: raise Stop(t('Fehler bei: ', 'Error at: ') + ' '.join(c)[:120] + '   (' + LOG + ')')
+def get(u, timeout=30): return urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'cs-addon'}), timeout=timeout).read()
+
+CAT = json.load(open(D + '/addons.json', encoding='utf-8'))
+LEVELS = [('simple', 'Einfach', 'Simple', 'ein Programm, sofort benutzbar', 'one program, ready to use'),   # order of the list: how much there is to set up
+    ('medium', 'Mittel', 'Medium', 'ein Dienst oder ein Gerät ist einzurichten', 'one service or a device has to be set up'),
+    ('complex', 'Aufwendig', 'Complex', 'mehrere Dienste in Docker mit eigener Datenbank', 'several services in Docker with a database of their own')]
+def addon(i):
+    for a in CAT:
+        if a['id'] == i: return a
+    raise Stop(t('Unbekanntes Add-on: ', 'Unknown add-on: ') + str(i))
+
+# ---------------------------------------------------------------- state
+def live(): return os.path.isdir('/run/live/medium')
+def installed_pkgs(): return {l.split('\t')[0] for l in out('dpkg-query', '-W', '-f', '${Package}\t${db:Status-Status}\n').splitlines() if l.endswith('\tinstalled')}
+def versions(p):   # installed and available version of a package
+    s = out('apt-cache', 'policy', p, env=dict(os.environ, LC_ALL='C')); i = re.search(r'Installed: (\S+)', s); c = re.search(r'Candidate: (\S+)', s); n = lambda m: m.group(1) if m and m.group(1) != '(none)' else ''
+    return n(i), n(c)
+def short(v): return re.sub(r'^\d+:', '', re.split(r'[-+~](?:\d|dfsg|deb|ds|repack)', v)[0])
+def active(u): return subprocess.run(['systemctl', '-q', 'is-active', u]).returncode == 0
+def immich():   # file system of Immich on one of the pools: (name, folder), also found after a new installation of the system
+    for l in out('zfs', 'list', '-H', '-o', 'name,mountpoint,mounted,' + PROP).splitlines():
+        n, m, y, p = l.split('\t')
+        if p == 'immich' and n.endswith('/immich') and y == 'yes': return n, m
+    return None, None
+def env(f, k):
+    try: return re.search(r'(?m)^%s=(.*)$' % k, open(f).read()).group(1).strip()
+    except (OSError, AttributeError): return ''
+def state(a):
+    r = dict(installed=False, version='', newer='', running=True, data='')
+    if a['id'] == 'immich':
+        n, m = immich(); r['data'] = n or ''; r['installed'] = os.path.exists('/etc/systemd/system/cs-immich.service'); r['running'] = active('cs-immich')
+        if r['installed']:   # the settings are only readable for root, so the version is also in the unit file
+            r['version'] = env('/etc/systemd/system/cs-immich.service', '# version'); v = latest_known(); r['newer'] = v if v and v != r['version'] else ''
+        return r
+    i, c = versions(a['pkgs'][0]); r['installed'] = bool(i); r['version'] = short(i)
+    if i and c and i != c: r['newer'] = short(c) if short(c) != short(i) else c
+    if a['id'] == 'jellyfin': r['running'] = active('jellyfin')
+    return r
+KNOWN = {}
+def latest_known(): return KNOWN.get('immich', '')
+def latest():   # newest release of Immich: version, files with checksum
+    j = json.loads(get('https://api.github.com/repos/immich-app/immich/releases/latest'))
+    return j['tag_name'], {x['name']: (x['browser_download_url'], (x.get('digest') or ':').split(':')[1]) for x in j['assets']}
+def free_mb(p):
+    while not os.path.exists(p): p = os.path.dirname(p)
+    s = os.statvfs(p); return s.f_bavail * s.f_frsize >> 20
+def ram_mb(): return int(re.search(r'MemTotal: +(\d+)', open('/proc/meminfo').read()).group(1)) >> 10
+def pools():   # data pools before the system pool: name, free space, is it the system pool
+    l = [x.split('\t') for x in out('zpool', 'list', '-H', '-o', 'name,free,health').splitlines()]
+    return sorted([dict(name=n, free=f, system=bool(re.match(r'(rpool|usbpool)\d*$', n))) for n, f, h in l if h in ('ONLINE', 'DEGRADED')], key=lambda p: p['system'])
+def folders():   # file systems that can contain photos
+    r = []
+    for l in out('zfs', 'list', '-H', '-o', 'name,mountpoint,mounted,' + PROP).splitlines():
+        n, m, y, p = l.split('\t')
+        if y == 'yes' and m != '/' and '/ROOT' not in n and not re.match(r'/(var|opt)/', m) and not (p != '-' or '/immich' in n) and '/' in n: r.append(m)
+    return r
+def host(): return out('sh', '-c', "ip -4 -o addr show scope global | awk '$2 !~ /^(docker|br-|veth)/{split($4,a,\"/\"); print a[1]; exit}'") or 'localhost'
+
+# ---------------------------------------------------------------- packages
+def be(name):   # way back: state of the system before the change; the last three of the add-ons are kept
+    if out('findmnt', '-no', 'FSTYPE', '/') != 'zfs': return
+    n = 'addon-%s-%s' % (name, time.strftime('%Y%m%d-%H%M%S')); run('cs-install', 'be', 'new', n); say(t('Boot Environment angelegt: ', 'Boot environment created: ') + n)
+    r = os.path.dirname(out('findmnt', '-no', 'SOURCE', '/')); l = [x.split('/')[-1] for x in out('zfs', 'list', '-H', '-d', '1', '-o', 'name', '-s', 'creation', r).splitlines()[1:]]
+    for x in [x for x in l if re.match(r'addon-.*-\d{8}-\d{6}$', x)][:-3]: subprocess.run(['cs-install', 'be', 'del', x], capture_output=True)
+def apt(args, lo, hi):   # apt-get with progress from lo to hi percent
+    r, w = os.pipe(); f = log(); f.write('$ apt-get ' + ' '.join(args) + '\n'); f.flush()
+    p = subprocess.Popen(['apt-get', '-y', '-q', '--no-install-recommends', '-o', 'DPkg::Lock::Timeout=300', '-o', 'Dpkg::Use-Pty=0', '-o', 'Dpkg::Options::=--force-confold', '-o', 'APT::Status-Fd=%d' % w] + args, pass_fds=(w,), stdout=f, stderr=f, stdin=subprocess.DEVNULL, env=dict(os.environ, DEBIAN_FRONTEND='noninteractive'))
+    os.close(w); last = ''
+    for l in os.fdopen(r, errors='replace'):
+        x = l.rstrip('\n').split(':', 3)
+        if len(x) < 4 or x[0] not in ('dlstatus', 'pmstatus'): continue
+        try: q = float(x[2])
+        except ValueError: continue
+        s = '%d%% %s' % (lo + (hi - lo) * (q / 2 if x[0] == 'dlstatus' else 50 + q / 2) / 100, t('Laden', 'Loading') if x[0] == 'dlstatus' else t('Einrichten', 'Setting up'))
+        if s != last: say(s); last = s
+    f.close()
+    if p.wait(): raise Stop(t('Die Pakete konnten nicht installiert werden, Protokoll: ', 'The packages could not be installed, log: ') + LOG)
+def load_state():
+    try: return json.load(open(STATE))
+    except (OSError, ValueError): return {'pkgs': []}
+def save_state(s): open(STATE + '.new', 'w').write(json.dumps(s)); os.replace(STATE + '.new', STATE)
+def apt_lists():
+    say('2% ' + t('Paketlisten', 'Package lists'))
+    if subprocess.run(['apt-get', '-q', '-o', 'DPkg::Lock::Timeout=300', 'update'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode: raise Stop(t('Keine Verbindung zu den Paketquellen.', 'No connection to the package sources.'))
+def apt_install(pkgs, lo=5, hi=95):   # remembers what is new, only that is removed later
+    a = installed_pkgs(); apt(['install'] + pkgs, lo, hi); s = load_state(); s['pkgs'] = sorted(set(s['pkgs']) | (installed_pkgs() - a)); save_state(s)
+def purged(*c): return re.findall(r'(?m)^Purg (\S+)', out('apt-get', '-s', *c, env=dict(os.environ, LC_ALL='C')))
+def apt_remove(pkgs, lo=5, hi=95):   # never takes away a package that was not brought by an add-on
+    s = load_state(); have = installed_pkgs(); pkgs = [p for p in pkgs if p in have]
+    if pkgs:
+        x = [p for p in purged('purge', *pkgs) if p not in s['pkgs'] and p not in pkgs]
+        if x: raise Stop(t('Das würde auch andere Programme entfernen: ', 'This would remove other programs too: ') + ' '.join(x[:8]))
+        apt(['purge'] + pkgs, lo, (lo + hi) // 2)
+    x = [p for p in purged('autoremove', '--purge') if p in s['pkgs']]
+    have = installed_pkgs(); left = [p for p in s['pkgs'] if p in have]
+    if left and not [c for c in CAT if c.get('pkgs') and c['pkgs'][0] in have] and 'docker.io' not in have: x = left   # the last add-on is gone: everything goes that came with them
+    if x and not [p for p in purged('purge', *x) if p not in s['pkgs']]: apt(['purge'] + x, (lo + hi) // 2, hi)
+    s['pkgs'] = sorted(set(s['pkgs']) & installed_pkgs()); save_state(s); subprocess.run(['apt-get', 'clean'])
+def wait_http(u, sec, need=b''):
+    for _ in range(sec):
+        try:
+            if need in get(u, 3): return True
+        except Exception: pass
+        time.sleep(1)
+    return False
+
+# ---------------------------------------------------------------- Jellyfin: packages of the project, reads the media folders only
+JKEY = '4918AABC486CA052358D778D49023CD01DE21A7B'; JSRC = '/etc/apt/sources.list.d/jellyfin.sources'; JASC = '/etc/apt/keyrings/jellyfin.asc'; JDROP = '/etc/systemd/system/jellyfin.service.d/cs-addon.conf'
+def jellyfin_install(a, o):
+    k = get('https://repo.jellyfin.org/jellyfin_team.gpg.key'); os.makedirs('/etc/apt/keyrings', exist_ok=True); open(JASC, 'wb').write(k); os.chmod(JASC, 0o644)
+    f = re.findall(r'(?m)^fpr:+([0-9A-F]{40}):', out('gpg', '--homedir', '/run', '--batch', '--show-keys', '--with-colons', JASC))
+    if f[:1] != [JKEY]: os.remove(JASC); raise Stop(t('Der Schlüssel der Paketquelle ist nicht der erwartete, nichts installiert.', 'The key of the package source is not the expected one, nothing installed.'))
+    open(JSRC, 'w').write('Types: deb\nURIs: https://repo.jellyfin.org/debian\nSuites: trixie\nComponents: main\nArchitectures: amd64\nSigned-By: %s\n' % JASC)
+    # the server can write only to its own folders: media files are safe, also from the delete function of the web page
+    os.makedirs(os.path.dirname(JDROP), exist_ok=True); open(JDROP, 'w').write('[Service]\nProtectSystem=strict\nReadWritePaths=/var/lib/jellyfin /var/cache/jellyfin /var/log/jellyfin /etc/jellyfin\nInaccessiblePaths=-/opt/csweb-gui/_cfg -/root\nPrivateTmp=yes\nNoNewPrivileges=yes\n')
+    try: apt_lists(); apt_install(a['pkgs'], 5, 90)
+    except Stop: jellyfin_source_off(); raise
+    run('systemctl', 'daemon-reload'); run('systemctl', 'enable', 'jellyfin'); run('systemctl', 'restart', 'jellyfin'); say('92% ' + t('Jellyfin startet', 'Jellyfin is starting'))
+    if not wait_http('http://127.0.0.1:8096/health', 90): raise Stop(t('Jellyfin antwortet nicht: journalctl -u jellyfin', 'Jellyfin does not answer: journalctl -u jellyfin'))
+    say(t('Fertig. Bitte jetzt öffnen und das Benutzerkonto anlegen, bis dahin kann das jeder im Netz tun.', 'Done. Please open it now and create the user account, until then everybody in the network can do that.'))
+def jellyfin_source_off():
+    for f in (JSRC, JASC, JDROP):
+        if os.path.exists(f): os.remove(f)
+def jellyfin_remove(a, o):
+    apt_remove(a['pkgs'] + ['jellyfin-ffmpeg7', 'jellyfin-ffmpeg8']); jellyfin_source_off(); run('systemctl', 'daemon-reload')
+    for d in ('/var/lib/jellyfin', '/var/cache/jellyfin', '/var/log/jellyfin', '/etc/jellyfin'): shutil.rmtree(d, ignore_errors=True)
+    say(t('Ihre Filme und Ordner sind unverändert.', 'Your films and folders are unchanged.'))
+
+# ---------------------------------------------------------------- Immich: Docker; photos, database and settings in POOL/immich
+AI = 'immich-machine-learning'; UNIT = '/etc/systemd/system/cs-immich.service'; DDROP = '/etc/systemd/system/docker.service.d/cs-addon.conf'
+def compose(m, *c, **k): run('docker', 'compose', *c, cwd=m, **k)
+def immich_files(m, v, files):   # compose file of this version, checked with the checksum of GitHub
+    for n in ('docker-compose.yml', 'example.env'):
+        u, h = files.get(n, ('', '')); b = get(u) if u and h else b''
+        if not b or hashlib.sha256(b).hexdigest() != h: raise Stop(n + ': ' + t('Prüfsumme falsch', 'checksum wrong'))
+        open(m + '/' + n, 'wb').write(b)
+def immich_env(m, v, new=False):
+    s = open(m + ('/example.env' if new else '/.env')).read()
+    def put(k, x):
+        nonlocal s
+        s, n = re.subn(r'(?m)^#? ?%s=.*$' % k, lambda _: k + '=' + x, s, count=1)
+        if not n: s += '\n%s=%s\n' % (k, x)
+    put('IMMICH_VERSION', v)
+    if new: put('UPLOAD_LOCATION', './photos'); put('DB_DATA_LOCATION', './db'); put('DB_PASSWORD', secrets.token_hex(16)); put('TZ', out('timedatectl', 'show', '-p', 'Timezone', '--value') or 'Etc/UTC')
+    f = os.open(m + '/.env', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.write(f, s.encode()); os.close(f)
+def immich_override(m, media, light=None):   # started only by cs-immich.service when the pool is there: Docker itself must not start it with empty folders
+    f = m + '/docker-compose.override.yml'
+    if media is None: x = re.search(r'- "?(/[^:"]+):/mnt/media:ro', open(f).read()) if os.path.exists(f) else None; media = x.group(1) if x else ''
+    if light is None: light = os.path.exists(f) and 'profiles:' in open(f).read()
+    if os.path.exists(f): os.remove(f)
+    l = out('docker', 'compose', 'config', '--services', cwd=m).split(); s = 'services:\n'
+    if 'immich-server' not in l: raise Stop('docker compose config')
+    for n in l:
+        s += '  %s:\n    restart: on-failure\n' % n
+        if n == 'immich-server': s += ('    volumes:\n      - "%s:/mnt/media:ro"\n' % media if media else '') + ('    environment:\n      IMMICH_CONFIG_MACHINE_LEARNING_ENABLED: "false"\n' if light else '')
+        if n == AI and light: s += '    profiles: ["ai"]\n'   # light: no search by content, no faces
+    open(f, 'w').write(s); return [n for n in l if n != AI or not light]
+def immich_unit(m, v):
+    open(UNIT, 'w').write('# version=%s\n[Unit]\nDescription=Immich photo gallery (add-on of napp-it @PROJECT@)\nRequires=docker.service\nAfter=docker.service zfs-mount.service zfs-import.target network-online.target\nWants=network-online.target\n# without the pool nothing starts, otherwise an empty database would be made\nConditionPathIsMountPoint=%s/db\n\n[Service]\nType=oneshot\nRemainAfterExit=yes\nWorkingDirectory=%s\nExecStart=/usr/bin/docker compose up -d --remove-orphans\nExecStop=/usr/bin/docker compose stop\nTimeoutStartSec=900\n\n[Install]\nWantedBy=multi-user.target\n' % (v, m, m)); run('systemctl', 'daemon-reload')
+def immich_up(m, v, l, lo):
+    for i, n in enumerate(l):
+        say('%d%% %s %s' % (lo + (90 - lo) * i // len(l), t('Laden:', 'Loading:'), n))
+        for k in range(5):   # the registry sometimes refuses for a moment (too many requests)
+            try: compose(m, 'pull', '-q', n); break
+            except Stop:
+                if k == 4: raise
+                time.sleep(5 * (k + 1))
+    say('90% ' + t('Immich startet', 'Immich is starting')); immich_unit(m, v); run('systemctl', 'enable', 'cs-immich'); run('systemctl', 'restart', 'cs-immich')
+    if not wait_http('http://127.0.0.1:2283/api/server/ping', 300, b'pong'): raise Stop(t('Immich antwortet nicht: docker logs immich_server', 'Immich does not answer: docker logs immich_server'))
+def immich_install(a, o):
+    n, m = immich(); p = o.get('pool')
+    light = 'ai' not in o; g, d = (4, 5) if light else (6, 9)
+    if ram_mb() < g * 1000 - 500: raise Stop(t('Dafür sind mindestens %d GB RAM nötig.', 'At least %d GB RAM are needed for this.') % g + ('' if light else t(' Ohne KI reichen 4 GB.', ' 4 GB are enough without AI.')))
+    if free_mb('/var/lib') < d * 1000: raise Stop(t('Auf dem Systempool sind %d GB frei nötig.', '%d GB free space are needed on the system pool.') % d)
+    l = pools()
+    if not n and (not l or p and p not in [x['name'] for x in l]): raise Stop(t('Pool nicht gefunden.', 'Pool not found.'))
+    p = p or (l[0]['name'] if l else ''); media = o.get('media')
+    if media and media not in folders(): raise Stop(t('Ordner nicht gefunden: ', 'Folder not found: ') + media)
+    v, files = latest(); apt_lists()
+    root = out('findmnt', '-no', 'SOURCE', '/').split('/')[0] if out('findmnt', '-no', 'FSTYPE', '/') == 'zfs' else ''
+    if root and not os.path.exists('/var/lib/docker'): run('zfs', 'create', '-o', 'mountpoint=/var/lib/docker', '-o', PROP + '=docker', '-o', 'com.sun:auto-snapshot=false', root + '/docker')   # programs only, not in backups and boot environments
+    # Docker blocks forwarded traffic, also between VMs on a bridge of this computer: allow what only passes a bridge
+    os.makedirs(os.path.dirname(DDROP), exist_ok=True); open(DDROP, 'w').write("[Service]\nExecStartPost=-/bin/sh -c 'iptables -C DOCKER-USER -m physdev --physdev-is-bridged -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER -m physdev --physdev-is-bridged -j ACCEPT'\n")
+    apt_install(['docker.io', 'docker-cli', 'docker-compose'], 4, 25)
+    if n:   # photos and database of an earlier installation: same version again, nothing is changed
+        say(t('Vorhandene Daten gefunden und übernommen: ', 'Existing data found and taken over: ') + n); v = env(m + '/.env', 'IMMICH_VERSION')
+        if not v or not os.path.exists(m + '/docker-compose.yml'): raise Stop(m + ': ' + t('Einstellungen fehlen (.env, docker-compose.yml)', 'settings are missing (.env, docker-compose.yml)'))
+    else:
+        n = p + '/immich'
+        if out('zfs', 'list', '-H', '-o', 'name', n): raise Stop(n + ' ' + t('gibt es schon, ist aber kein Immich-Dateisystem.', 'exists already, but is no file system of Immich.'))
+        run('zfs', 'create', '-o', PROP + '=immich', '-o', 'casesensitivity=sensitive', '-o', 'sharesmb=off', '-o', 'atime=off', n)
+        run('zfs', 'create', '-o', 'casesensitivity=sensitive', '-o', 'recordsize=16K', n + '/db'); run('zfs', 'create', '-o', 'casesensitivity=sensitive', n + '/photos')
+        m = out('zfs', 'get', '-H', '-o', 'value', 'mountpoint', n); os.chmod(m, 0o700); immich_files(m, v, files); immich_env(m, v, True)
+    s = immich_override(m, media if media or not os.path.exists(m + '/docker-compose.override.yml') else None, light); immich_up(m, v, s, 26)
+    say(t('Fertig. Fotos und Datenbank: ', 'Done. Photos and database: ') + n)
+    if re.match(r'(rpool|usbpool)', n): say(t('Hinweis: studio-imager sichert diese Fotos nicht mit. Bitte mit napp-it cs auf einen anderen Pool replizieren.', 'Note: studio-imager does not back up these photos. Please replicate them to another pool with napp-it cs.'))
+    try: ready = json.loads(get('http://127.0.0.1:2283/api/server/config'))['isInitialized']
+    except (OSError, ValueError, KeyError): ready = False
+    if not ready: say(t('Bitte jetzt öffnen und das Administratorkonto anlegen, bis dahin kann das jeder im Netz tun.', 'Please open it now and create the administrator account, until then everybody in the network can do that.'))
+def immich_update(a, o):
+    n, m = immich()
+    if not n: raise Stop(t('Der Pool mit den Daten ist nicht da.', 'The pool with the data is not there.'))
+    v, files = latest(); c = env(m + '/.env', 'IMMICH_VERSION')
+    if v == c: say('Immich %s: %s' % (c, t('aktuell', 'up to date'))); return
+    if o.get('ask') and not yes('Immich %s -> %s: %s' % (c, v, t('installieren?', 'install?'))): return
+    say('5% ' + t('Sicherung des jetzigen Stands', 'Saving the present state')); compose(m, 'stop'); s = 'addon-%s-%s' % (c, time.strftime('%Y%m%d-%H%M%S')); run('zfs', 'snapshot', '-r', n + '@' + s)
+    for x in [x for x in out('zfs', 'list', '-H', '-d', '1', '-t', 'snapshot', '-o', 'name', '-s', 'creation', n).splitlines() if '@addon-' in x][:-3]: subprocess.run(['zfs', 'destroy', '-r', x], capture_output=True)
+    try: immich_files(m, v, files); immich_env(m, v); l = immich_override(m, None); immich_up(m, v, l, 10)
+    except (Stop, OSError) as e:
+        say(str(e)); say(t('Zurück zum vorherigen Stand ...', 'Back to the previous state ...')); subprocess.run(['systemctl', 'stop', 'cs-immich']); subprocess.run(['docker', 'compose', 'down'], cwd=m, capture_output=True)
+        for x in (n + '/db', n + '/photos', n): run('zfs', 'rollback', '-r', x + '@' + s)
+        immich_unit(m, c); run('systemctl', 'restart', 'cs-immich'); raise Stop(t('Update nicht möglich, Immich %s läuft wieder.', 'Update not possible, Immich %s is running again.') % c)
+    run('docker', 'image', 'prune', '-af'); say('Immich %s -> %s, %s %s@%s' % (c, v, t('Stand davor:', 'state before:'), n, s))
+def immich_remove(a, o):
+    n, m = immich(); subprocess.run(['systemctl', 'disable', '--now', 'cs-immich'], capture_output=True); say('20% ' + t('Programme löschen', 'Deleting programs'))
+    if m: subprocess.run(['docker', 'compose', 'down', '--rmi', 'all', '-v'], cwd=m, capture_output=True)
+    if os.path.exists(UNIT): os.remove(UNIT)
+    s = load_state(); d = out('zfs', 'list', '-H', '-o', 'name,' + PROP, '/var/lib/docker').split('\t')
+    if 'docker.io' in s['pkgs'] and not out('docker', 'ps', '-aq') and not out('docker', 'images', '-q'):   # Docker is used by nobody else
+        subprocess.run(['systemctl', 'stop', 'docker.service', 'docker.socket', 'containerd'], capture_output=True); apt_remove(['docker.io', 'docker-cli', 'docker-compose'], 40, 90)
+        if d[1:] == ['docker']: run('zfs', 'destroy', '-r', d[0]); shutil.rmtree('/var/lib/docker', ignore_errors=True)
+        if os.path.exists(DDROP): os.remove(DDROP)
+    run('systemctl', 'daemon-reload')
+    if n: say(t('Fotos, Datenbank und Einstellungen bleiben in %s. Eine neue Installation benutzt sie wieder. Endgültig löschen: napp-it cs, Filesystems.', 'Photos, database and settings stay in %s. A new installation uses them again. To delete them for good: napp-it cs, Filesystems.') % n)
+
+# ---------------------------------------------------------------- actions
+def do(act, i, o):
+    a = addon(i); s = state(a)
+    if live(): raise Stop(t('Das Live-System speichert nichts. Add-ons gibt es nach der Installation.', 'The live system saves nothing. Add-ons come after the installation.'))
+    if act == 'install':
+        if s['installed'] and s['running']: say(a['name'] + ': ' + t('ist schon installiert.', 'is already installed.')); return
+        be(i)
+        if i in ('jellyfin', 'immich'): globals()[i + '_install'](a, o)
+        else: apt_lists(); apt_install(a['pkgs']); say(t('Fertig, auch im Menü der Programme.', 'Done, also in the menu of the programs.'))
+    elif act == 'remove':
+        if not s['installed']: say(a['name'] + ': ' + t('ist nicht installiert.', 'is not installed.')); return
+        be(i)
+        if i in ('jellyfin', 'immich'): globals()[i + '_remove'](a, o)
+        else: apt_remove([p for p in a['pkgs'] if p not in [q for x in CAT if x is not a and x.get('pkgs') and versions(x['pkgs'][0])[0] for q in x['pkgs']]])   # not what another add-on needs
+        say(a['name'] + ': ' + t('entfernt.', 'removed.'))
+    elif act == 'update':
+        if not s['installed']: return
+        if i == 'immich': immich_update(a, o); return
+        apt_lists(); s = state(a)
+        if not s['newer']: say('%s %s: %s' % (a['name'], s['version'], t('aktuell', 'up to date'))); return
+        be(i); apt_install(['--only-upgrade'] + [p for p in a['pkgs'] if p in installed_pkgs()]); say('%s %s' % (a['name'], state(a)['version']))
+    elif act == 'start':
+        run('systemctl', 'restart', {'immich': 'cs-immich', 'jellyfin': 'jellyfin'}[i])
+        if not active({'immich': 'cs-immich', 'jellyfin': 'jellyfin'}[i]): raise Stop(t('Nicht gestartet. Ist der Pool mit den Daten importiert?', 'Not started. Is the pool with the data imported?'))
+        say(t('Gestartet.', 'Started.'))
+def root(args):   # changes need administrator rights
+    if os.geteuid(): os.execvp('sudo', ['sudo', '--preserve-env=LANG', sys.argv[0]] + args)
+def ask(q):
+    try: return input(q).strip()
+    except EOFError: return ''
+def yes(q): return ask(q + t(' [j/N] ', ' [y/N] '))[:1] in ('j', 'J', 'y', 'Y')
+def size(mb): return ('%.1f GB' % (mb / 1000)).replace('.', t(',', '.')) if mb >= 1000 else '%d MB' % mb
+def listing():
+    for g, d, e, _, _ in LEVELS:
+        for a in [a for a in CAT if a['level'] == g]:
+            s = state(a); yield a, s, '%-11s %-9s %-42s %-10s %s' % (a['name'], t(d, e), a['use_de' if DE else 'use_en'], s['version'] if s['installed'] else '-', (t('Update: ', 'update: ') + s['newer'] if s['newer'] else '' if s['running'] else t('läuft nicht', 'not running')) if s['installed'] else size(a['load']))
+def choose(a):   # questions of the terminal before the installation
+    o = {}
+    if a['id'] != 'immich': return o
+    if yes(t('Zusätzlich KI für Gesichter und Suche nach Bildinhalt? Braucht 4 GB mehr Platz und 8 GB RAM.', 'Also AI for faces and search by content? Needs 4 GB more space and 8 GB RAM.')): o['ai'] = True
+    n, m = immich()
+    if n: say(t('Vorhandene Daten werden übernommen: ', 'Existing data are taken over: ') + n); return o
+    l = pools()
+    for k, p in enumerate(l): say('  %d) %s  %s %s%s' % (k + 1, p['name'], p['free'], t('frei', 'free'), t('  (Systempool, wird von studio-imager nicht mitgesichert)', '  (system pool, not backed up by studio-imager)') if p['system'] else ''))
+    x = ask(t('Pool für Fotos und Datenbank [1]: ', 'Pool for photos and database [1]: ')) or '1'
+    if not x.isdigit() or not 0 < int(x) <= len(l): raise Stop(t('keine gültige Auswahl', 'no valid choice'))
+    o['pool'] = l[int(x) - 1]['name']; f = folders()
+    if f:
+        for k, p in enumerate(f): say('  %d) %s' % (k + 1, p))
+        x = ask(t('Vorhandener Fotoordner, nur lesend (Enter = keiner): ', 'Existing photo folder, read only (Enter = none): '))
+        if x.isdigit() and 0 < int(x) <= len(f): o['media'] = f[int(x) - 1]
+    return o
+def menu():
+    while True:
+        say('\n' + t('Add-ons: Programme und Server zum Nachladen', 'Add-ons: optional programs and servers') + '\n'); l = list(listing())
+        for k, (a, s, x) in enumerate(l): say(' %2d) %s\n     %s' % (k + 1, x, a['de' if DE else 'en']))
+        x = ask('\n' + t('Nummer, Enter = zurück: ', 'Number, Enter = back: '))
+        if not x.isdigit() or not 0 < int(x) <= len(l): return
+        a, s, _ = l[int(x) - 1]; act = 'install'; o = {}
+        try:
+            if s['installed']: act = {'1': 'update', '2': 'remove', '3': 'start'}.get(ask(a['name'] + ': ' + t('1) aktualisieren   2) entfernen', '1) update   2) remove') + (t('   3) starten', '   3) start') if not s['running'] else '') + '   Enter = ' + t('zurück', 'back') + ': '), '')
+            else: o = choose(a)
+            if act and (act != 'remove' or yes(a['name'] + ' ' + t('entfernen?', 'remove?'))): locked(act, a['id'], o)
+        except Stop as e: say(str(e))
+def locked(act, i, o):
+    f = open('/run/cs-addon.lock', 'w')
+    try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: raise Stop(t('Es läuft schon eine Aufgabe.', 'A job is running already.'))
+    do(act, i, o); f.close()
+
+# ---------------------------------------------------------------- window: a small web server only for this computer, runs as the user; changes are this program again with root rights
+JOB = dict(title='', running=False, percent=-1, line='', log=[], error='', done=False, id=''); LOCK = threading.Lock()
+def start_job(q):
+    act, i = q.get('action'), q.get('id'); a = addon(i); c = [act, i, '--yes', '--lang=' + t('de', 'en')]
+    if act not in ('install', 'remove', 'update', 'start'): raise Stop('action')
+    if q.get('pool'):
+        if q['pool'] not in [p['name'] for p in pools()]: raise Stop(t('Pool nicht gefunden.', 'Pool not found.'))
+        c.append('--pool=' + q['pool'])
+    if q.get('media'):
+        if q['media'] not in folders(): raise Stop(t('Ordner nicht gefunden.', 'Folder not found.'))
+        c.append('--media=' + q['media'])
+    if q.get('ai'): c.append('--ai')
+    with LOCK:
+        if JOB['running']: raise Stop(t('Es läuft schon eine Aufgabe.', 'A job is running already.'))
+        w = {'install': t('wird installiert', 'is being installed'), 'remove': t('wird entfernt', 'is being removed'), 'update': t('wird aktualisiert', 'is being updated'), 'start': t('wird gestartet', 'is being started')}[act]
+        JOB.update(title=a['name'] + ' ' + w, running=True, percent=-1, line='', log=[], error='', done=False, id=i, name=a['name'], action=act)
+    threading.Thread(target=job, args=([] if os.geteuid() == 0 else ['sudo', '-n'] if subprocess.run(['sudo', '-n', 'true'], capture_output=True).returncode == 0 else ['pkexec'], c), daemon=True).start()
+def job(pre, c):
+    p = subprocess.Popen(pre + [os.path.realpath(sys.argv[0])] + c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, errors='replace', start_new_session=not pre or pre[0] != 'pkexec')
+    for l in p.stdout:
+        l = l.strip(); m = re.match(r'(\d+)% ?(.*)', l)
+        if m: JOB['percent'] = int(m.group(1)); JOB['line'] = m.group(2)
+        elif l: JOB['log'] = JOB['log'][-200:] + [l]; JOB['line'] = l
+    r = p.wait(); JOB['error'] = '' if r == 0 else t('Ohne Administratorrechte geht es nicht.', 'It does not work without administrator rights.') if r in (126, 127) else JOB['log'][-1] if JOB['log'] else t('nicht fertig', 'not finished')
+    JOB['done'] = r == 0; JOB['percent'] = 100 if r == 0 else JOB['percent']; JOB['running'] = False
+def open_app(i):
+    a = addon(i)
+    if a.get('port'): c = ['xdg-open', 'http://localhost:%d/' % a['port']]
+    else: c = ['gio', 'launch', '/usr/share/applications/' + a['desktop']]
+    subprocess.Popen(c, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+def overview():
+    n, m = immich(); sys_free = free_mb('/var/lib')
+    return dict(de=DE, live=live(), host=host(), free=size(sys_free), freeMB=sys_free, ram=ram_mb(), pools=pools(), folders=folders(), immich=n or '', groups=[dict(id=g, name=t(d, e), text=t(x, y)) for g, d, e, x, y in LEVELS],
+        addons=[dict(id=a['id'], name=a['name'], group=a['level'], use=a['use_de' if DE else 'use_en'], text=a['de' if DE else 'en'], load=size(a['load']), disk=size(a['disk']), port=a.get('port', 0), **state(a)) for a in CAT])
+def window():
+    if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')): raise Stop(t('kein Desktop, bitte: cs-addon --text', 'no desktop, please use: cs-addon --text'))
+    key = secrets.token_hex(24); types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml'}
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def send(self, code, b, ty='application/json'):
+            self.send_response(code); self.send_header('Content-Type', ty); self.send_header('Content-Length', str(len(b))); self.send_header('Cache-Control', 'no-store'); self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"); self.end_headers(); self.wfile.write(b)
+        def handle_req(self, post):
+            p = self.path.split('?')[0]
+            if self.headers.get('Host') != host_: return self.send(403, b'{}')
+            if not p.startswith('/api/'):   # page without data; the key is behind # and never sent
+                f = {'/': 'index.html'}.get(p, p[1:])
+                if post or not re.fullmatch(r'[a-z0-9-]+\.(html|js|css|svg)', f) or not os.path.exists(D + '/' + f): return self.send(404, b'{}')
+                return self.send(200, open(D + '/' + f, 'rb').read(), types[os.path.splitext(f)[1]])
+            if not secrets.compare_digest(self.headers.get('X-Key', ''), key): return self.send(403, b'{}')
+            try:
+                if post:
+                    q = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 65536)) or b'{}')
+                    if p == '/api/start': start_job(q)
+                    elif p == '/api/open': open_app(q.get('id'))
+                    else: return self.send(404, b'{}')
+                    r = {'ok': True}
+                else: r = overview() if p == '/api/list' else JOB if p == '/api/job' else {}
+                self.send(200, json.dumps(r).encode())
+            except (Stop, ValueError) as e: self.send(400, json.dumps({'error': str(e)}).encode())
+        def do_GET(self): self.handle_req(False)
+        def do_POST(self): self.handle_req(True)
+    s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); host_ = '127.0.0.1:%d' % s.server_address[1]
+    def newest():
+        try:
+            if os.path.exists(UNIT): KNOWN['immich'] = latest()[0]
+        except Exception: pass
+    threading.Thread(target=newest, daemon=True).start(); threading.Thread(target=s.serve_forever, daemon=True).start()
+    subprocess.run(['/usr/lib/cs-iso/studio-imager-window', 'http://%s/#%s' % (host_, key), 'cs-addon', '1060', '860'])
+    while JOB['running']: time.sleep(1)
+
+def main():
+    global DE
+    c = [x for x in sys.argv[1:] if not x.startswith('--')]; o = dict((x[2:].split('=', 1) + [True])[:2] for x in sys.argv[1:] if x.startswith('--'))
+    if 'lang' in o: DE = o['lang'] == 'de'
+    if not c and not o or c == ['window']: window()
+    elif 'text' in o: root(sys.argv[1:]); menu()
+    elif c == ['list']:
+        for _, _, x in listing(): say(x)
+    elif c and c[0] in ('install', 'remove', 'start', 'update') and (len(c) == 2 or c == ['update']):
+        root(sys.argv[1:])
+        if len(c) == 1: [locked('update', a['id'], o) for a in CAT if a['id'] == 'immich' and state(a)['installed']]   # packages come with the normal update
+        elif c[0] == 'remove' and 'yes' not in o and not yes(addon(c[1])['name'] + ' ' + t('entfernen?', 'remove?')): return
+        else: locked(c[0], c[1], o)
+    else: print(__doc__); sys.exit(1)
+try: main()
+except Stop as e: say(str(e)); sys.exit(1)
+except KeyboardInterrupt: sys.exit(1)
+except OSError as e: say('%s: %s' % (t('Fehler', 'Error'), e)); sys.exit(1)
