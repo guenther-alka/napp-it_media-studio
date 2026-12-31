@@ -21,6 +21,7 @@ def load():
 def valid(i): m = re.fullmatch(r'tcp:(\d{1,5})', str(i)); return i in KNOWN or bool(m) and 0 < int(m.group(1)) < 65536
 def name(i): return KNOWN[i][1] if i in KNOWN else 'Port ' + i[4:]
 def save(c):
+    if c['on']: subprocess.run(['systemctl', '-q', 'enable', 'cs-firewall.service'], capture_output=True)   # an older installation does not know the service yet
     c['names'] = [name(i) for i in c['block']] if c['on'] else []   # for cs-status
     open(CONF + '.new', 'w').write(json.dumps(c) + '\n'); os.chmod(CONF + '.new', 0o644); os.replace(CONF + '.new', CONF)
 def listening():   # TCP ports that can be reached from the network

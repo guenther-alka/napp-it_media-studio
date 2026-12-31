@@ -375,7 +375,7 @@ a(('p', 'Das Symbol <b>Add-ons & Updates</b>, Reiter <b>Updates</b>, zeigt für 
 a(('img', 'updates', 'Alle Updates an einer Stelle'))
 a(('ol', ['Einzeln <b>Aktualisieren</b> oder <b>Alle aktualisieren</b> wählen. Nichts wird von selbst installiert.', 'Vor dem ersten Update entsteht ein <b>Boot Environment</b>. Es gilt für die ganze Sitzung, die letzten drei bleiben erhalten.', 'cs-team und napp-it cs starten dabei kurz neu. Offene SMB-Verbindungen werden vorher angezeigt, dort erst speichern.', 'Nach einem neuen Kernel wird geprüft, ob OpenZFS dazu passt. Wenn nicht, erscheint eine Warnung.', 'Neu starten, wenn es verlangt wird.']))
 a(('p', 'Einmal pro Woche sucht media-studio nach neuen Versionen und zeigt ihre Zahl in <b>Status</b>. Abschalten: <b>sudo systemctl disable --now cs-update.timer</b>. napp-it cs, cs-team und die Web-Apps lassen sich auch weiterhin in napp-it cs unter About aktualisieren.'))
-a(('note', '<b>Von 0.3.0:</b> Das erste Update macht noch mediastudio-config, Punkt 10. Danach einmal ab- und wieder anmelden, dann sind die neuen Symbole da.'))
+a(('note', '<b>Von 0.3.0:</b> Das erste Update macht noch mediastudio-config, Punkt 10. Danach mediastudio-config noch einmal öffnen, das ergänzt neue Dienste, und ab- und wieder anmelden, dann sind die neuen Symbole da.'))
 a(('h2', '9.2 Neu installieren und Einstellungen mitnehmen'))
 a(('p', 'Das ist nur selten nötig, zum Beispiel für eine neue Hauptversion von Debian oder einen neuen Rechner. Die eigenen Einstellungen kommen über eine Datei auf dem Datenpool auf das neue System.'))
 a(('ol', ['<b>Altes System:</b> mediastudio-config, Punkt 14, dann 1: <b>Einstellungen sichern</b>. Die Datei landet auf dem Pool in media-studio/backup.',

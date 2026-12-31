@@ -532,6 +532,7 @@ case "$1" in
     --remote) remote_do "$2" "$3" "$4"; exit ;;
     --first)  [ -f $I/config.done ] || first ;;
 esac
+[ $LIVE = 1 ] || cmp -s /usr/share/cs-iso/version $I/after || /usr/sbin/cs-update after   # once per version: what an older installation still needs
 while :; do
     clear; status; echo
     t '  1) root-Passwort                    6) SMB-Freigabe anlegen' '  1) root password                    6) create SMB share'
