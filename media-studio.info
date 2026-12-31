@@ -73,13 +73,18 @@ A2. FIXED DECISIONS (media-studio)
 - Remote access (decision 2026-12-31): RDP for administration in the base system, Sunshine for editing as add-on, no VNC (no advantage, 8 character passwords).
   cs-remote = window, root part is mediastudio-config --remote ssh|rdp on|off [root], Sunshine belongs to the desktop user (cs-addon sunshine on|off, no root).
   Measured in a VM (4 cores, no GPU, 1080p): RDP 41 ms, 24 of 30 pictures/s, CPU 49 % | Sunshine 47 ms, 30 of 30, CPU 77 % | VNC 43 ms, 20 of 30, CPU 37 %.
-- PLANNED, not built (2026-12-31): VM Launcher as desktop app, a window for cs-vm (which stays the text way).
-  Stage 1: list with state, start, stop, restart, screen, autostart, import from a replication with /etc/pve.
-  Stage 2: import directly from a Proxmox server of the same napp-it cs group (copy while it runs, or move with a last sync); disks on ZFS only.
-  Option: Proxmox VE itself as a VM on media-studio, to create and test VMs. cs-vm can run it (cpu: host, nested virtualization), but cannot create a VM
+- VM Launcher (built 2026-12-31, stage 1) = cs-vms, a window for cs-vm (which stays the text way): state, start, stop, restart, screen, autostart, import from a
+  replication with /etc/pve, detach, delete; plus state and start of Portainer. The list is read without root (cs-vm json, folder 755, *.conf 600), changes run cs-vm
+  with pkexec. New VMs: POOL/media-studio/vms if POOL/media-studio exists, otherwise POOL/vm; both places are read.
+- Portainer CE (built 2026-12-31) = add-on for own Docker services. Only user admin, no LDAP. First start with a random password to set it up over its API, then the
+  bcrypt hash of admin from cs-team is taken over (portainer/helper-reset-password); cs-portainer-pw.path does it again after a change in cs-team. HTTPS 9443 only.
+  Data: POOL/media-studio/docker/portainer and /volumes (mounted at /var/lib/docker/volumes), images stay in rpool/docker. docker.service has
+  ConditionPathIsMountPoint for the volumes; never on docker.socket (ordering cycle at boot). Whoever is signed in to Portainer is like root.
+  Templates: usr/share/cs-iso/addons/templates.json. Removing Portainer keeps the services of the user running.
+- PLANNED, not built: stage 2: import directly from a Proxmox server of the same napp-it cs group (copy while it runs, or move with a last sync); disks on ZFS only.
+  Option: Proxmox VE itself as a VM on media-studio, to create and test VMs and LXC. cs-vm can run it (cpu: host, nested virtualization), but cannot create a VM
   from an ISO yet. Needs the bridge vmbr0 if its VMs shall reach the LAN. Finished VMs come over with stage 2. For tests, not for production.
-  Docker: possible and partly there (add-on Immich: docker.io, compose, data on the pool, unit that waits for the pool). Idea: own tab or window for
-  compose projects in POOL/media-studio/apps/NAME, same rules as Immich. Not in the VM Launcher itself.
+  LXC containers of Proxmox are not supported by cs-vm. Possible later with the Debian package lxc, not examined.
 - cs-status belongs to media-studio. It is no tool of its own and is reachable only from this computer.
 - License of the own parts: BSD 2-Clause (file LICENSE). A release always has the Debian source packages next to the image
   (build-sources.sh, <name>-sources-N.tar, GPL). A build with NO_SOURCES=1 is only for tests.
@@ -245,9 +250,9 @@ B7. UPDATE (media-studio; Aktualisieren)
 
 B8. PROXMOX VMS ON MEDIA-STUDIO (cs-vm, Proxmox VM Launcher)
 - Recommended: napp-it cs replication of the Proxmox pool, recursive, "Include regular folders" = /etc/pve, target is a
-  pool of media-studio. Then cs-vm import (item 13): choose snap and VM. Clone = at once and without extra space.
+  pool of media-studio. Then VM Launcher (desktop icon) or cs-vm import (item 13): choose snap and VM. Clone = at once and without extra space.
 - cs-vm start asks: test (own NAT network, the original may run), moved (same MAC and IP, original must be off) or
-  copied (new MAC). cs-vm list, stop, view, auto, destroy (deletes only the imported copy). KVM VMs only, no LXC.
+  copied (new MAC). cs-vm list, stop, restart, view, auto, destroy (deletes only the imported copy). KVM VMs only, no LXC.
 
 B9. PORTS, LOGIN AND FILES (media-studio)
 - napp-it cs https://localhost/   cs-team https://localhost:9004/   status page http://localhost:9010/ (local only)

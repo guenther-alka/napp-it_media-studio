@@ -24,7 +24,7 @@ function message(s, err) { const m = $('msg'); m.textContent = s || ''; m.hidden
 
 function card(a) {
   const run = J && J.running, mine = run && J.id === a.id, off = run || S.live;
-  const web = a.port ? 'http://' + S.host + ':' + a.port + '/' : '';
+  const web = a.port ? (a.scheme || 'http') + '://' + S.host + ':' + a.port + '/' : '';
   let info = a.load + t(' Download, ', ' download, ') + a.disk + t(' auf der Platte', ' on the disk'), cls = '';
   if (a.installed) [info, cls] = a.running ? [a.local ? t('Läuft', 'Running') : a.port ? t('Läuft: ', 'Running: ') + web : t('Installiert', 'Installed'), 'on'] : [t('Läuft nicht', 'Not running'), 'off'];
   const foot = el('div', { class: 'foot' }, el('small', { class: cls }, info));
@@ -62,26 +62,36 @@ function select(label, hint, list) {
   const s = el('select', {}, ...list.map(([v, n]) => el('option', { value: v }, n))), h = el('small', {}); const set = () => { h.textContent = typeof hint === 'function' ? hint(s.value) : hint; }; s.onchange = set; set();
   return [s, el('label', {}, label, s, h)];
 }
+function pools(label) {
+  const sys = n => (S.pools.find(x => x.name === n) || {}).system;
+  return select(label, n => sys(n) ? t('Systempool: studio-imager sichert diese Daten nicht mit. Besser ist ein eigener Datenpool.', 'System pool: studio-imager does not back up these data. A data pool of its own is better.') : t('Sichern mit Snapshots und Replikation in napp-it cs.', 'Back up with snapshots and replication in napp-it cs.'), S.pools.map(x => [x.name, x.name + '  (' + x.free + t(' frei)', ' free)')]));
+}
 async function install(a) {
-  const o = { action: 'install', id: a.id }, body = [];
+  const o = { action: 'install', id: a.id }, body = []; let sel;
   if (a.id === 'sunshine') body.push(p(t('Wer sich mit Moonlight verbindet, sieht und bedient diesen Desktop. Jedes Gerät muss einmal mit einer PIN zugelassen werden.', 'Whoever connects with Moonlight sees and controls this desktop. Every device has to be admitted once with a PIN.')));
-  else if (a.port) body.push(p(t('Der Server ist im ganzen Netz erreichbar. Bitte danach gleich öffnen und das Benutzerkonto anlegen.', 'The server can be reached in the whole network. Please open it right after that and create the user account.')));
+  else if (a.id === 'portainer') {
+    body.push(p(t('Anmeldung als admin mit dem Passwort von cs-team. Wird es dort geändert, gilt das neue auch hier.', 'Sign in as admin with the password of cs-team. If it is changed there, the new one is valid here too.')),
+      p(t('Achtung: Wer sich an Portainer anmelden kann, kann über Docker alles auf diesem Rechner tun, wie root. Nur im eigenen Netz benutzen.', 'Caution: whoever can sign in to Portainer can do everything on this computer through Docker, like root. Use it only in your own network.')));
+    if (S.portainer) body.push(p(t('Vorhandene Einstellungen und Volumes werden übernommen: ', 'Existing settings and volumes are taken over: ') + S.portainer));
+    else { const [s, l] = pools(t('Pool für Einstellungen und Volumes', 'Pool for settings and volumes')); body.push(l); sel = s; }
+  } else if (a.port) body.push(p(t('Der Server ist im ganzen Netz erreichbar. Bitte danach gleich öffnen und das Benutzerkonto anlegen.', 'The server can be reached in the whole network. Please open it right after that and create the user account.')));
   if (a.id === 'immich') {
     let l; const [ai, la] = select(t('Ausstattung', 'Features'), v => v ? t('Zusätzlich Gesichter und Suche nach Bildinhalt. 4 GB mehr, 8 GB RAM empfohlen.', 'Also faces and search by content. 4 GB more, 8 GB RAM recommended.') : t('Handy-Backup, Zeitachse, Alben und Karte.', 'Phone backup, timeline, albums and map.'), [['', t('Light, ohne KI', 'Light, without AI')], ['1', t('Mit KI', 'With AI')]]);
     body.push(la); let pool, media;
     if (S.immich) body.push(p(t('Vorhandene Fotos und Datenbank werden übernommen: ', 'Existing photos and database are taken over: ') + S.immich));
     else {
-      const sys = n => (S.pools.find(x => x.name === n) || {}).system;
-      [pool, l] = select(t('Pool für Fotos und Datenbank', 'Pool for photos and database'), n => sys(n) ? t('Systempool: studio-imager sichert diese Fotos nicht mit. Besser ist ein eigener Datenpool.', 'System pool: studio-imager does not back up these photos. A data pool of its own is better.') : t('Sichern mit Snapshots und Replikation in napp-it cs.', 'Back up with snapshots and replication in napp-it cs.'), S.pools.map(x => [x.name, x.name + '  (' + x.free + t(' frei)', ' free)')])); body.push(l);
+      [pool, l] = pools(t('Pool für Fotos und Datenbank', 'Pool for photos and database')); body.push(l);
       if (S.folders.length) { [media, l] = select(t('Vorhandener Fotoordner (freiwillig)', 'Existing photo folder (optional)'), t('Wird nur gelesen. In Immich als externe Bibliothek /mnt/media eintragen.', 'Only read. Enter it in Immich as external library /mnt/media.'), [['', t('keiner', 'none')], ...S.folders.map(f => [f, f])]); body.push(l); }
     }
     if (!await ask(t('Immich installieren?', 'Install Immich?'), body, t('Installieren', 'Install'))) return;
     o.ai = !!ai.value; if (pool) o.pool = pool.value; if (media && media.value) o.media = media.value;
   } else if (body.length && !await ask(a.name + t(' installieren?', ': install?'), body, t('Installieren', 'Install'))) return;
+  if (sel) o.pool = sel.value;
   start(o);
 }
 async function remove(a) {
   const s = a.id === 'immich' ? t('Fotos, Datenbank und Einstellungen bleiben auf dem Pool: ', 'Photos, database and settings stay on the pool: ') + a.data
+    : a.id === 'portainer' ? t('Ihre Docker-Dienste laufen weiter, Einstellungen und Volumes bleiben auf dem Pool.', 'Your Docker services keep running, settings and volumes stay on the pool.')
     : a.id === 'jellyfin' ? t('Die Einstellungen von Jellyfin werden gelöscht, Ihre Filme und Ordner bleiben.', 'The settings of Jellyfin are deleted, your films and folders stay.') : t('Ihre Dateien und Projekte bleiben.', 'Your files and projects stay.');
   if (await ask(a.name + t(' entfernen?', ': remove?'), [p(s)], t('Entfernen', 'Remove'), 'danger')) start({ action: 'remove', id: a.id });
 }

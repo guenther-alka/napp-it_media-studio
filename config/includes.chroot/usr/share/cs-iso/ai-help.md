@@ -26,7 +26,7 @@ Answer in the language of the user, short and in plain words. You run on this co
 - Live status (desktop icon Status, http://localhost:9010): CPU, RAM, network, pools, disks, messages about errors. As text for the AI: `sudo cs-status json`. It is only for this computer, there is no access from the network.
 - napp-it cs, web GUI for ZFS: https://localhost/ (pools, filesystems, snapshots, replication, shares, jobs). Best place for pools, snapshots and replication.
 - cs-team, team cloud and SMB server with RDMA (SMB Direct): files, calendar, users: https://localhost:9004/. Start password: desktop icon with the access data.
-- `sudo cs-vm` start Proxmox VMs from a replicated or local pool: list, import, start, stop, view, promote, destroy.
+- `sudo cs-vm` start Proxmox VMs from a replicated or local pool: list, import, start, stop, restart, view, promote, destroy. Desktop icon: VM Launcher. Portainer (add-on, https port 9443) manages Docker services.
 - Manual (PDF) and first steps: desktop, and `/usr/share/cs-iso/`.
 
 ## Hints

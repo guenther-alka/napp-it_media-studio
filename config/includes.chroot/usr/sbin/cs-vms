@@ -1,0 +1,48 @@
+#!/usr/bin/python3
+"""cs-vms: VM Launcher of napp-it @PROJECT@ (desktop icon; in the terminal: cs-vm or mediastudio-config, item 13)
+Shows the virtual machines imported from a Proxmox replication and Portainer. Runs as the user, changes are cs-vm with administrator rights.
+Window and web server come from cs-addon."""
+import importlib.machinery, importlib.util, json, os, re, subprocess, sys
+l = importlib.machinery.SourceFileLoader('cs_addon', '/usr/sbin/cs-addon'); s = importlib.util.spec_from_loader('cs_addon', l); A = importlib.util.module_from_spec(s); sys.dont_write_bytecode = True; l.exec_module(A)
+t, Stop = A.t, A.Stop; D = '/usr/share/cs-iso/vms'; VM = ['/usr/sbin/cs-vm']
+def lang(): return ['--lang=' + t('de', 'en')]
+
+def as_root(*c):
+    x = subprocess.run(A.admin() + VM + list(c) + lang(), capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if x.returncode in (126, 127): raise Stop(t('Ohne Administratorrechte geht es nicht.', 'It does not work without administrator rights.'))
+    if x.returncode: raise Stop((x.stdout.strip().split('! ')[-1] or x.stderr.strip()[-300:] or t('Das hat nicht geklappt.', 'That did not work.')))
+    return x.stdout
+def overview():
+    r = json.loads(A.out(*VM, 'json') or '{}'); a = A.addon('portainer'); p = A.state(a)
+    return dict(vms=r.get('vms', []), locked=r.get('locked', []), qemu=r.get('qemu', False), kvm=r.get('kvm', False), de=A.DE, live=A.live(), host=A.host(), ram=A.ram_mb(), portainer=dict(installed=p['installed'], on=p['running'], version=p['version'], port=a['port']))
+def number(q):
+    i = str(q.get('id'))
+    if not re.fullmatch(r'\d{1,9}', i): raise Stop('id')
+    return i
+def do(q):   # everything that takes time: progress in the window
+    a = q.get('action'); T = dict(start=t('wird gestartet', 'is starting'), stop=t('wird heruntergefahren', 'is shutting down'), restart=t('wird neu gestartet', 'is restarting'), kill=t('wird ausgeschaltet', 'is being switched off'),
+        promote=t('wird von der Replikation gelöst', 'is being detached from the replication'), destroy=t('wird gelöscht', 'is being deleted'))
+    if a == 'setup': A.run_job(t('QEMU wird eingerichtet', 'QEMU is being set up'), 'setup', 'QEMU', a, VM + ['setup'] + lang()); return
+    i = number(q); name = str(q.get('name', i))[:60]
+    if a == 'import':
+        s, how, pool = str(q.get('snap')), q.get('how'), str(q.get('pool') or '')
+        if not re.fullmatch(r'[A-Za-z0-9][\w.:/ -]*@[\w.: -]+', s) or how not in ('clone', 'copy') or not re.fullmatch(r'[\w.:-]*', pool): raise Stop('import')
+        A.run_job(name + ' ' + t('wird importiert', 'is being imported'), 'import', name, a, VM + ['import', s, i, how] + ([pool] if pool and how == 'copy' else []) + lang()); return
+    if a not in T: raise Stop('action')
+    m = q.get('mode', '')
+    if a == 'start' and m not in ('test', 'copied', 'moved'): raise Stop('mode')
+    A.run_job(name + ' ' + T[a], i, name, a, VM + [a, i] + ([m] if a == 'start' else ['yes'] if a == 'promote' else [i] if a == 'destroy' else []) + lang())
+def auto(q): as_root('auto', number(q), 'on' if q.get('on') else 'off')
+def show_old(q): as_root('json')   # opens the list of VMs imported with an older version
+def sources(q): return json.loads(as_root('sources').strip().splitlines()[-1])
+def quiet(c): subprocess.Popen(c, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+def view(q):   # screen of the VM: only on this computer
+    v = [x for x in json.loads(A.out(*VM, 'json'))['vms'] if str(x['id']) == number(q)]
+    if not v or not v[0]['on']: raise Stop(t('Die VM ist aus.', 'The VM is off.'))
+    quiet(['xtigervncviewer', '-SecurityTypes', 'None', '-Shared', '127.0.0.1:%d' % v[0]['port']])
+def addons(q): quiet(['/usr/sbin/cs-addon'])
+
+def main():
+    if sys.argv[1:]: print(__doc__); sys.exit(1)
+    A.window('cs-vms', D, {'/api/list': overview}, {'/api/do': do, '/api/auto': auto, '/api/old': show_old, '/api/sources': sources, '/api/view': view, '/api/addons': addons}, 860, 780)
+A.start(main)

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=VM Launcher
+Comment=Virtual machines and Docker
+Comment[de]=Virtuelle Maschinen und Docker
+Exec=/usr/sbin/cs-vms
+Icon=/usr/share/cs-iso/icons/cs-vms.svg
+Terminal=false
+Categories=System;
+StartupWMClass=cs-vms

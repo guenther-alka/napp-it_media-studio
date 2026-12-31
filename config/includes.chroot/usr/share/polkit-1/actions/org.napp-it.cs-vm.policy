@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <action id="org.napp-it.cs-vm">
+    <description>VM Launcher: start, stop and import virtual machines</description>
+    <description xml:lang="de">VM Launcher: virtuelle Maschinen starten, stoppen und importieren</description>
+    <message>VM Launcher wants to change virtual machines</message>
+    <message xml:lang="de">VM Launcher möchte virtuelle Maschinen ändern</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/sbin/cs-vm</annotate>
+  </action>
+</policyconfig>

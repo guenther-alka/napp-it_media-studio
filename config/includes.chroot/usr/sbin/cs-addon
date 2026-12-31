@@ -25,7 +25,7 @@ def get(u, timeout=30): return urllib.request.urlopen(urllib.request.Request(u, 
 CAT = json.load(open(D + '/addons.json', encoding='utf-8'))
 LEVELS = [('simple', 'Einfach', 'Simple', 'ein Programm, sofort benutzbar', 'one program, ready to use'),   # order of the list: how much there is to set up
     ('medium', 'Mittel', 'Medium', 'ein Dienst oder ein Gerät ist einzurichten', 'one service or a device has to be set up'),
-    ('complex', 'Aufwendig', 'Complex', 'mehrere Dienste in Docker mit eigener Datenbank', 'several services in Docker with a database of their own')]
+    ('complex', 'Aufwendig', 'Complex', 'Dienste in Docker mit eigenen Daten auf dem Pool', 'services in Docker with data of their own on the pool')]
 def addon(i):
     for a in CAT:
         if a['id'] == i: return a
@@ -39,28 +39,28 @@ def versions(p):   # installed and available version of a package
     return n(i), n(c)
 def short(v): return re.sub(r'^\d+:', '', re.split(r'[-+~](?:\d|dfsg|deb|ds|repack)', v)[0])
 def active(u): return subprocess.run(['systemctl', '-q', 'is-active', u]).returncode == 0
-def immich():   # file system of Immich on one of the pools: (name, folder), also found after a new installation of the system
+def marked(kind):   # file system of an add-on on one of the pools: (name, folder), also found after a new installation of the system
     for l in out('zfs', 'list', '-H', '-o', 'name,mountpoint,mounted,' + PROP).splitlines():
         n, m, y, p = l.split('\t')
-        if p == 'immich' and n.endswith('/immich') and y == 'yes': return n, m
+        if p == kind and n.endswith('/' + kind) and y == 'yes': return n, m
     return None, None
+def immich(): return marked('immich')
 def env(f, k):
     try: return re.search(r'(?m)^%s=(.*)$' % k, open(f).read()).group(1).strip()
     except (OSError, AttributeError): return ''
 def state(a):
     r = dict(installed=False, version='', newer='', running=True, data='')
-    if a['id'] == 'immich':
-        n, m = immich(); r['data'] = n or ''; r['installed'] = os.path.exists('/etc/systemd/system/cs-immich.service'); r['running'] = active('cs-immich')
+    if a['id'] in DOCKER:
+        n, m = marked(a['id']); u = '/etc/systemd/system/cs-%s.service' % a['id']; r['data'] = n or ''; r['installed'] = os.path.exists(u); r['running'] = active('cs-' + a['id'])
         if r['installed']:   # the settings are only readable for root, so the version is also in the unit file
-            r['version'] = env('/etc/systemd/system/cs-immich.service', '# version'); v = latest_known(); r['newer'] = v if v and v != r['version'] else ''
+            r['version'] = env(u, '# version'); v = KNOWN.get(a['id'], ''); r['newer'] = v if v and v != r['version'] else ''
         return r
     i, c = versions(a['pkgs'][0]); r['installed'] = bool(i); r['version'] = short(i)
     if i and c and i != c: r['newer'] = short(c) if short(c) != short(i) else c
     if a['id'] == 'jellyfin': r['running'] = active(a['id'])
     if a['id'] == 'sunshine': r['running'] = subprocess.run(['pgrep', '-x', 'sunshine'], capture_output=True).returncode == 0; v = KNOWN.get('sunshine', ''); r['version'] = re.sub(r'-.*', '', i); r['newer'] = v if i and v and v != r['version'] else ''
     return r
-KNOWN = {}
-def latest_known(): return KNOWN.get('immich', '')
+KNOWN = {}; DOCKER = ('immich', 'portainer')   # add-ons in Docker, service cs-NAME
 def latest():   # newest release of Immich: version, files with checksum
     j = json.loads(get('https://api.github.com/repos/immich-app/immich/releases/latest'))
     return j['tag_name'], {x['name']: (x['browser_download_url'], (x.get('digest') or ':').split(':')[1]) for x in j['assets']}
@@ -205,6 +205,36 @@ def sunshine_remove(a, o):
 # ---------------------------------------------------------------- Immich: Docker; photos, database and settings in POOL/immich
 AI = 'immich-machine-learning'; UNIT = '/etc/systemd/system/cs-immich.service'; DDROP = '/etc/systemd/system/docker.service.d/cs-addon.conf'
 def compose(m, *c, **k): run('docker', 'compose', *c, cwd=m, **k)
+def pull(*c, **k):
+    for i in range(5):   # the registry sometimes refuses for a moment (too many requests)
+        try: return run('docker', *c, **k)
+        except Stop:
+            if i == 4: raise
+            time.sleep(5 * (i + 1))
+def have_fs(n): return bool(out('zfs', 'list', '-H', '-o', 'name', n))
+def mountpoint(n): return out('zfs', 'get', '-H', '-o', 'value', 'mountpoint', n)
+def docker_home(p):   # POOL/media-studio/docker: one file system per service, readable for root only
+    n = p + '/media-studio'
+    if not have_fs(n): run('zfs', 'create', n)
+    n += '/docker'
+    if not have_fs(n): run('zfs', 'create', '-o', PROP + '=docker', '-o', 'casesensitivity=sensitive', '-o', 'sharesmb=off', '-o', 'atime=off', n); os.chmod(mountpoint(n), 0o700)
+    return n
+def docker_on(lo, hi):
+    root = out('findmnt', '-no', 'SOURCE', '/').split('/')[0] if out('findmnt', '-no', 'FSTYPE', '/') == 'zfs' else ''
+    if root and not os.path.exists('/var/lib/docker'): run('zfs', 'create', '-o', 'mountpoint=/var/lib/docker', '-o', PROP + '=docker', '-o', 'com.sun:auto-snapshot=false', root + '/docker')   # programs only, not in backups and boot environments
+    # Docker blocks forwarded traffic, also between VMs on a bridge of this computer: allow what only passes a bridge
+    os.makedirs(os.path.dirname(DDROP), exist_ok=True); open(DDROP, 'w').write("[Service]\nExecStartPost=-/bin/sh -c 'iptables -C DOCKER-USER -m physdev --physdev-is-bridged -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER -m physdev --physdev-is-bridged -j ACCEPT'\n")
+    apt_install(['docker.io', 'docker-cli', 'docker-compose'], lo, hi)
+def docker_off():   # only if nobody uses Docker any more, volumes stay on the data pool
+    s = load_state(); d = out('zfs', 'list', '-H', '-o', 'name,' + PROP, '/var/lib/docker').split('\t')
+    if 'docker.io' not in s['pkgs'] or out('docker', 'ps', '-aq') or out('docker', 'images', '-q'): return False
+    subprocess.run(['systemctl', 'stop', 'docker.service', 'docker.socket', 'containerd'], capture_output=True); apt_remove(['docker.io', 'docker-cli', 'docker-compose'], 40, 90)
+    v = marked('volumes')
+    if v[1] == VOL: run('zfs', 'inherit', 'mountpoint', v[0])
+    if d[1:] == ['docker']: run('zfs', 'destroy', '-r', d[0]); shutil.rmtree('/var/lib/docker', ignore_errors=True)
+    for f in (DDROP, VDROP):
+        if os.path.exists(f): os.remove(f)
+    return True
 def immich_files(m, v, files):   # compose file of this version, checked with the checksum of GitHub
     for n in ('docker-compose.yml', 'example.env'):
         u, h = files.get(n, ('', '')); b = get(u) if u and h else b''
@@ -236,11 +266,7 @@ def immich_unit(m, v):
 def immich_up(m, v, l, lo):
     for i, n in enumerate(l):
         say('%d%% %s %s' % (lo + (90 - lo) * i // len(l), t('Laden:', 'Loading:'), n))
-        for k in range(5):   # the registry sometimes refuses for a moment (too many requests)
-            try: compose(m, 'pull', '-q', n); break
-            except Stop:
-                if k == 4: raise
-                time.sleep(5 * (k + 1))
+        pull('compose', 'pull', '-q', n, cwd=m)
     say('90% ' + t('Immich startet', 'Immich is starting')); immich_unit(m, v); run('systemctl', 'enable', 'cs-immich'); run('systemctl', 'restart', 'cs-immich')
     if not wait_http('http://127.0.0.1:2283/api/server/ping', 300, b'pong'): raise Stop(t('Immich antwortet nicht: docker logs immich_server', 'Immich does not answer: docker logs immich_server'))
 def immich_install(a, o):
@@ -253,17 +279,13 @@ def immich_install(a, o):
     p = p or (l[0]['name'] if l else ''); media = o.get('media')
     if media and media not in folders(): raise Stop(t('Ordner nicht gefunden: ', 'Folder not found: ') + media)
     v, files = latest(); apt_lists()
-    root = out('findmnt', '-no', 'SOURCE', '/').split('/')[0] if out('findmnt', '-no', 'FSTYPE', '/') == 'zfs' else ''
-    if root and not os.path.exists('/var/lib/docker'): run('zfs', 'create', '-o', 'mountpoint=/var/lib/docker', '-o', PROP + '=docker', '-o', 'com.sun:auto-snapshot=false', root + '/docker')   # programs only, not in backups and boot environments
-    # Docker blocks forwarded traffic, also between VMs on a bridge of this computer: allow what only passes a bridge
-    os.makedirs(os.path.dirname(DDROP), exist_ok=True); open(DDROP, 'w').write("[Service]\nExecStartPost=-/bin/sh -c 'iptables -C DOCKER-USER -m physdev --physdev-is-bridged -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER -m physdev --physdev-is-bridged -j ACCEPT'\n")
-    apt_install(['docker.io', 'docker-cli', 'docker-compose'], 4, 25)
+    docker_on(4, 25)
     if n:   # photos and database of an earlier installation: same version again, nothing is changed
         say(t('Vorhandene Daten gefunden und übernommen: ', 'Existing data found and taken over: ') + n); v = env(m + '/.env', 'IMMICH_VERSION')
         if not v or not os.path.exists(m + '/docker-compose.yml'): raise Stop(m + ': ' + t('Einstellungen fehlen (.env, docker-compose.yml)', 'settings are missing (.env, docker-compose.yml)'))
     else:
-        n = p + '/immich'
-        if out('zfs', 'list', '-H', '-o', 'name', n): raise Stop(n + ' ' + t('gibt es schon, ist aber kein Immich-Dateisystem.', 'exists already, but is no file system of Immich.'))
+        n = (docker_home(p) if have_fs(p + '/media-studio') else p) + '/immich'
+        if have_fs(n): raise Stop(n + ' ' + t('gibt es schon, ist aber kein Immich-Dateisystem.', 'exists already, but is no file system of Immich.'))
         run('zfs', 'create', '-o', PROP + '=immich', '-o', 'casesensitivity=sensitive', '-o', 'sharesmb=off', '-o', 'atime=off', n)
         run('zfs', 'create', '-o', 'casesensitivity=sensitive', '-o', 'recordsize=16K', n + '/db'); run('zfs', 'create', '-o', 'casesensitivity=sensitive', n + '/photos')
         m = out('zfs', 'get', '-H', '-o', 'value', 'mountpoint', n); os.chmod(m, 0o700); immich_files(m, v, files); immich_env(m, v, True)
@@ -291,16 +313,101 @@ def immich_remove(a, o):
     n, m = immich(); subprocess.run(['systemctl', 'disable', '--now', 'cs-immich'], capture_output=True); say('20% ' + t('Programme löschen', 'Deleting programs'))
     if m: subprocess.run(['docker', 'compose', 'down', '--rmi', 'all', '-v'], cwd=m, capture_output=True)
     if os.path.exists(UNIT): os.remove(UNIT)
-    s = load_state(); d = out('zfs', 'list', '-H', '-o', 'name,' + PROP, '/var/lib/docker').split('\t')
-    if 'docker.io' in s['pkgs'] and not out('docker', 'ps', '-aq') and not out('docker', 'images', '-q'):   # Docker is used by nobody else
-        subprocess.run(['systemctl', 'stop', 'docker.service', 'docker.socket', 'containerd'], capture_output=True); apt_remove(['docker.io', 'docker-cli', 'docker-compose'], 40, 90)
-        if d[1:] == ['docker']: run('zfs', 'destroy', '-r', d[0]); shutil.rmtree('/var/lib/docker', ignore_errors=True)
-        if os.path.exists(DDROP): os.remove(DDROP)
+    docker_off()
     run('systemctl', 'daemon-reload')
     if n: say(t('Fotos, Datenbank und Einstellungen bleiben in %s. Eine neue Installation benutzt sie wieder. Endgültig löschen: napp-it cs, Filesystems.', 'Photos, database and settings stay in %s. A new installation uses them again. To delete them for good: napp-it cs, Filesystems.') % n)
 
+# ---------------------------------------------------------------- Portainer: window for own Docker services; user admin with the password of cs-team, data in POOL/media-studio/docker
+PUNIT = '/etc/systemd/system/cs-portainer.service'; PSYNC = '/etc/systemd/system/cs-portainer-pw'; VOL = '/var/lib/docker/volumes'; VDROP = '/etc/systemd/system/docker.service.d/cs-volumes.conf'; PIMG = 'portainer/portainer-ce'; PHELP = 'portainer/helper-reset-password'
+def portainer_latest(): return json.loads(get('https://api.github.com/repos/portainer/portainer/releases/latest'))['tag_name']
+def users_file(): return (env('/opt/csweb-gui/_cfg/team/team.cfg', 'CS_DIR') or '/opt/cs-team-data') + '/.csteam/users/users.json'
+def admin_hash():   # cs-team and Portainer both store bcrypt, so the password itself is not needed
+    try: j = json.load(open(users_file())); h = j.get('users', j)['admin']['hash']
+    except (OSError, ValueError, KeyError): h = ''
+    if not re.fullmatch(r'\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}', h): raise Stop(t('Kein Passwort von admin in cs-team gefunden. Bitte cs-team einmal starten.', 'No password of admin found in cs-team. Please start cs-team once.'))
+    return h
+def portainer_pw(only_check=False):   # takes over the password of admin after a change; Portainer has to be stopped for it
+    n, m = marked('portainer')
+    if not n: return False
+    h = admin_hash(); f = m + '/admin.sum'; s = hashlib.sha256(h.encode()).hexdigest()
+    if os.path.exists(f) and open(f).read() == s: return False
+    if only_check: return True
+    subprocess.run(['docker', 'stop', 'portainer'], capture_output=True)
+    if subprocess.run(['docker', 'run', '--rm', '--network', 'none', '-v', m + '/data:/data', PHELP, '-password-hash', h], capture_output=True).returncode: raise Stop(t('Passwort von admin nicht übernommen.', 'Password of admin not taken over.'))
+    private(f, s); return True
+def volumes_on(home):   # volumes of all containers on the data pool; Docker starts only when they are there
+    v = home + '/volumes'
+    if marked('volumes')[1] == VOL: return
+    im = active('cs-immich'); subprocess.run(['systemctl', 'stop', 'docker.service', 'docker.socket'], capture_output=True); os.makedirs(VOL, exist_ok=True)
+    if not have_fs(v): run('zfs', 'create', '-o', PROP + '=volumes', '-o', 'casesensitivity=sensitive', v); os.chmod(mountpoint(v), 0o701)
+    run('cp', '-an', VOL + '/.', mountpoint(v) + '/'); shutil.rmtree(VOL); os.makedirs(VOL); run('zfs', 'set', 'mountpoint=' + VOL, v)
+    os.makedirs(os.path.dirname(VDROP), exist_ok=True); open(VDROP, 'w').write('# volumes are on the data pool, without it nothing starts\n[Unit]\nAfter=zfs-mount.service cs-zfs-setup.service\nConditionPathIsMountPoint=%s\n' % VOL)
+    run('systemctl', 'daemon-reload'); run('systemctl', 'start', 'docker')
+    if im: run('systemctl', 'start', 'cs-immich')
+def portainer_files(m, v):
+    hide = ''.join(' --hide-label com.docker.compose.project=' + x for x in DOCKER)   # these belong to the add-ons, not to be deleted by accident
+    open(m + '/docker-compose.yml', 'w').write('services:\n  portainer:\n    image: %s:%s\n    container_name: portainer\n    restart: on-failure\n    command: --http-disabled%s\n    ports:\n      - "9443:9443"\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n      - ./data:/data\n' % (PIMG, v, hide))
+def portainer_unit(m, v):
+    open(PUNIT, 'w').write('# version=%s\n[Unit]\nDescription=Portainer, window for Docker (add-on of napp-it @PROJECT@)\nRequires=docker.service\nAfter=docker.service zfs-mount.service cs-zfs-setup.service network-online.target\nWants=network-online.target\nConditionPathIsMountPoint=%s\n\n[Service]\nType=oneshot\nRemainAfterExit=yes\nWorkingDirectory=%s\nExecStartPre=-/usr/sbin/cs-addon portainer pw\nExecStart=/usr/bin/docker compose up -d --remove-orphans\nExecStop=/usr/bin/docker compose stop\nTimeoutStartSec=300\n\n[Install]\nWantedBy=multi-user.target\n' % (v, m, m))
+    open(PSYNC + '.path', 'w').write('[Unit]\nDescription=password of admin was changed in cs-team\n\n[Path]\nPathChanged=%s\n\n[Install]\nWantedBy=multi-user.target\n' % users_file())
+    open(PSYNC + '.service', 'w').write('[Unit]\nDescription=password of admin from cs-team to Portainer\n\n[Service]\nType=oneshot\nExecStart=/usr/sbin/cs-addon portainer sync\n'); run('systemctl', 'daemon-reload')
+def https(u, sec):   # own certificate, loopback only
+    x = ssl.create_default_context(); x.check_hostname = False; x.verify_mode = ssl.CERT_NONE
+    for _ in range(sec):
+        try: return json.loads(urllib.request.urlopen(u + 'system/status', timeout=3, context=x).read())['Version'], x
+        except (OSError, ValueError, KeyError): time.sleep(1)
+    raise Stop(t('Portainer antwortet nicht: docker logs portainer', 'Portainer does not answer: docker logs portainer'))
+def portainer_up(m, v):
+    portainer_files(m, v); pull('compose', 'pull', '-q', cwd=m); pull('pull', '-q', PHELP); say('80% ' + t('Portainer startet', 'Portainer is starting')); portainer_unit(m, v)
+    run('systemctl', 'enable', 'cs-portainer', 'cs-portainer-pw.path'); run('systemctl', 'restart', 'cs-portainer', 'cs-portainer-pw.path'); https('https://127.0.0.1:9443/api/', 90)
+def portainer_first(m, v):   # first start with a random password, only for this program: settings and templates, then the password of admin follows
+    pw = secrets.token_urlsafe(24); private(m + '/data/first', pw); u = 'https://127.0.0.1:19443/api/'; pull('pull', '-q', '%s:%s' % (PIMG, v))
+    try:
+        run('docker', 'run', '-d', '--name', 'portainer-first', '-p', '127.0.0.1:19443:9443', '-v', '/var/run/docker.sock:/var/run/docker.sock', '-v', m + '/data:/data', '%s:%s' % (PIMG, v), '-H', 'unix:///var/run/docker.sock', '--http-disabled', '--admin-password-file', '/data/first')
+        x = https(u, 90)[1]; h = {'Content-Type': 'application/json'}
+        def call(k, p, d): return json.loads(urllib.request.urlopen(urllib.request.Request(u + p, data=json.dumps(d).encode(), headers=h, method=k), timeout=20, context=x).read() or b'{}')
+        h['Authorization'] = 'Bearer ' + call('POST', 'auth', {'username': 'admin', 'password': pw})['jwt']
+        call('PUT', 'settings', {'enableTelemetry': False, 'internalAuthSettings': {'requiredPasswordLength': 8}}); call('PUT', 'endpoints/1', {'Name': 'media-studio'})
+        for q in json.load(open(D + '/templates.json', encoding='utf-8')): call('POST', 'custom_templates/create/string', {'title': q['title'], 'description': q['de' if DE else 'en'], 'note': q.get('note_de' if DE else 'note_en', ''), 'platform': 1, 'type': 2, 'fileContent': q['compose'], 'variables': []})
+    except (OSError, ValueError, KeyError) as e: raise Stop('Portainer: %s' % e)
+    finally: subprocess.run(['sh', '-c', 'docker stop portainer-first; docker rm -f portainer-first'], capture_output=True); os.remove(m + '/data/first')
+def portainer_install(a, o):
+    admin_hash(); n, m = marked('portainer'); l = pools(); p = o.get('pool')
+    if free_mb('/var/lib') < 2000: raise Stop(t('Auf dem Systempool sind %d GB frei nötig.', '%d GB free space are needed on the system pool.') % 2)
+    if not n and (not l or p and p not in [x['name'] for x in l]): raise Stop(t('Pool nicht gefunden.', 'Pool not found.'))
+    v = portainer_latest(); apt_lists(); docker_on(4, 45); home = os.path.dirname(n) if n else docker_home(p or l[0]['name']); say('50% ' + t('Dateisysteme', 'File systems')); volumes_on(home)
+    if n: say(t('Vorhandene Einstellungen gefunden und übernommen: ', 'Existing settings found and taken over: ') + n); x = re.search(r'image: \S+:(\S+)', open(m + '/docker-compose.yml').read()); v = x.group(1) if x else v
+    else:
+        n = home + '/portainer'
+        if have_fs(n): raise Stop(n + ' ' + t('gibt es schon, ist aber kein Portainer-Dateisystem.', 'exists already, but is no file system of Portainer.'))
+        run('zfs', 'create', '-o', PROP + '=portainer', '-o', 'casesensitivity=sensitive', n); m = mountpoint(n); os.chmod(m, 0o700); os.mkdir(m + '/data'); say('55% ' + t('Laden:', 'Loading:') + ' portainer')
+        try: portainer_first(m, v)
+        except Stop: run('zfs', 'destroy', '-r', n); raise   # only our own new and empty one
+    portainer_up(m, v); say(t('Fertig. Anmelden als admin mit dem Passwort von cs-team. Daten: ', 'Done. Sign in as admin with the password of cs-team. Data: ') + home)
+def portainer_update(a, o):
+    n, m = marked('portainer')
+    if not n: raise Stop(t('Der Pool mit den Daten ist nicht da.', 'The pool with the data is not there.'))
+    v = portainer_latest(); c = env(PUNIT, '# version')
+    if v == c: say('Portainer %s: %s' % (c, t('aktuell', 'up to date'))); return
+    if o.get('ask') and not yes('Portainer %s -> %s: %s' % (c, v, t('installieren?', 'install?'))): return
+    say('5% ' + t('Sicherung des jetzigen Stands', 'Saving the present state')); subprocess.run(['systemctl', 'stop', 'cs-portainer'], capture_output=True); s = n + '@addon-%s-%s' % (c, time.strftime('%Y%m%d-%H%M%S')); run('zfs', 'snapshot', s)
+    for x in [x for x in out('zfs', 'list', '-H', '-d', '1', '-t', 'snapshot', '-o', 'name', '-s', 'creation', n).splitlines() if '@addon-' in x][:-3]: subprocess.run(['zfs', 'destroy', x], capture_output=True)
+    try: portainer_up(m, v)
+    except (Stop, OSError) as e:
+        say(str(e)); say(t('Zurück zum vorherigen Stand ...', 'Back to the previous state ...')); subprocess.run(['systemctl', 'stop', 'cs-portainer']); run('zfs', 'rollback', '-r', s); portainer_unit(m, c); run('systemctl', 'restart', 'cs-portainer'); https('https://127.0.0.1:9443/api/', 90); raise Stop(t('Update nicht möglich, Portainer %s läuft wieder.', 'Update not possible, Portainer %s is running again.') % c)
+    subprocess.run(['docker', 'image', 'rm', '%s:%s' % (PIMG, c)], capture_output=True); say('Portainer %s -> %s, %s %s' % (c, v, t('Stand davor:', 'state before:'), s))
+def portainer_remove(a, o):
+    n, m = marked('portainer'); subprocess.run(['systemctl', 'disable', '--now', 'cs-portainer', 'cs-portainer-pw.path'], capture_output=True); say('20% ' + t('Programme löschen', 'Deleting programs')); subprocess.run(['docker', 'rm', '-f', 'portainer'], capture_output=True)
+    for x in out('docker', 'images', '--format', '{{.Repository}}:{{.Tag}}').splitlines():
+        if x.rsplit(':', 1)[0] in (PIMG, PHELP): subprocess.run(['docker', 'image', 'rm', x], capture_output=True)
+    for f in (PUNIT, PSYNC + '.path', PSYNC + '.service'):
+        if os.path.exists(f): os.remove(f)
+    if not docker_off() and out('docker', 'ps', '-aq', '--filter', 'label!=com.docker.compose.project=immich'): say(t('Ihre Docker-Dienste laufen weiter.', 'Your Docker services keep running.'))
+    run('systemctl', 'daemon-reload')
+    if n: say(t('Einstellungen und Volumes bleiben in %s. Eine neue Installation benutzt sie wieder.', 'Settings and volumes stay in %s. A new installation uses them again.') % os.path.dirname(n))
+
 # ---------------------------------------------------------------- actions
-OWN = ('jellyfin', 'immich', 'sunshine')
+OWN = ('jellyfin', 'immich', 'sunshine', 'portainer')
 def do(act, i, o):
     a = addon(i); s = state(a)
     if live() and i != 'sunshine': raise Stop(t('Das Live-System speichert nichts. Add-ons gibt es nach der Installation.', 'The live system saves nothing. Add-ons come after the installation.'))
@@ -317,7 +424,7 @@ def do(act, i, o):
         say(a['name'] + ': ' + t('entfernt.', 'removed.'))
     elif act == 'update':
         if not s['installed']: return
-        if i == 'immich': immich_update(a, o); return
+        if i in DOCKER: globals()[i + '_update'](a, o); return
         if i == 'sunshine':
             v = sunshine_latest()[0]
             if v == s['version']: say('%s %s: %s' % (a['name'], v, t('aktuell', 'up to date')))
@@ -328,9 +435,9 @@ def do(act, i, o):
         be(i); apt_install(['--only-upgrade'] + [p for p in a['pkgs'] if p in installed_pkgs()]); say('%s %s' % (a['name'], state(a)['version']))
     elif act == 'start':
         if i == 'sunshine': as_user('/usr/sbin/cs-addon', 'sunshine', 'on')
-        else: run('systemctl', 'restart', {'immich': 'cs-immich'}.get(i, i))
+        else: subprocess.run(['systemctl', 'restart', ('cs-' if i in DOCKER else '') + i], capture_output=True)   # the check follows
         if i == 'sunshine' and not state(a)['running']: raise Stop(t('Nicht gestartet. Es muss jemand am Desktop angemeldet sein.', 'Not started. Somebody has to be signed in at the desktop.'))
-        if i != 'sunshine' and not active({'immich': 'cs-immich'}.get(i, i)): raise Stop(t('Nicht gestartet. Ist der Pool mit den Daten importiert?', 'Not started. Is the pool with the data imported?'))
+        if i != 'sunshine' and not active(('cs-' if i in DOCKER else '') + i): raise Stop(t('Nicht gestartet. Ist der Pool mit den Daten importiert?', 'Not started. Is the pool with the data imported?'))
         say(t('Gestartet.', 'Started.'))
 def root(args):   # changes need administrator rights
     if os.geteuid(): os.execvp('sudo', ['sudo', '--preserve-env=LANG', sys.argv[0]] + args)
@@ -343,17 +450,23 @@ def listing():
     for g, d, e, _, _ in LEVELS:
         for a in [a for a in CAT if a['level'] == g]:
             s = state(a); yield a, s, '%-11s %-9s %-42s %-10s %s' % (a['name'], t(d, e), a['use_de' if DE else 'use_en'], s['version'] if s['installed'] else '-', (t('Update: ', 'update: ') + s['newer'] if s['newer'] else '' if s['running'] else t('läuft nicht', 'not running')) if s['installed'] else size(a['load']))
+def ask_pool(q):
+    l = pools()
+    for k, p in enumerate(l): say('  %d) %s  %s %s%s' % (k + 1, p['name'], p['free'], t('frei', 'free'), t('  (Systempool, wird von studio-imager nicht mitgesichert)', '  (system pool, not backed up by studio-imager)') if p['system'] else ''))
+    x = ask(q) or '1'
+    if not x.isdigit() or not 0 < int(x) <= len(l): raise Stop(t('keine gültige Auswahl', 'no valid choice'))
+    return l[int(x) - 1]['name']
 def choose(a):   # questions of the terminal before the installation
     o = {}
+    if a['id'] == 'portainer':
+        say(t('Wer sich an Portainer anmelden kann, kann über Docker alles auf diesem Rechner tun, wie root.', 'Whoever can sign in to Portainer can do everything on this computer through Docker, like root.'))
+        if not marked('portainer')[0]: o['pool'] = ask_pool(t('Pool für Einstellungen und Volumes [1]: ', 'Pool for settings and volumes [1]: '))
+        return o
     if a['id'] != 'immich': return o
     if yes(t('Zusätzlich KI für Gesichter und Suche nach Bildinhalt? Braucht 4 GB mehr Platz und 8 GB RAM.', 'Also AI for faces and search by content? Needs 4 GB more space and 8 GB RAM.')): o['ai'] = True
     n, m = immich()
     if n: say(t('Vorhandene Daten werden übernommen: ', 'Existing data are taken over: ') + n); return o
-    l = pools()
-    for k, p in enumerate(l): say('  %d) %s  %s %s%s' % (k + 1, p['name'], p['free'], t('frei', 'free'), t('  (Systempool, wird von studio-imager nicht mitgesichert)', '  (system pool, not backed up by studio-imager)') if p['system'] else ''))
-    x = ask(t('Pool für Fotos und Datenbank [1]: ', 'Pool for photos and database [1]: ')) or '1'
-    if not x.isdigit() or not 0 < int(x) <= len(l): raise Stop(t('keine gültige Auswahl', 'no valid choice'))
-    o['pool'] = l[int(x) - 1]['name']; f = folders()
+    o['pool'] = ask_pool(t('Pool für Fotos und Datenbank [1]: ', 'Pool for photos and database [1]: ')); f = folders()
     if f:
         for k, p in enumerate(f): say('  %d) %s' % (k + 1, p))
         x = ask(t('Vorhandener Fotoordner, nur lesend (Enter = keiner): ', 'Existing photo folder, read only (Enter = none): '))
@@ -389,13 +502,17 @@ def start_job(q):
         if q['media'] not in folders(): raise Stop(t('Ordner nicht gefunden.', 'Folder not found.'))
         c.append('--media=' + q['media'])
     if q.get('ai'): c.append('--ai')
+    w = {'install': t('wird installiert', 'is being installed'), 'remove': t('wird entfernt', 'is being removed'), 'update': t('wird aktualisiert', 'is being updated'), 'start': t('wird gestartet', 'is being started')}[act]
+    run_job(a['name'] + ' ' + w, i, a['name'], act, ['/usr/sbin/cs-addon'] + c)
+def admin():   # prefix for root rights
+    return [] if os.geteuid() == 0 else ['sudo', '-n'] if subprocess.run(['sudo', '-n', 'true'], capture_output=True).returncode == 0 else ['pkexec']
+def run_job(title, i, name, act, c):
     with LOCK:
         if JOB['running']: raise Stop(t('Es läuft schon eine Aufgabe.', 'A job is running already.'))
-        w = {'install': t('wird installiert', 'is being installed'), 'remove': t('wird entfernt', 'is being removed'), 'update': t('wird aktualisiert', 'is being updated'), 'start': t('wird gestartet', 'is being started')}[act]
-        JOB.update(title=a['name'] + ' ' + w, running=True, percent=-1, line='', log=[], error='', done=False, id=i, name=a['name'], action=act)
-    threading.Thread(target=job, args=([] if os.geteuid() == 0 else ['sudo', '-n'] if subprocess.run(['sudo', '-n', 'true'], capture_output=True).returncode == 0 else ['pkexec'], c), daemon=True).start()
+        JOB.update(title=title, running=True, percent=-1, line='', log=[], error='', done=False, id=i, name=name, action=act)
+    threading.Thread(target=job, args=(admin(), c), daemon=True).start()
 def job(pre, c):
-    p = subprocess.Popen(pre + ['/usr/sbin/cs-addon'] + c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, errors='replace', start_new_session=not pre or pre[0] != 'pkexec')
+    p = subprocess.Popen(pre + c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, errors='replace', start_new_session=not pre or pre[0] != 'pkexec')
     for l in p.stdout:
         l = l.strip(); m = re.match(r'(\d+)% ?(.*)', l)
         if m: JOB['percent'] = int(m.group(1)); JOB['line'] = m.group(2)
@@ -410,8 +527,8 @@ def open_app(i):
     subprocess.Popen(c, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
 def overview():
     n, m = immich(); sys_free = free_mb('/var/lib')
-    return dict(de=DE, live=live(), host=host(), free=size(sys_free), freeMB=sys_free, ram=ram_mb(), pools=pools(), folders=folders(), immich=n or '', groups=[dict(id=g, name=t(d, e), text=t(x, y)) for g, d, e, x, y in LEVELS],
-        addons=[dict(id=a['id'], name=a['name'], group=a['level'], use=a['use_de' if DE else 'use_en'], text=a['de' if DE else 'en'], load=size(a['load']), disk=size(a['disk']), port=a.get('port', 0), local=a.get('local', False), **state(a)) for a in CAT])
+    return dict(de=DE, live=live(), host=host(), free=size(sys_free), freeMB=sys_free, ram=ram_mb(), pools=pools(), folders=folders(), immich=n or '', portainer=marked('portainer')[0] or '', groups=[dict(id=g, name=t(d, e), text=t(x, y)) for g, d, e, x, y in LEVELS],
+        addons=[dict(id=a['id'], name=a['name'], group=a['level'], use=a['use_de' if DE else 'use_en'], text=a['de' if DE else 'en'], load=size(a['load']), disk=size(a['disk']), port=a.get('port', 0), local=a.get('local', False), scheme=a.get('scheme', 'http'), **state(a)) for a in CAT])
 def window(name='cs-addon', folder=D, gets={}, posts={}, w=1060, h=860):   # also used by cs-remote with its own page and actions
     if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')): raise Stop(t('kein Desktop, bitte: mediastudio-config', 'no desktop, please use: mediastudio-config'))
     key = secrets.token_hex(24); types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml'}
@@ -443,6 +560,7 @@ def window(name='cs-addon', folder=D, gets={}, posts={}, w=1060, h=860):   # als
     def newest():
         try:
             if os.path.exists(UNIT): KNOWN['immich'] = latest()[0]
+            if os.path.exists(PUNIT): KNOWN['portainer'] = portainer_latest()
             if os.path.exists('/usr/bin/sunshine'): KNOWN['sunshine'] = sunshine_latest()[0]
         except Exception: pass
     threading.Thread(target=newest, daemon=True).start(); threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -458,15 +576,19 @@ def main():
     elif c in (['sunshine', 'on'], ['sunshine', 'off']):
         if os.geteuid() == 0: raise Stop('as user')
         sunshine_switch(c[1] == 'on')
+    elif c in (['portainer', 'pw'], ['portainer', 'sync']) and os.geteuid() == 0:   # called by its services
+        if c[1] == 'pw': portainer_pw()
+        elif portainer_pw(True): time.sleep(2); run('systemctl', 'try-restart', 'cs-portainer')
     elif c == ['list']:
         for _, _, x in listing(): say(x)
     elif c and c[0] in ('install', 'remove', 'start', 'update') and (len(c) == 2 or c == ['update']):
         root(sys.argv[1:])
-        if len(c) == 1: [locked('update', a['id'], o) for a in CAT if a['id'] in ('immich', 'sunshine') and state(a)['installed']]   # packages come with the normal update
+        if len(c) == 1: [locked('update', a['id'], o) for a in CAT if a['id'] in DOCKER + ('sunshine',) and state(a)['installed']]   # packages come with the normal update
         elif c[0] == 'remove' and 'yes' not in o and not yes(addon(c[1])['name'] + ' ' + t('entfernen?', 'remove?')): return
         else: locked(c[0], c[1], o)
     else: print(__doc__); sys.exit(1)
 def start(f):
+    os.umask(0o022)
     try: f()
     except Stop as e: say(str(e)); sys.exit(1)
     except KeyboardInterrupt: sys.exit(1)

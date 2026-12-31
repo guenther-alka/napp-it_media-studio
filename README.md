@@ -31,8 +31,10 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 
 ## New in 0.4.0
 
-- **Add-ons:** new desktop icon (also `mediastudio-config`, item 19) that installs, updates and removes optional programs, sorted by the effort of the setup: Kdenlive, mpv, Audacity, darktable, digiKam (simple), DisplayCAL, Jellyfin, Sunshine (medium), Immich (complex)
+- **Add-ons:** new desktop icon (also `mediastudio-config`, item 19) that installs, updates and removes optional programs, sorted by the effort of the setup: Kdenlive, mpv, Audacity, darktable, digiKam (simple), DisplayCAL, Jellyfin, Sunshine (medium), Immich, Portainer (complex)
 - **Remote Access:** new desktop icon that shows cs-team, SMB server and web apps and switches cs-team, SSH, remote desktop (RDP, for example from a Windows laptop) and Sunshine (smooth video and sound for editing, with the app Moonlight) on and off and shows address, user and state. Everything is off by default, the first setup asks for SSH and remote desktop. In the live system the user gets a random password when remote access is switched on, the window shows it
+- **VM Launcher:** new desktop icon, a window for `cs-vm`: state, start, stop, restart, screen, autostart and import of VMs from a Proxmox replication, plus state and start of Portainer. New VMs are in `<pool>/media-studio/vms` if there is a file system media-studio
+- **Portainer** (Community Edition) as add-on for your own Docker services: user admin with the password of cs-team, HTTPS only, four templates, settings and volumes on the data pool in `media-studio/docker`. Docker starts only when this pool is there
 - A boot environment is made before every change. Jellyfin only reads the media folders. Immich keeps photos and database together on the data pool and is found again after a new installation
 
 ## New in 0.3.0
@@ -152,15 +154,15 @@ It copies the **running** system: programs, updates, settings and the OpenZFS mo
 
 ## Run a VM of a Proxmox server
 
-`mediastudio-config`, item 13, or `cs-vm`: starts full virtual machines (KVM/QEMU) of a Proxmox server from a napp-it replication. Not for containers (LXC).
+Desktop icon **VM Launcher**, `mediastudio-config`, item 13, or `cs-vm`: starts full virtual machines (KVM/QEMU) of a Proxmox server from a napp-it replication. Not for containers (LXC).
 
 1. On Proxmox: napp-it cs replication job, **recursive**, "Include regular folders" = `/etc/pve`, target is a pool of this computer. The same works with a pool moved here that has such snaps.
 2. `cs-vm setup` installs QEMU, UEFI, TPM and a viewer (about 40 MB).
 3. `cs-vm import`: choose the snap and the VM. The disks are clones of the snap (at once, nearly no space) or full copies. The replication goes on unchanged.
 4. `cs-vm start ID`: **test** (own NAT network, the original may run), **moved** (same MAC and IP, the original must be off) or **copied** (new MAC, new IP by DHCP; change a static IP inside the VM).
-5. `cs-vm stop ID`, `view ID`, `auto ID` (start with the computer), `destroy ID` (deletes only the imported copy).
+5. `cs-vm stop ID`, `restart ID`, `view ID`, `auto ID` (start with the computer), `destroy ID` (deletes only the imported copy).
 
-Passed-through cards are not taken over, ISO files have to be copied to `/<pool>/vm/iso`. Proxmox is a registered trademark of Proxmox Server Solutions GmbH, this project is not connected with them.
+Passed-through cards are not taken over, ISO files have to be copied to `/<pool>/media-studio/vms/iso` (or `/<pool>/vm/iso` without a file system media-studio). Proxmox is a registered trademark of Proxmox Server Solutions GmbH, this project is not connected with them.
 
 ## SMB shares and cs-team data
 
@@ -207,4 +209,4 @@ This project (scripts, `studio-imager`, `cs-status`, manual): BSD 2-Clause, see 
 
 **Source code:** the source packages of the Debian packages in the image are in the same release, `media-studio-<version>-sources-1.tar` and following, in exactly the versions of the image. `media-studio-<version>.packages.txt` lists every package with its source. Unpack one with `dpkg-source -x <package>.dsc`. Only the fonts Noto (license OFL) are left out, their source is on packages.debian.org.
 
-Debian packages: their own licenses. OpenZFS: CDDL. ArtCraft apps: MIT or Apache-2.0, unchanged original packages, names and logos belong to ArtCraft. Ollama: MIT (loaded on request, not part of the image). Goose: Apache-2.0, unchanged original package. Qwen 3.5: Apache-2.0. Add-ons are not part of the image, they are loaded from Debian, repo.jellyfin.org (key checked) and ghcr.io (Immich, AGPL-3.0). Firmware: non-free, may be passed on unchanged.
+Debian packages: their own licenses. OpenZFS: CDDL. ArtCraft apps: MIT or Apache-2.0, unchanged original packages, names and logos belong to ArtCraft. Ollama: MIT (loaded on request, not part of the image). Goose: Apache-2.0, unchanged original package. Qwen 3.5: Apache-2.0. Add-ons are not part of the image, they are loaded from Debian, repo.jellyfin.org (key checked) and ghcr.io (Immich, AGPL-3.0) and Docker Hub (Portainer CE, zlib). Firmware: non-free, may be passed on unchanged.
