@@ -228,7 +228,7 @@ a(('table', [('', 'Linux-Apps', 'Web-Apps'),
  ('Laden', 'Ersteinrichtung oder ArtCraft Launcher', 'Ersteinrichtung oder ArtCraft Launcher'),
  ('Benutzen', 'am Gerät, mit voller Leistung der Grafikkarte', 'im Browser, auch von anderen Rechnern, und in cs-team'),
  ('Wofür', 'Videoschnitt, Effekte und Fotos, große Projekte', 'gemeinsame Dokumente, schnelle Änderungen')], [2.6, 7.2, 7.2]))
-a(('p', 'Als Web-Apps lädt die Ersteinrichtung WordCraft, GridCraft, DeckCraft, PDFCraft, DesignCraft, PhotoCraft, FilmCraft, EffectCraft und SoundCraft geladen. Das Symbol <b>Add-ons & Updates</b> aktualisiert alle Apps zusammen mit dem System. Für die Web-Apps geht das auch in napp-it cs unter About > Webcraft Downloads.'))
+a(('p', 'Als Web-Apps lädt die Ersteinrichtung WordCraft, GridCraft, DeckCraft, PDFCraft, DesignCraft, PhotoCraft, FilmCraft, EffectCraft und SoundCraft. Das Symbol <b>Add-ons & Updates</b> aktualisiert alle Apps zusammen mit dem System. Für die Web-Apps geht das auch in napp-it cs unter About > Webcraft Downloads.'))
 a(('img', 'filmcraft', 'FilmCraft mit dem Beispielprojekt, hier in einer VM ohne Grafikkarte'))
 a(('note', 'FilmCraft ist noch in einem frühen Entwicklungsstand. Vor dem Einsatz in wichtigen Projekten gründlich testen und die Projekte mit ZFS-Snapshots absichern.'))
 a(('img', 'wordcraft', 'WordCraft als Web-App in cs-team'))
