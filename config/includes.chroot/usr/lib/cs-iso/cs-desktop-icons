@@ -6,8 +6,8 @@ import json, os, subprocess, sys, time
 import yaml
 LAYOUT = 1
 GROUPS = [['napp-it', 'cs-team', 'artcraft', 'cs-status', 'cs-team-login'],   # first: what is used every day (cs-team-login only until the password is set)
-          ['readme', 'mediastudio-config', 'goose-config', 'goose', 'studio-imager'],   # setup and assistant
-          ['cs-remote', 'cs-vms', 'cs-addon'],                                 # more
+          ['readme', 'mediastudio-config', 'goose-config', 'studio-imager'],   # setup
+          ['goose', 'cs-remote', 'cs-vms', 'cs-addon'],                        # assistant, remote access, more
           ['HOME', '/', 'trash:///', 'console']]                               # computer
 H = os.path.expanduser('~'); F = H + '/.config/xfce4/desktop/icons.screen0.yaml'; M = H + '/.local/share/cs-iso/iconlayout.json'
 def run(*c): return subprocess.run(c, capture_output=True, text=True).stdout.strip()

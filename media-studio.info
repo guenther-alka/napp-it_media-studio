@@ -72,8 +72,8 @@ A2. FIXED DECISIONS (media-studio)
 - napp-it cs comes from napp-it.org, cs-team and the cs tools from their GitHub releases, checked with SHA256.
 - ArtCraft: own launcher cs-artcraft (decision 2027-01-01): tabs installed | available, choice apps | web apps | fonts, one desktop icon instead of one per app. Apps are unchanged original packages, loaded
   later. The original launcher package stays in the image, hidden in the menu. Icons of the apps are taken from their sources during the build. List of the apps: APPS in cs-artcraft, MEDIA and MORE in cs-craft, APPS in cs-update: change all three.
-- Desktop icons (Gea 2027-01-01): fixed groups, one column each, set by cs-desktop-icons once per monitor: napp-it cs, cs-team, ArtCraft, Status | Read me, Settings, goose-config, Goose, studio-imager |
-  Remote, VM Launcher, Add-ons | Home, File System, Trash, Console. New icon: GROUPS and LAYOUT + 1. Short names for the desktop only: usr/share/cs-iso/desk.
+- Desktop icons (Gea 2027-01-01): fixed groups, one column each, set by cs-desktop-icons once per monitor: napp-it cs, cs-team, ArtCraft, Status | Read me, Settings, goose-config, studio-imager |
+  Goose, Remote, VM Launcher, Add-ons | Home, File System, Trash, Console. New icon: GROUPS and LAYOUT + 1. Short names for the desktop only: usr/share/cs-iso/desk.
 - Boot menu of the image: GRUB for UEFI and BIOS (since 0.5, before isolinux for BIOS). If a media-studio is installed on a disk (file /EFI/ZBM/VMLINUZ.EFI), "Start the installed system"
   is the first entry and starts after 15 s. Else English (default), English basic graphics, German.
 - All desktop icons have English names in every language (Home, File System, Trash, Console, Login data, Read me ...).
