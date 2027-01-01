@@ -96,7 +96,7 @@ A2. FIXED DECISIONS (media-studio)
   ConditionPathIsMountPoint for the volumes; never on docker.socket (ordering cycle at boot). Whoever is signed in to Portainer is like root.
   Templates: usr/share/cs-iso/addons/templates.json. Removing Portainer keeps the services of the user running.
 - SCOPE (proposal of 2027-01-01, Gea: "do the open points on your own"; may be changed by him at any time):
-  0.5 = cs-team 0.91.0, add-ons (order by purpose, OBS, HandBrake, KeePassXC, Simple Scan, Remmina, Thunderbird, MailCraft test only, Moonlight), firewall with addresses, alerts in cs-status, laptop (screen lock, power saving), VPN.
+  0.5 = cs-team 0.92.0, add-ons (order by purpose, OBS, HandBrake, KeePassXC, Simple Scan, Remmina, Thunderbird, MailCraft test only, Moonlight), firewall with addresses, alerts in cs-status, laptop (screen lock, power saving), VPN.
   0.6 = NFS and Proxmox (VM Launcher with the local Proxmox VM, storage for other servers, cluster with failover by hand). After that: virus scanner, encryption.
 - NFS MEASURED 2027-01-01 (Proxmox host = server with the Optane 900P 480 GB, VM 116 = client, Chelsio T6225 25G over a DAC cable, MTU 9000, NFS 4.2). CPU = share of the 8 threads of the i7-6700:
   | test | Optane local | NFS TCP | NFS RDMA |
@@ -124,12 +124,12 @@ A2. FIXED DECISIONS (media-studio)
   - cs-status asks /proc/net/tcp whether a service listens, no connections (each was an error line in team.log).
   - Save/restore of the settings (item 14) tested with VPN, firewall and alerts.
   - zfs.progress = percent and seconds left while OpenZFS is built (studio-imager, cs-welcome, mediastudio-config).
-  - cs-team 0.91.0, napp-it cs 27.01.01.15, udev rule 90-cs-chelsio.rules.
+  - cs-team 0.92.0, napp-it cs 27.01.01.15, udev rule 90-cs-chelsio.rules.
   - ADD-ONS: field group = purpose (order of the window), level only named at the entry, mark "test" (MailCraft), repo/asset = package of a GitHub release, checked with its SHA256. NOT LibreOffice, GIMP, Blender: the ArtCraft apps are meant for that. No Wine.
     Names of Debian packages have to be checked for every new add-on (apt-cache policy on Debian 13): in 0.4.0 Kdenlive and digiKam could not be installed, qttranslations6-l10n does not exist (right: qt6-translations-l10n).
     Sunshine and Moonlight are ONE add-on. Moonlight = AppImage unpacked to /opt/cs-moonlight, no FUSE needed. Sunshine stays off after the installation. An update never adds Moonlight to a Sunshine of 0.4.
   - FIREWALL: states on, addr, local, off; the list "block" of 0.4 is taken over as off. Only IPv4 entered = closed for IPv6. Warning if somebody who is connected now would be cut off (cs-firewall cut). SMB restricted = SMB Direct off in cs-team,
-    until cs-team checks the address of a client itself (planned for 0.92).
+    until cs-team checks the address of a client itself (planned, after 0.92).
   - ALERTS: cs-status watches and hands subject and text to cs-team ("cs-team alert"); cs-team mails all global admins and writes into the chat of the admin group. No addresses and no mail password in cs-status. Red only (yellow on request), after 2 minutes,
     once per problem, all-clear when solved. Overdue = twice the interval of the job plus one hour, not before the computer has been on that long. cs-team down: cs-send with the mail settings of an active report job of napp-it cs, else sent later.
     Settings /etc/cs-status.json (only an admin), state /var/lib/cs-status/alerts.json. The web page on port 9010 stays read only, the dialog exists only in the window. Later, in cs-team itself: many wrong sign-ins, many changed files in minutes (ransomware).
@@ -151,12 +151,12 @@ A2. FIXED DECISIONS (media-studio)
   - "Test" = start of a clone of the snapshot (default). Before "take over" ask Proxmox over the agent whether the VM runs: the rename does not stop a running VM, its files stay open over NFS. No answer of a running Proxmox = only "test".
     Autostart in Proxmox when it comes back is the reason for the rename. Disks on another storage: shown without start, with the reason. "Earlier state" per VM: only its files from .zfs/snapshot.
   - cs-vm has to learn disks as files (raw, qcow2) and containers in a raw image. VMs that were taken over with 0.4 must keep running after the update; way into Proxmox: qemu-img convert zvol > raw and the config.
-  - Card "Proxmox VE" in VM Launcher: Open (web GUI, port 8006), Terminal, start/stop, update with a snapshot of its system zvol before (back with one click; /etc/pve goes back too, so the copy in the pool is needed).
+  - Button "Install Proxmox" (Gea 2027-01-01): loads the official ISO, makes the VM, opens the installer; how much can be automatic has to be tested. (web GUI, port 8006), Terminal, start/stop, update with a snapshot of its system zvol before (back with one click; /etc/pve goes back too, so the copy in the pool is needed).
     cs-vm cannot create a VM from an ISO yet; cpu host with nested virtualization; bridge vmbr0 if its VMs shall reach the LAN. No xrdp inside Proxmox.
   - Values of sharenfs: Proxmox rw=@IP,no_root_squash,no_subtree_check,crossmnt | guest rw=@NET,all_squash,anonuid=..,anongid=..,no_subtree_check,crossmnt | read only ro=@NET,no_subtree_check,crossmnt | off. Suggestions, any value of the
     user counts. No property cs:nfsmode (two truths). Inherited by children, so never on the whole pool. Replication target: sharenfs off.
   - RDMA bypasses the firewall. NFS: sharenfs checks the address itself, RDMA on with "on" and "addresses" only; warning if sharenfs has no address. SMB Direct: cs-team has to check the client address when a connection is made
-    (new, after 0.91.0); until then SMB Direct is off with "addresses", "local" and "off".
+    (new, after 0.92.0); until then SMB Direct is off with "addresses", "local" and "off".
   - NFS starts with "local", also with the firewall off (nfs.conf host=). Warning before a restart or update while NFS clients are connected.
   - NO NEW DAEMON (agreed with Gea 2026-12-31 22:25): cs-status watches (it stays read only: ProtectSystem=strict), systemd timers act (one small script each, own log and time limit), jobs of the user are napp-it cs jobs.
     New in cs-status: "background tasks" = timers and napp-it cs jobs with last run, result and a warning after an error. New timer: copy of /etc/pve of the local Proxmox VM every minute, only while this VM runs.
