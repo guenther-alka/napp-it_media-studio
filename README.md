@@ -14,7 +14,7 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 
 - **Boot:** starts from USB stick, disk or M.2 with a ZFS boot menu (boot environments)
 - **studio-imager:** makes boot sticks, boot disks or boot images from the running system (based on ZFS snapshots)
-- **ArtCraft media apps:** launch platform for the Linux apps and the browser based web apps
+- **ArtCraft apps:** launcher for the Linux apps, the browser based web apps and free fonts
 - **Team cloud:** multi-user text, calc, calendar, chat and ticket system
 - **SMB Direct server** for RDMA network cards (25 to 100G)
   - optimized for video editing, also on a Mac without RDMA
@@ -28,6 +28,14 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 
 - Debian, OpenZFS, SMB server and cs-team: open source, free to use
 - napp-it cs web GUI: free for a single server, also for commercial use. For noncommercial home use also free for a cluster of up to three servers
+
+## New in 0.5.1
+
+- **ArtCraft Launcher:** one desktop icon for all ArtCraft apps instead of three. It shows what is installed and what is available: 18 apps for Linux, 17 of them also as web apps for the browser (the same ones as in cs-team), and more than 4000 free fonts for your user. WordCraft, GridCraft and PDFCraft are now loaded by the first setup too
+- **Desktop:** the icons are in fixed groups and keep their places. Short names: *Settings* is `mediastudio-config`, *Remote* is Remote Access, *Add-ons* is Add-ons & Updates
+- **Login:** the user is already selected, only the password is asked
+- **Fixed:** no keyboard and mouse after the start if a PS/2 mouse or touchpad was moved in the boot menu (seen in VMware). Installed systems get it with the update. If you are locked out: restart and do not touch the mouse until the login window is there
+- **Fixed:** the live system asked for a password after a pause or a closed lid, and it set the clock of the computer to UTC, so that Windows was wrong by some hours afterwards
 
 ## New in 0.5.0
 
@@ -79,7 +87,7 @@ As always, keep a separate backup of important data.
 
 - **Desktop:** XFCE, Firefox, VLC, ffmpeg, Midnight Commander
 - **Printing:** CUPS. Network printers (AirPrint, IPP) and most USB printers are found without a driver; `mediastudio-config`, item 17, sets up a printer and loads additional drivers for older ones. Nothing is shared in the network
-- **ArtCraft apps:** FilmCraft (video editor), EffectCraft (motion graphics) and PhotoCraft (photos) as icons on the desktop, loaded from the internet at the first start or with the first click. The ArtCraft Launcher loads all other apps. WordCraft, GridCraft, DeckCraft, PdfCraft, DesignCraft, PhotoCraft, FilmCraft, EffectCraft and SoundCraft are loaded as web versions for the browser and cs-team
+- **ArtCraft apps:** the ArtCraft Launcher on the desktop loads, opens and removes them. The first setup loads WordCraft (texts), GridCraft (spreadsheets), PDFCraft, FilmCraft (video editor), EffectCraft (motion graphics) and PhotoCraft (photos). WordCraft, GridCraft, DeckCraft, PdfCraft, DesignCraft, PhotoCraft, FilmCraft, EffectCraft and SoundCraft are loaded as web versions for the browser and cs-team, the launcher has more of them
 - **napp-it cs tools:** cs-sync, cs-stream, cs-send, cs-freeze4snap, cs-sleeper, cs-console, cs-s3gateway and cs-aihelp (AI Helpdesk) are included, cs-imageindex is loaded with the web apps
 - **NVIDIA cards:** the free driver works at once. If `mediastudio-config` finds an NVIDIA card while loading the programs, it offers the NVIDIA driver from Debian (150 MB, Secure Boot off, not yet tested on real hardware)
 - **studio-imager:** icon on the desktop. Installs the running system, makes a backup or a master of it, on a disk, a stick or as an image file. Writes images to several USB sticks at once and checks them. Also a single program for any Linux and for Windows
@@ -100,7 +108,7 @@ As always, keep a separate backup of important data.
 
 ## Versions
 
-The present version is `0.5.0` (release candidate), the one before was `0.4.0`. The number is in the file name, the boot menu and at the top of `mediastudio-config`. For a build it is in the file `VERSION`, the GitHub release gets the tag `v` + number.
+The present version is `0.5.1` (release candidate), the one before was `0.5.0`. The number is in the file name, the boot menu and at the top of `mediastudio-config`. For a build it is in the file `VERSION`, the GitHub release gets the tag `v` + number.
 
 ## Please note: answers of the local AI are often wrong
 
@@ -144,10 +152,10 @@ Keep the boot stick: it is always clean and starts every PC in an emergency, for
    In the live system `admin` is only the login of the web pages of napp-it cs and cs-team. Its password is random and new at every start, see "Login data" on the desktop, in a console `sudo cat /var/lib/cs-iso/cs-team-login.txt`.
 
 3. **Install** in the first window. Choose a disk, an SSD or a second stick (16 GB or more, 32 GB recommended, a USB SSD is best; two disks make a mirror) and enter a user and a password. This takes 1 to 3 minutes. **All data on the target are lost.**
-4. **Click "Restart now"** and remove the boot stick as soon as the screen turns black (a CD is ejected). If it stays plugged in, the boot menu starts the installed system by itself. Now the first setup asks for time zone, passwords and SSH and loads the programs, Enter is enough: FilmCraft, EffectCraft, PhotoCraft, the web apps and the local AI, about 6.5 GB.
+4. **Click "Restart now"** and remove the boot stick as soon as the screen turns black (a CD is ejected). If it stays plugged in, the boot menu starts the installed system by itself. Now the first setup asks for time zone, passwords and SSH and loads the programs, Enter is enough: six ArtCraft apps for office and media, the web apps and the local AI, about 7.5 GB.
 5. **Recommended: enter a large cloud model** with your own API key (`goose-config`, item 2) and let the AI help with special setup steps, for example pools, shares, network, RDMA, VMs or replication.
 
-User `admin` with the password of the installation: desktop, SSH, napp-it cs, cs-team and Portainer. Change it with `mediastudio-config`, item 8, then it is valid everywhere. If none was set, the random start password is on the desktop in "Login data". The live user is `user`, password `live`; for remote access it gets a random password (desktop icon "Remote Access").
+User `admin` with the password of the installation: desktop, SSH, napp-it cs, cs-team and Portainer. Change it with `mediastudio-config`, item 8, then it is valid everywhere. If none was set, the random start password is on the desktop in "Login data". The live user is `user`, password `live`; for remote access it gets a random password (desktop icon "Remote").
 
 ## studio-imager: install, backup, master
 
@@ -219,7 +227,7 @@ After about 15 minutes `/root/iso-out` has `media-studio-<version>.iso`, `studio
 
 The manual is made with `manual/build_manual.py de out.pdf` (or `en`); it needs Python with reportlab and the DejaVu fonts (Debian package fonts-dejavu) in `manual/fonts`.
 
-`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.5.0`), cs-update compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
+`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.5.1`), cs-update compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
 
 ## Licenses
 

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ArtCraft
+Comment=Office and media apps, as Linux app or in the browser
+Comment[de]=Büro- und Medien-Apps, als Linux-App oder im Browser
+Exec=/usr/sbin/cs-artcraft
+Icon=/usr/share/cs-iso/icons/artcraft.svg
+Terminal=false
+Categories=Office;AudioVideo;Graphics;
+StartupWMClass=cs-artcraft

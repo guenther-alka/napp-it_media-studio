@@ -5,11 +5,12 @@ Two boot media: BOOT STICK = live system from media-studio-<version>.iso, for in
  ZFS BOOT DISK or second stick = normal use, saves everything, boot menu with boot environments, UEFI and BIOS.
 Start: write the .iso to a stick (studio-imager, balenaEtcher, Rufus in DD mode; 4 GB or more), Secure Boot off, start, choose
  "Install", target disk or second stick (16 GB or more, USB SSD is best), user and password; "Restart now", remove the boot stick, start
- from the new disk. First setup there: passwords; Enter loads FilmCraft, EffectCraft, PhotoCraft, web apps and the local AI.
+ from the new disk. First setup there: passwords; Enter loads WordCraft, GridCraft, PDFCraft, FilmCraft, EffectCraft, PhotoCraft, web apps and the local AI.
 studio-imager (desktop icon, terminal: studio-imager --text): copies the RUNNING system to a disk, mirror (2 disks), stick or image
  file .img.gz as installation, backup (everything stays) or master (no passwords, users, data; for more computers of the same
  house). Smaller target possible if the data fit. Option copies=2. Also writes images to several sticks at once (Linux, Windows).
-Settings: desktop icon "mediastudio config" (sudo mediastudio-config): 1 root password, 2 remote access (SSH, RDP, Sunshine), firewall and VPN, 3 network, 5 import pool,
+ArtCraft Launcher (desktop icon ArtCraft = cs-artcraft): installed | available, apps for Linux, web apps (the same as in cs-team), free fonts of the user. Terminal: cs-artcraft install|remove app|web NAME
+Settings: desktop icon "Settings" (sudo mediastudio-config): 1 root password, 2 remote access (SSH, RDP, Sunshine), firewall and VPN, 3 network, 5 import pool,
  6 SMB share, 7 RDMA, 8 admin password, 9 studio-imager, 10 add-ons, programs, updates, 11 local AI model, 12 boot environments,
  13 virtual machines and LXC containers from Proxmox, 14 save/take over settings, 15 autostart napp-it cs and cs-team,
   16 connect SMB shares of other servers (SMB Direct client), 17 printers.
@@ -17,7 +18,7 @@ Add-ons & Updates (desktop icon, terminal: cs-addon list|install|remove NAME, cs
  OBS Studio, HandBrake, mpv, Audacity | Photo = darktable, digiKam, DisplayCAL | Office = Thunderbird, Simple Scan, KeePassXC, MailCraft (test only) | Remote = Sunshine + Moonlight, Remmina | Server =
  Jellyfin (port 8096, reads media folders only), Portainer (own Docker services, port 9443), Immich (port 2283, Docker, photos + database in POOL/media-studio/docker/immich, back up with
   napp-it snapshots and replication, NOT in the studio-imager backup). Open the servers at once and create the account.
-Remote access (desktop icon "Remote Access" = cs-remote, terminal: mediastudio-config item 2). The window also shows cs-team, SMB server and open SMB
+Remote access (desktop icon "Remote" = cs-remote, terminal: mediastudio-config item 2). The window also shows cs-team, SMB server and open SMB
  connections and stops or starts cs-team with SMB (also at boot, as item 15). SSH, RDP and Sunshine are off by default:
  SSH port 22 | remote desktop RDP port 3389 (xrdp, a desktop of its own; Windows: Remote Desktop Connection) for administration |
  Sunshine (add-on, ports 47984-48010, app Moonlight on the laptop) = same screen as video with sound, for editing; a new device is admitted with a PIN in the window.
@@ -44,7 +45,7 @@ Problems: black screen = boot menu "basic graphics" | OpenZFS missing = Secure B
 Never: overwrite a disk without checking size, model, serial number; run commands of an AI unchecked; zpool upgrade on rpool.
 More: Part A = project rules, Part B = details for users. Manuals: napp-it_media-studio_en.pdf and _de.pdf (desktop icon).
 
-Status: 2027-01-01, version 0.5.0 (release candidate, not published yet). Published: 0.4.0. Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
+Status: 2027-01-01, version 0.5.1 (release candidate, not published yet). Published: 0.5.0. Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
 Sources: C:\opt\media-studio-src   Work status: newest C:\opt\last_*.info
 The AI Helpdesk gives a model only about 30 lines from the first hit: keep the short answers above at the top and current.
 
@@ -69,7 +70,10 @@ A2. FIXED DECISIONS (media-studio)
 - Master images are only for in-house use of the user.
 - The OpenZFS module is NOT shipped as a finished file (license question GPL/CDDL), it is built at the first start.
 - napp-it cs comes from napp-it.org, cs-team and the cs tools from their GitHub releases, checked with SHA256.
-- ArtCraft: only the launcher is in the image, unchanged original packages. Apps and web apps are loaded later.
+- ArtCraft: own launcher cs-artcraft (decision 2027-01-01): tabs installed | available, choice apps | web apps | fonts, one desktop icon instead of one per app. Apps are unchanged original packages, loaded
+  later. The original launcher package stays in the image, hidden in the menu. Icons of the apps are taken from their sources during the build. List of the apps: APPS in cs-artcraft, MEDIA and MORE in cs-craft, APPS in cs-update: change all three.
+- Desktop icons (Gea 2027-01-01): fixed groups, one column each, set by cs-desktop-icons once per monitor: napp-it cs, cs-team, ArtCraft, Status | Read me, Settings, goose-config, Goose, studio-imager |
+  Remote, VM Launcher, Add-ons | Home, File System, Trash, Console. New icon: GROUPS and LAYOUT + 1. Short names for the desktop only: usr/share/cs-iso/desk.
 - Boot menu of the image: GRUB for UEFI and BIOS (since 0.5, before isolinux for BIOS). If a media-studio is installed on a disk (file /EFI/ZBM/VMLINUZ.EFI), "Start the installed system"
   is the first entry and starts after 15 s. Else English (default), English basic graphics, German.
 - All desktop icons have English names in every language (Home, File System, Trash, Console, Login data, Read me ...).
@@ -155,7 +159,8 @@ A2. FIXED DECISIONS (media-studio)
     Cause: cs-laptop only ended xfce4-screensaver, D-Bus started it again with its default = lock. Corrected in cs-laptop (settings off too, kind live | desk | laptop), tested in a VM with suspend. In the image from 0.5.1.
     Login window of the installed system: admin (later the last user) is selected, only the password is asked, others with the last entry of the list (usr/share/lightdm/lightdm.conf.d/50-cs-users.conf, also in the update package). From 0.5.1.
     No keyboard and mouse at the login (VMware VM of Gea, 2027-01-01, kernel: "i8042: No controller found"): ZFSBootMenu left the PS/2 mouse switched on, mouse movements during its start of Debian filled the controller (3616 bytes read out).
-    Fix: i8042.noaux in the command line of ZFSBootMenu (cs-install). By hand with BIOS: add it in /boot/efi/grub/grub.cfg. OPEN for 0.5.1: installed systems get it with the update (BIOS grub.cfg, UEFI .cmdline of VMLINUZ.EFI and BOOTX64.EFI, both disks of a mirror).
+    Fix: i8042.noaux in the command line of ZFSBootMenu (cs-install). By hand with BIOS: add it in /boot/efi/grub/grub.cfg. Installed systems get it with the update to 0.5.1: cs-bootfix (BIOS grub.cfg, UEFI .cmdline of VMLINUZ.EFI and BOOTX64.EFI, both disks of a mirror).
+    Clock: the live system wrote UTC into the clock of the computer (timesyncd), Windows was wrong by its time zone afterwards. Fix: /etc/adjtime LOCAL in the live system, then timesyncd never writes it; cs-install sets UTC.
   PROPOSALS:
   - File system POOL/media-studio/proxmox: disks as raw files (images/ID/), containers as raw images, copy of the configs of /etc/pve (VMs, containers, storage.cfg, never priv): one snapshot has disks and configs.
   - media-studio is the host: every minute it reads the configs over the QEMU guest agent, one direction only; nothing but the agent is installed in Proxmox (SSH key as reserve).
@@ -279,7 +284,7 @@ B1. USUAL WAY (media-studio; Ablauf, Erste Schritte, Installieren)
 5. Recommended: a backup with studio-imager on a stick or as an image file, and again after larger changes.
 6. Recommended: enter a large LLM with an API key (goose-config 2) and let the AI help with special setup steps.
 
-B2. MENU mediastudio-config (media-studio; Einstellungen, desktop icon "mediastudio config", as root)
+B2. MENU mediastudio-config (media-studio; Einstellungen, desktop icon "Settings", as root)
 1 root password, 2 remote access (SSH, RDP, Sunshine) and firewall, 3 network, 4 name/language/keyboard/time, 5 import ZFS pool, 6 create SMB share, 7 check RDMA,
 8 admin password and cs-team data on a pool, 9 studio-imager (install, backup, master, images), 10 add-ons, programs, updates,
 11 local AI (Ollama), 12 boot environments, 13 virtual machines and LXC containers, 14 save/take over settings, 15 autostart of
@@ -376,6 +381,7 @@ B9. PORTS, LOGIN AND FILES (media-studio)
 
 B10. PROBLEMS AND ANSWERS (media-studio; Fehler, Hilfe)
 Q: No picture or black screen at the start?     A: Boot menu, entry "English, basic graphics".
+Q: Keyboard and mouse dead at the login window? A: Up to 0.5.0, if the mouse was moved during the start: restart, do not touch the mouse, then update (from 0.5.1 fixed).
 Q: OpenZFS does not work after the start?       A: Secure Boot off, or: sudo mokutil --import /var/lib/dkms/mok.pub
    and restart. The first build takes 2 to 5 minutes, see /var/log/cs-zfs-setup.log.
 Q: All settings are gone after a restart?       A: Started from the boot stick, it saves nothing. Install first. Light desktop "media-studio live" = live system.

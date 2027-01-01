@@ -2,7 +2,7 @@
 # English version of content_de.py: same blocks in the same order, change both together (see content_de.py for the block types)
 L = 'en'
 TITLE = 'napp-it media-studio'
-SUBTITLE = 'Manual v. 0.5.0'
+SUBTITLE = 'Manual v. 0.5.1'
 TAGLINE = 'AI managed Debian on USB with ZFS Web-GUI, SMB Direct with Windows-alike ACL, server-side copy, snaps as previous versions, LDAP Server, Team Cloud, ArtCraft Apps and Proxmox VM Launcher'
 VERSION = 'Version @VERSION@ - as of 1 January 2027'
 TOC = 'Contents'
@@ -55,9 +55,9 @@ a(('table', [('Part', 'Version', 'Purpose'),
  ('napp-it cs', 'rc 27.01.01.15', 'web GUI for pools, filesystems, snapshots and jobs'),
  ('cs-team', '0.92.0', 'SMB server with SMB Direct, LDAP server, team cloud'),
  ('cs tools', '', 'cs-sync, cs-stream, cs-send, cs-freeze4snap, cs-sleeper, cs-console, cs-s3gateway, cs-imageindex and cs-aihelp (AI Helpdesk) for napp-it cs'),
- ('Media apps', '', 'FilmCraft, EffectCraft and PhotoCraft as icons on the desktop, loaded at the first start'),
+ ('ArtCraft apps', '', 'WordCraft, GridCraft, PDFCraft, FilmCraft, EffectCraft and PhotoCraft, loaded at the first start'),
  ('Add-ons & Updates', '', 'loads the ArtCraft apps, local AI, Kdenlive, OBS, Thunderbird, darktable, Jellyfin, Immich and others, all updates in one place (5.12)'),
- ('ArtCraft Launcher', '0.21.3', 'loads all other ArtCraft apps from the internet'),
+ ('ArtCraft Launcher', '', 'all ArtCraft apps for Linux and for the browser, and free fonts (5.5)'),
  ('ArtCraft web apps', '', 'WordCraft, GridCraft, DeckCraft, PDFCraft, DesignCraft, PhotoCraft, FilmCraft, EffectCraft and SoundCraft in the browser, served by the cs-team web server that is optimized for them'),
  ('Tools', '', 'Firefox, VLC, ffmpeg, Midnight Commander, smartmontools, SSH server, remote desktop (xrdp), RDMA tools'),
  ('cs-vm', '', 'starts VMs and LXC containers from a Proxmox replication (QEMU and LXC are loaded when needed)'),
@@ -69,7 +69,7 @@ a(('h2', '1.5 Recommended way'))
 a(('table', [('Step', 'What', 'Where'),
  ('1', '<b>Create the boot stick</b> and start from it', 'chapter 3'),
  ('2', '<b>Install</b> to a disk, an SSD or a second stick. Then remove the boot stick and start from the new disk', '4.1'),
- ('3', '<b>First setup</b>: time zone, passwords, then <b>load the programs</b>, Enter is enough: FilmCraft, EffectCraft, PhotoCraft, the web apps and the local AI', '4.2'),
+ ('3', '<b>First setup</b>: time zone, passwords, then <b>load the programs</b>, Enter is enough: six ArtCraft apps for office and media, the web apps and the local AI', '4.2'),
  ('4', '<b>Recommended: large language model</b>: enter it with your own API key in goose-config and leave special setup steps to the AI, for example pools, shares, network, RDMA, VMs or replication', '5.6'),
  ('5', '<b>Backup</b> of the finished system with studio-imager to a stick or into an image file', 'chapter 7')], [1.6, 12.4, 3]))
 a(('p', 'Keep the boot stick afterwards: it starts every PC in an emergency.'))
@@ -85,7 +85,7 @@ a(('table', [('Part', 'On the machine', 'From other computers', 'Sign in'),
  ('Status page', 'http://localhost:9010/', 'no', 'none'),
  ('SMB shares', '', '\\\\media-studio\\share', 'guest or cs-team users'),
  ('Desktop', 'starts by itself', '', 'admin; in the live system user, password live'),
- ('mediastudio-config', 'icon on the desktop', 'over SSH or remote desktop, if switched on', 'root')], [3.6, 4.2, 4.7, 4.5]))
+ ('mediastudio-config', 'icon <b>Settings</b> on the desktop', 'over SSH or remote desktop, if switched on', 'root')], [3.6, 4.2, 4.7, 4.5]))
 a(('h2', '2.2 Two kinds of boot media'))
 a(('table', [('', 'Boot stick (live)', 'ZFS boot disk or stick'),
  ('For', 'installation, trying out, emergency', 'every day'),
@@ -160,7 +160,7 @@ a(('ul', ['<b>Store everything twice (copies=2):</b> option for single disks and
 a(('note', '<b>Use good disks and sticks.</b> The installed system writes more than the boot stick. For an external drive, an M.2 enclosure with SSD is the first choice (3.1).'))
 a(('h2', '4.2 The first setup'))
 a(('p', 'At the first start from the new disk mediastudio-config opens and asks some questions. The passwords can be skipped with Enter and set later. SSH, remote desktop and Sunshine are off until you switch them on with the icon <b>Remote Access</b> (6.4).'))
-a(('ol', ['<b>Time zone</b>: a city is enough, for example London. With the German entry of the boot menu Europe/Berlin is already set, otherwise UTC.', '<b>root password</b>: for SSH as root and the emergency console. For normal use admin is enough.', '<b>admin password</b>: only asked if it was not set at the installation, for example after the start from a master.', '<b>Load programs</b>: Enter loads everything, that is FilmCraft, EffectCraft, PhotoCraft, nine web apps, cs-imageindex and the local AI. With 2 you get everything without AI (0.8 GB), with 3 nothing. With an NVIDIA card its driver is offered too. Then follows the question about the local model, Enter takes the right one (5.6). From then on everything runs without further questions. It needs internet. You can do it later with the icon <b>Add-ons & Updates</b> (5.12).']))
+a(('ol', ['<b>Time zone</b>: a city is enough, for example London. With the German entry of the boot menu Europe/Berlin is already set, otherwise UTC.', '<b>root password</b>: for SSH as root and the emergency console. For normal use admin is enough.', '<b>admin password</b>: only asked if it was not set at the installation, for example after the start from a master.', '<b>Load programs</b>: Enter loads everything, that is WordCraft, GridCraft, PDFCraft, FilmCraft, EffectCraft, PhotoCraft, nine web apps, cs-imageindex and the local AI. With 2 you get everything without AI (1.2 GB), with 3 nothing. With an NVIDIA card its driver is offered too. Then follows the question about the local model, Enter takes the right one (5.6). From then on everything runs without further questions. It needs internet. You can do it later with the icon <b>Add-ons & Updates</b> (5.12).']))
 a(('img', 'setup', 'The questions at the first start'))
 a(('p', '<b>Who is who?</b>'))
 a(('table', [('Account', 'What for', 'Password'), ('<b>admin</b>', 'normal use: desktop, SSH, remote desktop, napp-it cs, cs-team, SMB, Portainer', 'one password for everything, change it with mediastudio-config, item 8'), ('<b>root</b>', 'SSH as root, for example for WinSCP, and the emergency console', 'mediastudio-config, item 1'), ('<b>all others</b>', 'users in cs-team, also over LDAP: shares, files, web apps. No sign-in at the desktop', 'in cs-team')], [3, 8.6, 5.4]))
@@ -169,12 +169,13 @@ a(('table', [('Access', 'Account'), ('Browser: napp-it cs, cs-team, Portainer', 
 a(('note', '<b>Change the password of admin only with mediastudio-config, item 8.</b> Then it is valid everywhere. If you change it in napp-it cs, in cs-team, in Portainer or with passwd, you change it only there. Item 8 makes everything the same again, the old password is not needed for it.'))
 a(('p', 'If no password is set for admin, napp-it cs and cs-team use a random start password. It is on the desktop in <b>Login data</b>.'))
 a(('h2', '4.3 Desktop and start page'))
-a(('p', 'All important parts are icons on the desktop, with English names in every language. <b>Read me</b> opens a short guide with the basics, <b>Console</b> the command line.'))
+a(('p', 'All important parts are icons on the desktop, with English names in every language. <b>Read me</b> opens a short guide with the basics, <b>Console</b> the command line. The icons are in fixed groups, icons you move yourself stay where you put them.'))
+a(('p', 'Some names are shorter on the desktop: <b>Settings</b> is mediastudio-config, <b>Remote</b> is Remote Access, <b>Add-ons</b> is Add-ons & Updates and <b>ArtCraft</b> is the ArtCraft Launcher. The windows and the applications menu keep the full names.'))
 a(('img', 'desk', 'The desktop'))
 a(('p', 'As soon as napp-it cs and cs-team are running, Firefox opens the start page with all addresses, the web apps and the most important hints.'))
 a(('img', 'start', 'The start page in the browser'))
 a(('h2', '4.4 The menu mediastudio-config'))
-a(('p', 'mediastudio-config shows the state of the system at the top and all basic settings below. Open it with the icon on the desktop or <b>mediastudio-config</b> in a terminal, also over SSH and without a desktop.'))
+a(('p', 'mediastudio-config shows the state of the system at the top and all basic settings below. Open it with the icon <b>Settings</b> on the desktop or <b>mediastudio-config</b> in a terminal, also over SSH and without a desktop.'))
 a(('img', 'menu', 'mediastudio-config: status and menu'))
 a(('table', [('Item', 'Function'),
  ('1, 2', 'root password; remote access: SSH, remote desktop, Sunshine (6.4), firewall (6.7) and VPN (6.8).'),
@@ -220,12 +221,14 @@ a(('img', 'csteam', 'cs-team after the sign in, with the ArtCraft web apps on th
 a(('p', '<b>Appearance:</b> napp-it cs and cs-team are light, on request dark or automatic as the operating system. Switch it in napp-it cs under About > Settings and in cs-team under Settings > Basics > Appearance, there for all users.'))
 a(('p', 'cs-team does not need a pool, its data are on the system disk in /opt/cs-team-data at first. <b>Larger amounts of data belong on a data pool:</b> mediastudio-config, item 8, moves them to pool/cs-team. If the pool is missing later at the start, cs-team stays off instead of beginning again with empty data.'))
 a(('h2', '5.5 ArtCraft apps'))
-a(('p', 'Three media apps are icons on the desktop from the beginning: <b>FilmCraft</b> (video editing), <b>EffectCraft</b> (effects and animation) and <b>PhotoCraft</b> (photos). The first setup loads them together with the web apps. If an app is not there yet, the first click on its icon loads and starts it.'))
+a(('p', 'The icon <b>ArtCraft</b> on the desktop opens the ArtCraft Launcher. The first setup loads six programs: <b>WordCraft</b> (texts), <b>GridCraft</b> (spreadsheets), <b>PDFCraft</b>, <b>FilmCraft</b> (video editing), <b>EffectCraft</b> (effects and animation) and <b>PhotoCraft</b> (photos), and the web apps.'))
+a(('img', 'artcraft', 'ArtCraft Launcher: available apps', 0.62))
+a(('ul', ['<b>Installed</b> shows what is there, <b>Available</b> what can be loaded. Next to it choose apps, web apps or fonts.', '<b>Apps</b> are programs for Linux, 18 at present. After loading, the program opens. Remove: button with the three dots.', '<b>Web apps</b> run in the browser. They are the same ones as in cs-team and are only loaded once.', '<b>Fonts</b>: more than 4000 free families with a search. They are for the user who is signed in and need no password. <b>Carlito</b> and <b>Caladea</b> have the same widths as Calibri and Cambria, so texts from Word keep their line breaks. Open programs show new fonts after they are restarted.']))
 a(('table', [('', 'Linux apps', 'Web apps'),
- ('Load', 'icons on the desktop; all other apps with the ArtCraft Launcher', 'first setup or Add-ons & Updates'),
+ ('Load', 'first setup or ArtCraft Launcher', 'first setup or ArtCraft Launcher'),
  ('Use', 'on the machine, with the full power of the graphics card', 'in the browser, also from other computers, and in cs-team'),
  ('What for', 'video editing, effects and photos, large projects', 'common documents, quick changes')], [2.6, 7.2, 7.2]))
-a(('p', 'WordCraft, GridCraft, DeckCraft, PDFCraft, DesignCraft, PhotoCraft, FilmCraft, EffectCraft and SoundCraft are loaded as web apps. The icon <b>Add-ons & Updates</b> updates all apps together with the system. The web apps can also be updated in napp-it cs under About > Webcraft Downloads.'))
+a(('p', 'The first setup loads WordCraft, GridCraft, DeckCraft, PDFCraft, DesignCraft, PhotoCraft, FilmCraft, EffectCraft and SoundCraft as web apps. The icon <b>Add-ons & Updates</b> updates all apps together with the system. The web apps can also be updated in napp-it cs under About > Webcraft Downloads.'))
 a(('img', 'filmcraft', 'FilmCraft with the example project, here in a VM without a graphics card'))
 a(('note', 'FilmCraft is still in an early stage of development. Test it thoroughly before you use it in important projects, and protect the projects with ZFS snapshots.'))
 a(('img', 'wordcraft', 'WordCraft as a web app in cs-team'))
@@ -419,7 +422,7 @@ a(('p', 'Press a key in the boot menu at the start and select the boot environme
 a(('h2', '9.4 Build your own image'))
 a(('p', 'A new image is made by a script, without further manual work. You need a computer or a VM with Debian 13, 60 GB of space and internet:'))
 a(('code', 'apt install live-build git curl unzip jq\ngit clone https://github.com/guenther-alka/napp-it_media-studio\ncd napp-it_media-studio\n./build.sh                 # as root, about 15 minutes, result in /root/iso-out'))
-a(('table', [('Part', 'Source during the build'), ('Debian, kernel, OpenZFS, drivers', 'Debian 13, OpenZFS from the backports'), ('napp-it cs', 'www.napp-it.org, napp-it_cs.zip'), ('cs-team and all other cs tools', 'newest release on GitHub'), ('ArtCraft Launcher and web apps', 'newest release on GitHub')], [7, 10]))
+a(('table', [('Part', 'Source during the build'), ('Debian, kernel, OpenZFS, drivers', 'Debian 13, OpenZFS from the backports'), ('napp-it cs', 'www.napp-it.org, napp-it_cs.zip'), ('cs-team and all other cs tools', 'newest release on GitHub'), ('ArtCraft apps and web apps, when they are loaded', 'newest release on GitHub')], [7, 10]))
 a(('p', 'The script checks all files from GitHub with their checksum and writes the included versions to media-studio.versions.txt. Before you pass the image on, start it in a VM (chapter 11) and check first setup, pool and share.'))
 
 a(('h1', '10. Proxmox VMs and LXC containers on napp-it media-studio'))
@@ -503,6 +506,7 @@ a(('table', [('Problem', 'Solution'),
  ('Settings are gone after a restart', 'The computer was started from the boot stick (light desktop with “media-studio live”), it saves nothing. Install first (4.1), then remove the boot stick.'),
  ('napp-it cs or cs-team refuses the password', 'Light desktop: the live system is running, there the password in <b>Login data</b> is valid. In the installed system check the keyboard (mediastudio-config, item 4), set the password again with item 8.'),
  ('The screen stays black', 'Select the entry <b>basic graphics</b> in the boot menu.'),
+ ('Keyboard and mouse do not work at the login window (up to 0.5.0)', 'Restart and do not move the mouse until the login window is there, then update. Fixed from 0.5.1.'),
  ('OpenZFS does not get ready', 'Look at the log: /var/log/cs-zfs-setup.log. If there is not enough memory, use at least 4 GB RAM.'),
  ('napp-it cs reports a wrong password', 'mediastudio-config, item 8, set a new password for admin. It is valid everywhere after that.'),
  ('A share does not appear', 'Wait about 40 seconds. Check in cs-team under Settings > SMB whether the SMB server is running.'),
@@ -524,10 +528,10 @@ a(('table', [('Use', 'What to set up', 'What can stay off'),
  ('<b>Docker services</b>', 'add-on Portainer, your own services from templates (5.12)', 'media apps, VMs')], [4.3, 8.5, 4.2]))
 a(('ul', ['<b>Nothing runs in reserve:</b> add-ons, QEMU, LXC and Docker are not installed until you load them. SSH, remote desktop and Sunshine are off.', '<b>Switch off cs-team:</b> in Remote Access. This also switches off SMB shares, LDAP server and calendar. The ArtCraft apps for the desktop run without cs-team.', '<b>LXC containers</b> of a Proxmox server run here too (10.7). For new services of your own Docker with Portainer is the easier way.', '<b>Several jobs on one computer:</b> leave enough memory free for editing, VMs and Docker services occupy it all the time.']))
 a(('h1', '15. Licenses and status'))
-a(('p', 'napp-it media-studio is a compilation of free software: Debian (different free licenses, firmware passed on unchanged), OpenZFS (CDDL, as source), cs-team (BSD 2-Clause), Goose (Apache 2.0, unchanged original), ZFSBootMenu (MIT) and Ollama (MIT), these two are only loaded when needed, ArtCraft Launcher and web apps (MIT or Apache 2.0, unchanged originals; name and logo belong to ArtCraft). Proxmox is a registered trademark of Proxmox Server Solutions GmbH, this project is not connected with them. For napp-it cs the conditions in its menu About apply (free of charge for a single computer, for private use also for a cluster with up to three computers).'))
+a(('p', 'napp-it media-studio is a compilation of free software: Debian (different free licenses, firmware passed on unchanged), OpenZFS (CDDL, as source), cs-team (BSD 2-Clause), Goose (Apache 2.0, unchanged original), ZFSBootMenu (MIT) and Ollama (MIT), these two are only loaded when needed, ArtCraft apps and web apps (MIT or Apache 2.0, unchanged originals; name and logo belong to ArtCraft). Proxmox is a registered trademark of Proxmox Server Solutions GmbH, this project is not connected with them. For napp-it cs the conditions in its menu About apply (free of charge for a single computer, for private use also for a cluster with up to three computers).'))
 a(('p', '<b>Own parts:</b> The scripts, studio-imager, the status page and this manual are under the license BSD 2-Clause. It does not cover the included programs.'))
 a(('p', '<b>Source code:</b> The source packages of the Debian programs in the image are in the same GitHub release next to the image (media-studio-version-sources-1.tar and following), in exactly the versions of the image. The file media-studio-version.packages.txt names the source of every package.'))
-a(('p', '<b>Versions:</b> 0.5.0 release candidate. The number is in the file name, in the boot menu and at the top of mediastudio-config.'))
+a(('p', '<b>Versions:</b> 0.5.1 release candidate. The number is in the file name, in the boot menu and at the top of mediastudio-config.'))
 a(('p', '<b>Status of the parts:</b>'))
 a(('table', [('Part', 'Status'), ('Debian 13, OpenZFS', 'stable'), ('Web GUI napp-it cs', 'mature, in use for years'), ('cs-team with its SMB server', 'release candidate'), ('Installation and studio-imager', 'release candidate, new. Tested in virtual machines and on real hardware (Intel, UEFI and BIOS): installation, boot environments and backup to a USB disk'), ('ArtCraft media apps', 'partly alpha'), ('SMB Direct', 'tested with Chelsio T6225 (25G)'), ('Not yet tested', 'other RDMA cards, NVIDIA cards')], [6, 11]))
 a(('p', 'As always, keep a separate backup of important data.'))

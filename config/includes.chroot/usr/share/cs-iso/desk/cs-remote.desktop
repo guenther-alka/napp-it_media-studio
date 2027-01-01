@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Remote
+Comment=SSH, remote desktop and Sunshine
+Comment[de]=SSH, Remotedesktop und Sunshine
+Exec=/usr/sbin/cs-remote
+Icon=/usr/share/cs-iso/icons/cs-remote.svg
+Terminal=false
+Categories=System;
+StartupWMClass=cs-remote

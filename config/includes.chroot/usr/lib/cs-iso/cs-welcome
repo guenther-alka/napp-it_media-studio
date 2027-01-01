@@ -7,7 +7,8 @@ D=$(xdg-user-dir DESKTOP 2>/dev/null); [ -n "$D" ] || D=$HOME/Desktop; mkdir -p 
 L=$HOME/.local/share/cs-iso/icons; mkdir -p "${L%/*}"; touch "$L"; W=$(cat /usr/share/cs-iso/desktop.list); sum() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
 if [ -f /var/lib/cs-iso/admin.same ] || ! grep -qs '^Startpasswort' /var/lib/cs-iso/cs-team-login.txt || grep -qs 'changed)' /var/lib/cs-iso/cs-team-login.txt; then rm -f "$D/cs-team-login.desktop"; else W="$W cs-team-login"; fi   # start password: only as long as it is valid
 for n in $W; do
-    f=/usr/share/applications/cs-iso-$n.desktop; [ -f "$f" ] || f=/usr/local/share/applications/$n.desktop; [ -f "$f" ] || continue
+    f=/usr/share/cs-iso/desk/$n.desktop   # short name that fits below the icon, otherwise the entry of the menu
+    [ -f "$f" ] || f=/usr/share/applications/cs-iso-$n.desktop; [ -f "$f" ] || f=/usr/local/share/applications/$n.desktop; [ -f "$f" ] || continue
     b=$D/$n.desktop; s=$(sum "$f"); o=$(awk -v n="$n" '$1==n{print $2}' "$L")
     if [ -z "$o" ] || [ "$(sum "$b")" = "$o" ]; then [ "$s" = "$o" ] || { install -m 755 "$f" "$b"; sed -i "/^$n /d" "$L"; echo "$n $s" >> "$L"; }; fi
     [ "$(sum "$b")" = "$s" ] && gio set "$b" metadata::xfce-exe-checksum "$s" 2>/dev/null
