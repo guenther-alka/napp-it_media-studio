@@ -4,7 +4,7 @@ L = 'en'
 TITLE = 'napp-it media-studio'
 SUBTITLE = 'Manual v. 0.4.0'
 TAGLINE = 'AI managed Debian on USB with ZFS Web-GUI, SMB Direct with Windows-alike ACL, server-side copy, snaps as previous versions, LDAP Server, Team Cloud, ArtCraft Apps and Proxmox VM Launcher'
-VERSION = 'Version @VERSION@ - as of 31 December 2026'
+VERSION = 'Version @VERSION@ - as of 1 January 2027'
 TOC = 'Contents'
 PAGE = 'Page'
 FOOT = 'napp-it media-studio manual'
@@ -13,20 +13,24 @@ B = []
 a = B.append
 
 a(('h1', '1. Overview'))
-a(('h2', '1.1 Purpose'))
-a(('p', 'napp-it media-studio turns an ordinary PC into a <b>Linux media workstation</b> that is also a <b>video server and NAS</b>. A boot stick installs the system within a few minutes to a disk, an SSD or a second stick, always on ZFS and with a boot menu. All other disks are available for ZFS pools with videos, photos and projects.'))
-a(('ul', ['<b>Simple</b>: plug in the boot stick, install, the system is ready after a few short questions.',
- '<b>Workstation</b>: desktop, browser, video editing with FilmCraft and further ArtCraft apps.',
- '<b>Video server</b>: SMB shares for Windows, macOS and Linux, with a suitable network card over SMB Direct (RDMA).',
- '<b>Safe</b>: every update can be undone in the boot menu. studio-imager makes a bootable backup of the running system or a master for more computers.']))
-a(('h2', '1.2 What it is good for'))
-a(('table', [('Use', 'Description'),
- ('Editing workstation with its own storage', 'One computer for everything: editing on the machine, data on a local ZFS pool with snapshots.'),
- ('Main workstation and video storage for more editing desks', 'One editor works directly at the media-studio, Windows, macOS and Linux computers work on its shares over 10 or 25 GbE (1.3).'),
- ('NAS with team functions', 'Users and groups, LDAP server, calendar, files, text and calc in the browser. Windows-alike ACL with inheritance, groups in groups and Windows SIDs as the reference of the ACL.'),
- ('Take over Proxmox VMs', 'Start single VMs of a Proxmox server from the napp-it replication.'),
- ('Spare system', 'If the server fails, another PC starts from the boot stick or from the backup and imports the pool.'),
- ('Testing', 'Try out hardware, network cards or napp-it without installing anything.')], [5, 12]))
+a(('h2', '1.1 What is the media-studio ISO?'))
+a(('p', '<b>A modular distribution for everyone:</b> a small live system that starts from a stick or DVD and becomes a workstation, a server or both at once.'))
+a(('ul', ['<b>Rescue system:</b> it starts on any PC without installing anything and gives access to existing ZFS pools.',
+ '<b>Installer:</b> within a few minutes it puts a complete media-studio on a USB disk or an internal disk, always on ZFS and with a boot menu. All other disks are available for data pools.',
+ '<b>Modular:</b> everyone turns on only what they need and adds more programs and servers as add-ons (5.12).',
+ '<b>Safe:</b> every update can be undone in the boot menu. studio-imager makes a bootable backup of the running system or a master for more computers.']))
+a(('p', '<b>The most important goal was KISS</b> (keep it simple). media-studio can be set up and run without an IT department. It is meant for IT departments too, because that is where this goal is often forgotten.'))
+a(('h2', '1.2 Uses'))
+a(('table', [('Use', 'What media-studio brings for it'),
+ ('<b>Laptop</b> as an all-round workstation', 'Desktop, browser, media programs, text and calc in the browser. With Moonlight also video editing from a distance on a more powerful computer (6.6). Moonlight as an add-on is planned for 0.5, until then you install it yourself.'),
+ ('<b>Desktop</b> as an all-round workstation', 'Like the laptop, plus video editing with FilmCraft directly at the machine, data on a local ZFS pool. With Sunshine other devices can use its power too (6.6).'),
+ ('<b>Editing desk and video server</b> for several editors', 'One editor works directly at the media-studio, more Windows, macOS and Linux computers work on its shares over 10 or 25 GbE (1.3).'),
+ ('<b>Home server</b>', 'ZFS with snapshots, your own cloud with calendar and files, LDAP server, virtual machines, containers and more.'),
+ ('<b>Storage server</b>', 'SMB, with a suitable network card over RDMA (SMB Direct), and NFS. NFS over RDMA is planned.'),
+ ('<b>Server for a team, company or school</b>', 'Practically everything you need on one computer: users and groups, calendar, files, text and calc in the browser, backup. Shares with Windows-alike ACL: inheritance, groups in groups and Windows SIDs as the reference.'),
+ ('<b>All-round server for IT departments</b>', 'Storage, LDAP, virtualization, containers and replication on one manageable system instead of many. It is managed in the browser, and a master sets up more computers the same way. <b>Also as an ad hoc system</b> when everything else has to be shut down after viruses, an attack or ransomware: a clean computer is ready within minutes from the boot stick or a master and makes data from ZFS snapshots or a replication available again, or provides <b>ad hoc team communication</b> through the built-in cloud functions (chat, calendar, files).'),
+ ('<b>Spare system</b>', 'If a server fails, another PC starts from the boot stick or from the backup and imports the pool. VMs of a Proxmox server start from the napp-it replication (chapter 10).'),
+ ('<b>Testing</b>', 'Try out hardware, network cards or napp-it without installing anything.')], [5, 12]))
 a(('p', 'What to set up for which use, and what can stay off, is in chapter 14.'))
 a(('h2', '1.3 Recommended hardware'))
 a(('p', 'Which parts matter depends on the use: with a NAS the <b>disks</b>, with editing from a distance the <b>graphics card</b>, with several editing desks the <b>network and the pool</b>. The minimum is in 3.1.'))
@@ -112,10 +116,14 @@ a(('p', 'Recommendations for a NAS, editing from a distance and several editing 
 a(('table', [('Part', 'Minimum', 'Recommended'),
  ('Computer', '64-bit PC (Intel/AMD), 4 GB RAM', '16 GB RAM or more, above all for video editing and ZFS'),
  ('Boot stick', '4 GB', 'any reliable USB 3 stick'),
- ('Target for the system', 'disk or stick with 16 GB', 'SSD or NVMe; for USB a USB SSD or a fast brand stick with 32 GB'),
+ ('Target for the system', 'disk or stick with 16 GB', 'SSD or NVMe; external: an M.2 enclosure with SSD (see below)'),
  ('Data disks', 'none', 'SSD or NVMe for editing, hard disks for the archive'),
  ('Network', '1 GbE', '10 or 25 GbE; for SMB Direct an RDMA card (5.3)'),
  ('Graphics', 'any', 'Intel or AMD; for NVIDIA the free driver is used at first')], [3.6, 5.4, 8]))
+a(('p', '<b>External drive for the installed system</b>, in this order:'))
+a(('ol', ['<b>External M.2 enclosure (NVMe) with M.2 SSD, first choice:</b> best sustained write rates, real SSD firmware and cooling. A short USB-C cable takes the strain off the port.',
+ '<b>USB SSD stick</b> (shape of a stick, technology of an SSD): compact and without a cable, but slowed down more by heat during longer updates or copy jobs.',
+ '<b>Classic USB stick,</b> not recommended for daily work: only as a live system for emergencies or for the setup.']))
 a(('h2', '3.2 Download'))
 a(('p', 'All files are on GitHub, free of charge and without an account: <b><link href="https://github.com/guenther-alka/napp-it_media-studio/releases/latest" color="#2563eb"><u>github.com/guenther-alka/napp-it_media-studio/releases/latest</u></link></b>'))
 a(('table', [('File', 'For'),
@@ -148,7 +156,7 @@ a(('img', 'install', 'studio-imager: installation to a disk'))
 a(('ul', ['<b>Store everything twice (copies=2):</b> option for single disks and sticks. ZFS writes every block two times and repairs single bad sectors with it. This needs about twice the space and does not replace a mirror. AI models are stored only once.',
  '<b>Internet:</b> the boot manager ZFSBootMenu (about 80 MB) is not in the image, studio-imager loads it. Without internet put the file zfsbootmenu-release-x86_64-...EFI on the area CSPACKAGES of the boot stick or on another stick with this name before.',
  '<b>Without a desktop:</b> studio-imager --text in a terminal or mediastudio-config, item 9.']))
-a(('note', '<b>Use good disks and sticks.</b> The installed system writes more than the boot stick. For USB a USB SSD or a fast brand stick is recommended.'))
+a(('note', '<b>Use good disks and sticks.</b> The installed system writes more than the boot stick. For an external drive, an M.2 enclosure with SSD is the first choice (3.1).'))
 a(('h2', '4.2 The first setup'))
 a(('p', 'At the first start from the new disk mediastudio-config opens and asks some questions. The passwords can be skipped with Enter and set later. SSH, remote desktop and Sunshine are off until you switch them on with the icon <b>Remote Access</b> (6.4).'))
 a(('ol', ['<b>Time zone</b>: a city is enough, for example London. With the German entry of the boot menu Europe/Berlin is already set, otherwise UTC.', '<b>root password</b>: for SSH as root and the emergency console. For normal use admin is enough.', '<b>admin password</b>: only asked if it was not set at the installation, for example after the start from a master.', '<b>Load programs</b>: Enter loads everything, that is FilmCraft, EffectCraft, PhotoCraft, nine web apps, cs-imageindex and the local AI. With 2 you get everything without AI (0.8 GB), with 3 nothing. With an NVIDIA card its driver is offered too. Then follows the question about the local model, Enter takes the right one (5.6). From then on everything runs without further questions. It needs internet. You can do it later with the icon <b>Add-ons & Updates</b> (5.12).']))

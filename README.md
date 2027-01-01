@@ -88,7 +88,7 @@ As always, keep a separate backup of important data.
 
 ## Versions
 
-The present version is `0.4.0` (release candidate), the ones before were `0.2rc1` to `0.2rc4` and `0.3.0`. The number is in the file name, the boot menu and at the top of `mediastudio-config`. For a build it is in the file `VERSION`, the GitHub release gets the tag `v` + number.
+The present version is `0.4.0` (release candidate), the one before was `0.3.0`. The number is in the file name, the boot menu and at the top of `mediastudio-config`. For a build it is in the file `VERSION`, the GitHub release gets the tag `v` + number.
 
 ## Please note: answers of the local AI are often wrong
 

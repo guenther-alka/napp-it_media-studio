@@ -4,7 +4,7 @@ L = 'de'
 TITLE = 'napp-it media-studio'
 SUBTITLE = 'Handbuch v. 0.4.0'
 TAGLINE = 'AI managed Debian on USB with ZFS Web-GUI, SMB Direct with Windows-alike ACL, server-side copy, snaps as previous versions, LDAP Server, Team Cloud, ArtCraft Apps and Proxmox VM Launcher'
-VERSION = 'Version @VERSION@ - Stand 31. Dezember 2026'
+VERSION = 'Version @VERSION@ - Stand 1. Januar 2027'
 TOC = 'Inhalt'
 PAGE = 'Seite'
 FOOT = 'napp-it media-studio Handbuch'
@@ -13,20 +13,24 @@ B = []
 a = B.append
 
 a(('h1', '1. Überblick'))
-a(('h2', '1.1 Ziel'))
-a(('p', 'napp-it media-studio macht aus einem normalen PC einen <b>Linux-Medienarbeitsplatz</b>, der gleichzeitig als <b>Videoserver und NAS</b> arbeitet. Ein Boot-Stick installiert das System in wenigen Minuten auf eine Platte, eine SSD oder einen zweiten Stick, immer auf ZFS und mit Bootmenü. Alle weiteren Platten stehen für ZFS-Pools mit Videos, Fotos und Projekten bereit.'))
-a(('ul', ['<b>Einfach</b>: Boot-Stick einstecken, installieren, nach wenigen kurzen Fragen ist das System betriebsbereit.',
- '<b>Arbeitsplatz</b>: Desktop, Browser, Videoschnitt mit FilmCraft und weitere ArtCraft-Apps.',
- '<b>Videoserver</b>: SMB-Freigaben für Windows, macOS und Linux, mit passender Netzwerkkarte über SMB Direct (RDMA).',
- '<b>Abgesichert</b>: Jedes Update lässt sich im Bootmenü zurücknehmen. Mit studio-imager entsteht aus dem laufenden System ein startfähiges Backup oder ein Master für weitere Rechner.']))
-a(('h2', '1.2 Wofür es sich eignet'))
-a(('table', [('Einsatz', 'Beschreibung'),
- ('Schnittplatz mit eigenem Speicher', 'Ein Rechner für alles: Schnitt am Gerät, Daten auf einem lokalen ZFS-Pool mit Snapshots.'),
- ('Hauptarbeitsplatz und Videoablage für weitere Schnittplätze', 'Ein Cutter arbeitet direkt am media-studio, Windows-, macOS- und Linux-Rechner arbeiten über 10 oder 25 GbE auf seinen Freigaben (1.3).'),
- ('NAS mit Team-Funktionen', 'Benutzer und Gruppen, LDAP-Server, Kalender, Dateien, Text und Tabellen im Browser. Windows-artige ACL mit Vererbung, Gruppen in Gruppen und Windows-SID als Referenz der ACL.'),
- ('Proxmox-VMs übernehmen', 'Einzelne VMs eines Proxmox-Servers aus der napp-it Replikation starten.'),
- ('Ersatzsystem', 'Fällt der Server aus, startet ein anderer PC vom Boot-Stick oder vom Backup und importiert den Pool.'),
- ('Testen', 'Hardware, Netzwerkkarten oder napp-it ausprobieren, ohne etwas zu installieren.')], [5, 12]))
+a(('h2', '1.1 Was ist das media-studio ISO?'))
+a(('p', '<b>Eine Baukasten-Distribution für alle:</b> ein kleines Live-System zum Starten von Stick oder DVD, aus dem ein Arbeitsplatz, ein Server oder beides zugleich wird.'))
+a(('ul', ['<b>Notfallsystem:</b> Es startet auf jedem PC, ohne etwas zu installieren, und greift auf vorhandene ZFS-Pools zu.',
+ '<b>Installer:</b> Es installiert in wenigen Minuten ein komplettes media-studio auf eine USB-Disk oder eine interne Platte, immer auf ZFS und mit Bootmenü. Alle weiteren Platten stehen für Datenpools bereit.',
+ '<b>Baukasten:</b> Jeder schaltet nur ein, was er braucht, und holt sich weitere Programme und Server als Add-on dazu (5.12).',
+ '<b>Abgesichert:</b> Jedes Update lässt sich im Bootmenü zurücknehmen. Mit studio-imager entsteht aus dem laufenden System ein startfähiges Backup oder ein Master für weitere Rechner.']))
+a(('p', '<b>Das wichtigste Ziel war KISS</b> (keep it simple). media-studio lässt sich ohne IT-Abteilung einrichten und betreiben. Es ist aber auch für IT-Abteilungen gedacht, denn gerade dort wird dieses Ziel oft vergessen.'))
+a(('h2', '1.2 Einsätze'))
+a(('table', [('Einsatz', 'Was media-studio dafür mitbringt'),
+ ('<b>Laptop</b> als universeller Arbeitsplatz', 'Desktop, Browser, Medienprogramme, Text und Tabellen im Browser. Mit Moonlight auch Videoschnitt aus der Ferne auf einem stärkeren Rechner (6.6). Das Add-on Moonlight kommt mit 0.5, bis dahin selbst installieren.'),
+ ('<b>Desktop</b> als universeller Arbeitsplatz', 'Wie beim Laptop, dazu Videoschnitt mit FilmCraft direkt am Gerät, Daten auf einem lokalen ZFS-Pool. Mit Sunshine nutzen auch andere Geräte seine Leistung (6.6).'),
+ ('<b>Schnittplatz und Videoserver</b> für mehrere Cutter', 'Ein Cutter arbeitet direkt am media-studio, weitere Windows-, macOS- und Linux-Rechner über 10 oder 25 GbE auf seinen Freigaben (1.3).'),
+ ('<b>Homeserver</b>', 'ZFS mit Snapshots, eigene Cloud mit Kalender und Dateien, LDAP-Server, virtuelle Maschinen, Container und mehr.'),
+ ('<b>Storageserver</b>', 'SMB, mit passender Netzwerkkarte über RDMA (SMB Direct), und NFS. NFS über RDMA ist geplant.'),
+ ('<b>Server für Team, Firma oder Schule</b>', 'Praktisch alles, was man braucht, auf einem Rechner: Benutzer und Gruppen, Kalender, Dateien, Text und Tabellen im Browser, Backup. Freigaben mit Windows-artigen ACL: Vererbung, Gruppen in Gruppen und Windows-SID als Referenz.'),
+ ('<b>Universalserver für IT-Abteilungen</b>', 'Storage, LDAP, Virtualisierung, Container und Replikation auf einem überschaubaren System statt auf vielen. Verwaltet wird es im Browser, ein Master richtet weitere Rechner gleich ein. <b>Auch als Ad-hoc-System,</b> wenn nach Viren, einem Angriff oder Ransomware alles andere abgeschaltet werden muss: Ein sauberer Rechner ist vom Boot-Stick oder Master in Minuten bereit und stellt Daten aus ZFS-Snapshots oder einer Replikation wieder zur Verfügung oder ermöglicht <b>Ad-hoc-Team-Kommunikation</b> über die eingebaute Cloud-Funktionalität (Chat, Kalender, Dateien).'),
+ ('<b>Ersatzsystem</b>', 'Fällt ein Server aus, startet ein anderer PC vom Boot-Stick oder vom Backup und importiert den Pool. VMs eines Proxmox-Servers starten aus der napp-it Replikation (Kapitel 10).'),
+ ('<b>Testen</b>', 'Hardware, Netzwerkkarten oder napp-it ausprobieren, ohne etwas zu installieren.')], [5, 12]))
 a(('p', 'Was für welchen Einsatz einzurichten ist und was ausgeschaltet bleiben kann, steht in Kapitel 14.'))
 a(('h2', '1.3 Empfohlene Hardware'))
 a(('p', 'Welche Teile zählen, hängt vom Einsatz ab: beim NAS die <b>Platten</b>, beim Schnitt aus der Ferne die <b>Grafikkarte</b>, bei mehreren Schnittplätzen das <b>Netz und der Pool</b>. Die Mindestwerte stehen in 3.1.'))
@@ -112,10 +116,14 @@ a(('p', 'Empfehlungen für NAS, Schnitt aus der Ferne und mehrere Schnittplätze
 a(('table', [('Teil', 'Minimum', 'Empfehlung'),
  ('Rechner', '64-Bit-PC (Intel/AMD), 4 GB RAM', '16 GB RAM oder mehr, vor allem für Videoschnitt und ZFS'),
  ('Boot-Stick', '4 GB', 'jeder zuverlässige USB-3-Stick'),
- ('Ziel für das System', 'Platte oder Stick mit 16 GB', 'SSD oder NVMe; bei USB eine USB-SSD oder ein schneller Markenstick mit 32 GB'),
+ ('Ziel für das System', 'Platte oder Stick mit 16 GB', 'SSD oder NVMe; extern ein M.2-Gehäuse mit SSD (siehe unten)'),
  ('Datenplatten', 'keine', 'SSD oder NVMe für Schnitt, Festplatten für das Archiv'),
  ('Netzwerk', '1 GbE', '10 oder 25 GbE; für SMB Direct eine RDMA-Karte (5.3)'),
  ('Grafik', 'jede', 'Intel oder AMD; für NVIDIA läuft zunächst der freie Treiber')], [3.6, 5.4, 8]))
+a(('p', '<b>Externer Datenträger für das installierte System</b>, in dieser Reihenfolge:'))
+a(('ol', ['<b>Externes M.2-Gehäuse (NVMe) mit M.2-SSD, erste Wahl:</b> beste Dauer-Schreibraten, echte SSD-Firmware und Kühlung. Ein kurzes USB-C-Kabel entlastet den Anschluss.',
+ '<b>USB-SSD-Stick</b> (Stick-Form mit SSD-Technik): kompakt und ohne Kabel, aber bei längeren Updates oder Kopierjobs stärker durch Hitze begrenzt.',
+ '<b>Klassischer USB-Stick,</b> nicht empfohlen für tägliches Arbeiten: nur als Live-System für den Notfall oder zum Einrichten.']))
 a(('h2', '3.2 Download'))
 a(('p', 'Alle Dateien liegen auf GitHub, kostenlos und ohne Anmeldung: <b><link href="https://github.com/guenther-alka/napp-it_media-studio/releases/latest" color="#2563eb"><u>github.com/guenther-alka/napp-it_media-studio/releases/latest</u></link></b>'))
 a(('table', [('Datei', 'Wofür'),
@@ -148,7 +156,7 @@ a(('img', 'install', 'studio-imager: Installation auf eine Platte'))
 a(('ul', ['<b>Alles doppelt speichern (copies=2):</b> Option für einzelne Platten und Sticks. ZFS speichert jeden Block zweimal und repariert damit einzelne defekte Sektoren. Das braucht etwa doppelt so viel Platz und ersetzt keinen Mirror. KI-Modelle werden nur einmal gespeichert.',
  '<b>Internet:</b> Der Bootmanager ZFSBootMenu (etwa 80 MB) ist nicht im Image, studio-imager lädt ihn. Ohne Internet legt man die Datei zfsbootmenu-release-x86_64-...EFI vorher auf den Bereich CSPACKAGES des Boot-Sticks oder auf einen anderen Stick mit diesem Namen.',
  '<b>Ohne Desktop:</b> studio-imager --text im Terminal oder mediastudio-config, Punkt 9.']))
-a(('note', '<b>Gute Datenträger verwenden.</b> Das installierte System schreibt mehr als der Boot-Stick. Für USB empfiehlt sich eine USB-SSD oder ein schneller Markenstick.'))
+a(('note', '<b>Gute Datenträger verwenden.</b> Das installierte System schreibt mehr als der Boot-Stick. Extern ist ein M.2-Gehäuse mit SSD die erste Wahl (3.1).'))
 a(('h2', '4.2 Die Ersteinrichtung'))
 a(('p', 'Beim ersten Start vom neuen Datenträger öffnet sich mediastudio-config und stellt einige Fragen. Die Passwörter lassen sich mit Enter überspringen und später nachholen. SSH, Remotedesktop und Sunshine sind aus, bis man sie mit dem Symbol <b>Remote Access</b> einschaltet (6.4).'))
 a(('ol', ['<b>Zeitzone</b>: eine Stadt genügt, zum Beispiel Berlin. Mit dem deutschen Eintrag im Startmenü ist Europe/Berlin schon eingestellt, sonst UTC.', '<b>root-Passwort</b>: für SSH als root und die Notfallkonsole. Für den normalen Betrieb genügt admin.', '<b>admin-Passwort</b>: wird nur gefragt, wenn es noch nicht bei der Installation festgelegt wurde, zum Beispiel nach dem Start von einem Master.', '<b>Programme laden</b>: Enter lädt alles, also FilmCraft, EffectCraft, PhotoCraft, neun Web-Apps, cs-imageindex und die lokale KI. Mit 2 kommt alles ohne KI (0,8 GB), mit 3 nichts. Bei einer NVIDIA-Karte wird auch ihr Treiber angeboten. Danach folgt die Frage nach dem lokalen Modell, Enter nimmt das passende (5.6). Ab dann läuft alles ohne weitere Fragen. Dafür ist Internet nötig. Nachholen lässt es sich mit dem Symbol <b>Add-ons & Updates</b> (5.12).']))
