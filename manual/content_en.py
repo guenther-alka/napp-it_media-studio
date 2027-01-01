@@ -149,7 +149,7 @@ a(('p', 'After the start from the boot stick you can choose. <b>Install</b> open
 a(('img', 'welcome', 'The choice after the start from the boot stick'))
 a(('ol', ['<b>Installation</b> is already selected.',
  '<b>Choose the target:</b> disk, SSD or second stick. Two disks make a mirror. Only free disks are shown, never the boot stick itself and never disks of an imported pool.',
- '<b>User and password</b>: the user is called admin, its password is valid for everything (4.2). It replaces the user of the live system. Another name is possible, then it is only for Debian and admin gets a password of its own for napp-it cs and cs-team.',
+ '<b>User and password</b>: the user is called admin, its password is valid for everything (4.2). Above it is the <b>keyboard</b>: choose the right one first, then type the password. Passwords that are too common like 12345678 are refused. It replaces the user of the live system. Another name is possible, then it is only for Debian and admin gets a password of its own for napp-it cs and cs-team.',
  '<b>All data on the target are deleted.</b> For safety you have to type the name of the disk.',
  'After one to three minutes: switch off the computer, <b>remove the boot stick</b>, start from the new disk.']))
 a(('img', 'install', 'studio-imager: installation to a disk'))

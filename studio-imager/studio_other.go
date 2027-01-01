@@ -14,6 +14,10 @@ type plan struct {
 func inStudio() bool { return false }
 func isLive() bool   { return false }
 
+func keyboard() string { return "" }
+
+func setKeyboard(string) error { return errors.New("live system only") }
+
 func targets() ([]Disk, error) { return nil, nil }
 
 func askUser(*plan) error { return nil }

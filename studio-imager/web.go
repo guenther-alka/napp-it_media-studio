@@ -309,7 +309,7 @@ func serve(ready func(url string), alive <-chan struct{}) error {
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/info", func(w http.ResponseWriter, r *http.Request) {
 		p, left := zfsProgress()
-		reply(w, map[string]any{"zfsPct": p, "zfsLeft": left, "version": version, "de": de, "studio": inStudio(), "live": isLive(), "zfs": zfsState(), "dir": startDir()}, nil)
+		reply(w, map[string]any{"zfsPct": p, "zfsLeft": left, "version": version, "de": de, "studio": inStudio(), "live": isLive(), "kbd": keyboard(), "zfs": zfsState(), "dir": startDir()}, nil)
 	})
 	api.HandleFunc("GET /api/disks", func(w http.ResponseWriter, r *http.Request) {
 		var l []Disk
@@ -342,6 +342,16 @@ func serve(ready func(url string), alive <-chan struct{}) error {
 		}
 		if err == nil {
 			err = j.start(title, a...)
+		}
+		reply(w, map[string]bool{"ok": true}, err)
+	})
+	api.HandleFunc("POST /api/keyboard", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Layout string `json:"layout"`
+		}
+		err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&q)
+		if err == nil {
+			err = setKeyboard(q.Layout)
 		}
 		reply(w, map[string]bool{"ok": true}, err)
 	})

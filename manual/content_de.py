@@ -149,7 +149,7 @@ a(('p', 'Nach dem Start vom Boot-Stick erscheint die Auswahl. <b>Installieren</b
 a(('img', 'welcome', 'Auswahl nach dem Start vom Boot-Stick'))
 a(('ol', ['<b>Installation</b> ist schon gewählt.',
  '<b>Ziel wählen:</b> Platte, SSD oder zweiter Stick. Zwei Platten ergeben einen Mirror. Angezeigt werden nur freie Datenträger, nie der Boot-Stick selbst und nie Platten eines importierten Pools.',
- '<b>Benutzer und Passwort</b>: Der Benutzer heißt admin, sein Passwort gilt für alles (4.2). Er ersetzt den Benutzer des Live-Systems. Ein anderer Name ist möglich, dann ist er nur für Debian zuständig und admin bekommt ein eigenes Passwort für napp-it cs und cs-team.',
+ '<b>Benutzer und Passwort</b>: Der Benutzer heißt admin, sein Passwort gilt für alles (4.2). Darüber steht die <b>Tastatur</b>: erst die richtige wählen, dann das Passwort tippen. Zu einfache Passwörter wie 12345678 werden abgelehnt. Er ersetzt den Benutzer des Live-Systems. Ein anderer Name ist möglich, dann ist er nur für Debian zuständig und admin bekommt ein eigenes Passwort für napp-it cs und cs-team.',
  '<b>Alle Daten auf dem Ziel werden gelöscht.</b> Zur Sicherheit muss der Name der Platte eingetippt werden.',
  'Nach ein bis drei Minuten: Rechner ausschalten, <b>Boot-Stick abziehen</b>, vom neuen Datenträger starten.']))
 a(('img', 'install', 'studio-imager: Installation auf eine Platte'))

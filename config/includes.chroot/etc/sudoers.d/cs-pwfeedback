@@ -1,0 +1,2 @@
+# stars while a password is typed, so that the first setup does not look frozen
+Defaults pwfeedback

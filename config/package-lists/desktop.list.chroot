@@ -59,6 +59,8 @@ sudo
 user-setup
 bash-completion
 qemu-guest-agent
+open-vm-tools
+open-vm-tools-desktop
 spice-vdagent
 blueman
 colord

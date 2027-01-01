@@ -6,7 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"os/user"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -22,6 +24,37 @@ func inStudio() bool {
 }
 
 func isLive() bool { _, err := os.Stat("/run/live/medium"); return err == nil }
+
+const keyboardFile = "/etc/default/keyboard"
+
+var layoutLine = regexp.MustCompile(`(?m)^XKBLAYOUT=.*$`)
+
+// keyboard of the live system: the new password is typed with it, and the installation takes it over
+func keyboard() string {
+	b, _ := os.ReadFile(keyboardFile)
+	return strings.Trim(strings.TrimPrefix(layoutLine.FindString(string(b)), "XKBLAYOUT="), "\"' ")
+}
+
+func setKeyboard(l string) error {
+	if !isLive() || !regexp.MustCompile(`^[a-z]{2}$`).MatchString(l) {
+		return errors.New("keyboard")
+	}
+	b, err := os.ReadFile(keyboardFile)
+	if err != nil {
+		return err
+	}
+	if err = os.WriteFile(keyboardFile, layoutLine.ReplaceAll(b, []byte(`XKBLAYOUT="`+l+`"`)), 0644); err != nil {
+		return err
+	}
+	exec.Command("setupcon", "-k", "--force").Run() // text consoles
+	u, err := user.LookupId("1000")
+	if err != nil {
+		return err
+	}
+	c := exec.Command("setxkbmap", l) // this desktop, at once
+	c.Env = append(os.Environ(), "DISPLAY=:0", "XAUTHORITY="+u.HomeDir+"/.Xauthority")
+	return c.Run()
+}
 
 type plan struct {
 	kind, user, pwfile, copies string

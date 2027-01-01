@@ -48,6 +48,15 @@ function diskList(max) {
   return box;
 }
 
+const KEYBOARDS = [['de', 'Deutsch', 'German'], ['at', 'Österreich', 'Austrian'], ['ch', 'Schweiz', 'Swiss'], ['us', 'US-Englisch', 'US English'], ['gb', 'Britisch', 'British'], ['fr', 'Französisch', 'French'], ['it', 'Italienisch', 'Italian'], ['es', 'Spanisch', 'Spanish'], ['nl', 'Niederländisch', 'Dutch'], ['pl', 'Polnisch', 'Polish'], ['cz', 'Tschechisch', 'Czech'], ['dk', 'Dänisch', 'Danish'], ['se', 'Schwedisch', 'Swedish'], ['no', 'Norwegisch', 'Norwegian'], ['fi', 'Finnisch', 'Finnish'], ['pt', 'Portugiesisch', 'Portuguese']];
+// keyboard of the live system and of the installation; a password typed before belongs to the old one
+function keyboardSelect() {
+  const l = KEYBOARDS.some(k => k[0] === info.kbd) || !info.kbd ? KEYBOARDS : [[info.kbd, info.kbd, info.kbd], ...KEYBOARDS];
+  return el('label', { class: 'kbd' }, t('Tastatur', 'Keyboard'), el('select', { onchange: async e => {
+    const v = e.target.value; try { await api('keyboard', { layout: v }); info.kbd = v; st.p1 = st.p2 = ''; } catch (x) { tell(x.message); } draw();
+  } }, ...l.map(([v, d, n]) => el('option', { value: v, selected: v === info.kbd }, t(d, n)))));
+}
+
 function fileRow(value, set, save, name) {
   const i = el('input', { type: 'text', value, spellcheck: 'false', 'aria-label': t('Datei', 'File'), oninput: e => set(e.target.value.trim()) });
   return el('div', { class: 'row' }, i, el('button', { type: 'button', onclick: () => pick(save, name, f => { set(f); draw(); }) }, t('Auswählen ...', 'Choose ...')));
@@ -88,7 +97,7 @@ function drawMake() {
     (img || st.sel.size < 2) && el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: st.copies, onchange: e => st.copies = e.target.checked }), t('Alles doppelt speichern (copies=2): repariert einzelne defekte Sektoren, braucht doppelt Platz', 'Store everything twice (copies=2): repairs single bad sectors, needs twice the space'))),
   ];
   let name, p1, p2, auto;
-  if (user) r.push(card(t('3. Benutzer und Passwort', '3. User and password'), hint(t('Ein Passwort für alles: Desktop, SSH, napp-it cs und cs-team. Mit einem anderen Namen gilt es nur für Debian.', 'One password for everything: desktop, SSH, napp-it cs and cs-team. With another name it is only valid for Debian.')), hint(t('In Debian ist admin ein normaler Benutzer, kein root. Für direkten root-Zugriff per SSH (PuTTY, WinSCP) gibt es root; sein Passwort fragt der erste Start.', 'In Debian admin is an ordinary user, not root. For direct root access over SSH (PuTTY, WinSCP) there is root; the first start asks for its password.')), el('div', { class: 'fields' },
+  if (user) r.push(card(t('3. Benutzer und Passwort', '3. User and password'), hint(t('Ein Passwort für alles: Desktop, SSH, napp-it cs und cs-team. Mit einem anderen Namen gilt es nur für Debian.', 'One password for everything: desktop, SSH, napp-it cs and cs-team. With another name it is only valid for Debian.')), hint(t('In Debian ist admin ein normaler Benutzer, kein root. Für direkten root-Zugriff per SSH (PuTTY, WinSCP) gibt es root; sein Passwort fragt der erste Start.', 'In Debian admin is an ordinary user, not root. For direct root access over SSH (PuTTY, WinSCP) there is root; the first start asks for its password.')), info.kbd ? keyboardSelect() : '', el('div', { class: 'fields' },
     el('label', {}, t('Name (kleine Buchstaben)', 'Name (small letters)'), name = el('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', value: st.user, oninput: e => st.user = e.target.value })),
     el('label', {}, t('Passwort (ab 8 Zeichen)', 'Password (8 characters or more)'), p1 = el('input', { type: 'password', autocomplete: 'new-password', oninput: e => st.p1 = e.target.value })),
     el('label', {}, t('Wiederholen', 'Repeat'), p2 = el('input', { type: 'password', autocomplete: 'new-password', oninput: e => st.p2 = e.target.value }))),
