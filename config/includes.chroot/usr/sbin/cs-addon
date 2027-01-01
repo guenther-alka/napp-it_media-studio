@@ -256,7 +256,7 @@ def sunshine_switch(on):
         if os.path.exists(sunshine_auto()): os.remove(sunshine_auto())
         my_service('stop', SUNIT); return
     c = os.path.expanduser('~/.config/sunshine')
-    if not os.path.exists(c + '/sunshine.conf'): private(c + '/sunshine.conf', 'sunshine_name = %s\norigin_web_ui_allowed = pc\nupnp = disabled\n' % socket.gethostname())   # settings page only on this computer, no holes in the router
+    if not os.path.exists(c + '/sunshine.conf'): private(c + '/sunshine.conf', 'sunshine_name = %s\norigin_web_ui_allowed = pc\nupnp = disabled\n%s' % (socket.gethostname(), '' if out('systemd-detect-virt') in ('', 'none') else 'capture = x11\n'))   # settings page only on this computer, no holes in the router; in a virtual machine the default way (KMS) shows no mouse pointer
     try: own = json.load(open(c + '/sunshine_state.json')).get('username')
     except (OSError, ValueError): own = ''
     if not own:   # access for the window Remote Access, so nobody has to think of one more password
