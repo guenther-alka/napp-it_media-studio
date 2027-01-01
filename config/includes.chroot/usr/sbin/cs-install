@@ -241,7 +241,8 @@ run zpool set bootfs=$BE $POOL; umount $M/boot/efi
 # (0x is needed: ZFSBootMenu reads a host ID without letters as a decimal number)
 # command line of ZFSBootMenu: use only our pool, with the host ID of this system (also after a power failure), leave all other pools alone
 v=$(objdump -h $ZBM | awk '$2==".cmdline"{print $4}'); [ -n "$v" ] || fail "objdump"; Z=$M.efi; run cp $ZBM $Z
-printf 'quiet loglevel=0 nomodeset spl_hostid=0x%s zbm.prefer=%s!! zbm.import_policy=force zbm.timeout=5' "$(hostid)" "$PN" > $M.kcl
+printf 'quiet loglevel=0 nomodeset spl_hostid=0x%s zbm.prefer=%s!! zbm.import_policy=force zbm.timeout=5 i8042.noaux' "$(hostid)" "$PN" > $M.kcl
+# i8042.noaux: the boot manager must not switch on a PS/2 mouse or touchpad. Its movements fill the keyboard controller before Debian starts, which then has no keyboard (i8042: No controller found)
 # the same boot manager for computers without UEFI: kernel and initrd out of the EFI file, started by GRUB
 run objcopy -O binary --only-section=.linux $ZBM $M.k; run objcopy -O binary --only-section=.initrd $ZBM $M.i; [ -s $M.k ] && [ -s $M.i ] || fail "ZFSBootMenu: .linux .initrd"
 run objcopy --remove-section .cmdline $Z; run objcopy --add-section .cmdline=$M.kcl --change-section-vma .cmdline=0x$v $Z

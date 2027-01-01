@@ -154,6 +154,8 @@ A2. FIXED DECISIONS (media-studio)
     Laptop test by Gea 2027-01-01 with the live stick 0.5.0: ok, WLAN and closed lid too. Finding: the live system asked for the Debian password.
     Cause: cs-laptop only ended xfce4-screensaver, D-Bus started it again with its default = lock. Corrected in cs-laptop (settings off too, kind live | desk | laptop), tested in a VM with suspend. In the image from 0.5.1.
     Login window of the installed system: admin (later the last user) is selected, only the password is asked, others with the last entry of the list (usr/share/lightdm/lightdm.conf.d/50-cs-users.conf, also in the update package). From 0.5.1.
+    No keyboard and mouse at the login (VMware VM of Gea, 2027-01-01, kernel: "i8042: No controller found"): ZFSBootMenu left the PS/2 mouse switched on, mouse movements during its start of Debian filled the controller (3616 bytes read out).
+    Fix: i8042.noaux in the command line of ZFSBootMenu (cs-install). By hand with BIOS: add it in /boot/efi/grub/grub.cfg. OPEN for 0.5.1: installed systems get it with the update (BIOS grub.cfg, UEFI .cmdline of VMLINUZ.EFI and BOOTX64.EFI, both disks of a mirror).
   PROPOSALS:
   - File system POOL/media-studio/proxmox: disks as raw files (images/ID/), containers as raw images, copy of the configs of /etc/pve (VMs, containers, storage.cfg, never priv): one snapshot has disks and configs.
   - media-studio is the host: every minute it reads the configs over the QEMU guest agent, one direction only; nothing but the agent is installed in Proxmox (SSH key as reserve).
