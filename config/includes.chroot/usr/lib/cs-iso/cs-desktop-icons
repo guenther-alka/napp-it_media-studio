@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 """cs-desktop-icons [reset]: our desktop icons in fixed groups, one column for each (cs-welcome, at the sign-in)
 xfdesktop keeps row and column of every icon per monitor and sorts new ones in by name. The groups are set once per monitor and LAYOUT, icons moved by the
-user stay after that; reset sets them again. At most 5 rows: fits on a laptop too. Other icons (files, disks) get the free places."""
+user stay after that; reset sets them again. At most 5 rows: fits on a laptop too. Other icons (files, disks) start at the top right: a disk or stick that is there at the sign-in
+is placed before our icons and would push them away."""
 import json, os, subprocess, sys, time
 import yaml
 LAYOUT = 1
@@ -28,6 +29,7 @@ for _ in range(20):   # first sign-in: the file is written some seconds after th
     time.sleep(0.5)
 new = [c for c in cfg if ident(c) not in done['monitors']]
 if not new or len(procs()) != 1: sys.exit(0)   # nothing to do, or a remote desktop of the same user is open too
+run('xfconf-query', '-c', 'xfce4-desktop', '-p', '/desktop-icons/gravity', '-n', '-t', 'int', '-s', '2')   # 2: new icons from the top right downwards
 subprocess.run(['xfdesktop', '--quit'], capture_output=True)   # it writes its file when it ends
 for _ in range(50):
     if not procs(): break
