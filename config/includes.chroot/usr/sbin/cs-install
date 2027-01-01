@@ -208,6 +208,7 @@ if [ "$KIND" = master ]; then   # for every computer: free graphics drivers, the
     rm -f $M/etc/udev/rules.d/70-persistent-*; master_clean $M
 fi
 if [ $LIVE = 1 ]; then
+    printf '0.0 0 0.0\n0\nUTC\n' > $M/etc/adjtime   # LOCAL only in the live system
     for f in $(grep -rls '/run/live/medium' $M/etc/apt); do sed -i '\|/run/live/medium|d' $f; case $f in *.sources) rm -f $f ;; esac; done   # package source on the stick
     rm -rf $M/etc/sudoers.d/live $M/usr/share/polkit-1/rules.d/sudo_on_live.rules $M/var/lib/live $M/etc/live $M/etc/calamares $I/first; sed -i -E 's/^(autologin-user=).*/#\1/' $M/etc/lightdm/lightdm.conf 2>/dev/null
     [ -f $M/etc/ssh/sshd_config.d/10-cs-config.conf ] && sed -i '/^DenyUsers/d' $M/etc/ssh/sshd_config.d/10-cs-config.conf

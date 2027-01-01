@@ -49,9 +49,15 @@ echo "napp-it cs $(sed -n 's/^\$sys{"version"}="\([^"]*\)".*/\1/p' $B/data/wwwro
 # --- cs-team from its release on GitHub
 n=$(gh_get guenther-alka/cs-team '^cs-team-linux-amd64$' github); mkdir -p $B/_my/tools/cs-team/linux.amd64; install -m 755 $DL/$n $B/_my/tools/cs-team/linux.amd64/cs-team; echo "cs-team $(cat $DL/$n.tag)" >> $W/versions.new
 # web apps and cs-imageindex are not in the image (290 MB), cs-craft loads them at the first start
-# --- icons of the media apps for the desktop (the apps themselves are loaded at the first start: too large for the image)
-mkdir -p config/includes.chroot/usr/share/cs-iso/icons; for r in filmcraft effectcraft photocraft; do n=$(gh_get storytold/$r 'linux-x86_64\.deb$')
-  dpkg-deb --fsys-tarfile $DL/$n | tar -xO ./usr/share/icons/hicolor/scalable/apps/ai.storyteller.$r.svg > config/includes.chroot/usr/share/cs-iso/icons/$r.svg; done
+# --- icons of the apps for the ArtCraft Launcher, unchanged, out of their sources (the apps themselves are loaded later: too large for the image)
+I=config/includes.chroot/usr/share/cs-iso/icons; mkdir -p $I; RAW=https://raw.githubusercontent.com
+for r in anicraft cadcraft craft-anything deckcraft designcraft effectcraft figcraft filmcraft gridcraft lightcraft materialcraft pdfcraft photocraft soundcraft texturecraft vectorcraft wordcraft; do
+  [ -s $DL/icon_$r.svg ] && [ -n "$(find $DL/icon_$r.svg -mtime -30)" ] || { v=$(curl -fsSL $GH/storytold/$r/releases/latest/download/SHA256SUMS.txt | sed -n "s/.*$r-\([0-9][0-9.]*\)-linux-x86_64\.deb\$/\1/p" | head -1); p=$RAW/storytold/$r/v$v/assets/app-icon/hicolor
+    curl -fsSL -o $DL/icon.new $p/scalable/apps/ai.storyteller.$r.svg || { curl -fsSL -o $DL/icon.png $p/256x256/apps/ai.storyteller.$r.png   # no vector picture
+      echo "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\"><image width=\"256\" height=\"256\" href=\"data:image/png;base64,$(base64 -w0 $DL/icon.png)\"/></svg>" > $DL/icon.new; }; mv $DL/icon.new $DL/icon_$r.svg; }
+  cp $DL/icon_$r.svg $I/$r.svg
+done
+[ -s $I/mailcraft.svg ] || cp config/includes.chroot/usr/share/cs-iso/addons/mailcraft.svg $I/mailcraft.svg
 # --- cs-status, the live status page, belongs to this project: built from its sources (standard library of Go only)
 command -v go >/dev/null || apt-get install -y -qq golang-go >/dev/null
 mkdir -p config/includes.chroot/usr/sbin; (cd $SRC/cs-status; CGO_ENABLED=0 GOFLAGS=-buildvcs=false go build -trimpath -ldflags '-s -w' -o $W/config/includes.chroot/usr/sbin/cs-status .); echo "cs-status $VER" >> $W/versions.new

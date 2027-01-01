@@ -6,6 +6,7 @@ chmod 755 /usr/lib/cs-iso/* /usr/lib/systemd/system-shutdown/cs-eject /usr/sbin/
 chmod 700 /opt/csweb-gui/_cfg
 cs-login-hint on   # user / live at the console and in the login window
 locale-gen
+printf '0.0 0 0.0\n0\nLOCAL\n' > /etc/adjtime   # live system: the clock of the computer is never changed (with LOCAL timesyncd only sets the system time), otherwise Windows is wrong by its time zone afterwards. cs-install: UTC
 systemctl enable cs-grow.service cs-zfs-setup.service napp-it_cs.service cs-firstboot.service cs-team-start.service cs-status.service cs-firewall.service cs-scrub.timer cs-update.timer NetworkManager.service
 systemctl disable xrdp.service xrdp-sesman.service 2>/dev/null || true   # remote desktop: switched on with mediastudio-config, item 2
 systemctl disable ssh.service ssh.socket nfs-server.service rpcbind.service rpcbind.socket nfs-client.target iscsid.service iscsid.socket open-iscsi.service rtslib-fb-targetctl.service openipmi.service smartmontools.service ledmon.service sysstat.service sysstat-collect.timer sysstat-summary.timer 2>/dev/null || true

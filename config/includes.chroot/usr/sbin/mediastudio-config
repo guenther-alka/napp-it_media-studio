@@ -484,16 +484,16 @@ first_load() {   # first start of the installed system: one question for the app
     fi
     curl -fsI -m 8 https://github.com >/dev/null 2>&1 || { t 'Kein Internet: Programme spaeter mit Add-ons & Updates laden.' 'No internet: load the programs later with Add-ons & Updates.'; return; }
     f=$(df -m --output=avail / | tail -1); title "$(t 'Programme laden' 'Load programs')"
-    t '1) alles: FilmCraft, EffectCraft, PhotoCraft, 9 Web-Apps und lokale KI (4,5 GB)' '1) all: FilmCraft, EffectCraft, PhotoCraft, 9 web apps and local AI (4.5 GB)'
-    t '2) alles ohne lokale KI (0,8 GB)' '2) all without local AI (0.8 GB)'
+    t '1) alles: WordCraft, GridCraft, PDFCraft, FilmCraft, EffectCraft, PhotoCraft, 9 Web-Apps und lokale KI (4,9 GB)' '1) all: WordCraft, GridCraft, PDFCraft, FilmCraft, EffectCraft, PhotoCraft, 9 web apps and local AI (4.9 GB)'
+    t '2) alles ohne lokale KI (1,2 GB)' '2) all without local AI (1.2 GB)'
     t '3) nichts, spaeter mit dem Symbol Add-ons & Updates' '3) nothing, later with the icon Add-ons & Updates'
     a=$(ask "$(t 'Auswahl, Enter = 1: ' 'Selection, Enter = 1: ')")
     if [ -n "$(nvidia_card)" ] && ! nvidia_there; then n=$(ask "$(nvidia_card): $(t 'Treiber von NVIDIA laden (150 MB, schneller fuer Schnitt und KI)? [J/n] ' 'load the driver of NVIDIA (150 MB, faster for editing and AI)? [Y/n] ')"); case $n in [nN]*) n= ;; *) n=1 ;; esac; fi
-    PICK=; case $a in 2|3) ;; *) [ "$f" -gt 6800 ] && ai_pick $n ;; esac   # all questions first, then it runs alone
+    PICK=; case $a in 2|3) ;; *) [ "$f" -gt 8000 ] && ai_pick $n ;; esac   # all questions first, then it runs alone
     [ "$n" = 1 ] && nvidia_load; [ "$a" = 3 ] && return
-    if [ "$f" -lt 2800 ]; then t 'Zu wenig Platz, 3 GB noetig.' 'Not enough space, 3 GB needed.'; return; fi
+    if [ "$f" -lt 4000 ]; then t 'Zu wenig Platz, 4 GB noetig.' 'Not enough space, 4 GB needed.'; return; fi
     /usr/sbin/cs-craft install; [ "$a" = 2 ] && { echo; llm_note; return; }
-    if [ "$f" -gt 6800 ]; then ai_load; else t 'Lokale KI: zu wenig Platz, 7 GB noetig.' 'Local AI: not enough space, 7 GB needed.'; fi
+    if [ "$f" -gt 8000 ]; then ai_load; else t 'Lokale KI: zu wenig Platz, 8 GB noetig.' 'Local AI: not enough space, 8 GB needed.'; fi
 }
 
 set_userpw() {   # system from a master image: the user has the password "live" and sudo without password until now

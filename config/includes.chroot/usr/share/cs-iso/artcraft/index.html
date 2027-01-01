@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArtCraft Launcher</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="artcraft.css">
+<link rel="icon" href="artcraft.svg">
+</head>
+<body>
+<header><nav id="tabs" role="tablist"></nav><div id="kinds" role="group"></div><span id="sub"></span></header>
+<div id="search" hidden><input id="q" type="search" autocomplete="off" spellcheck="false"><select id="style"></select></div>
+<p id="msg" role="alert" hidden></p>
+<main id="main"></main>
+<dialog id="ask"><h2 id="askTitle"></h2><div id="askBody"></div><div class="end"><button id="askNo" type="button"></button><button id="askYes" type="button" class="go"></button></div></dialog>
+<script src="app.js"></script>
+</body>
+</html>

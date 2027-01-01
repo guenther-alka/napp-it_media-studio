@@ -1,11 +1,12 @@
 #!/bin/bash
 # cs-craft: ArtCraft apps, unchanged original packages from github.com/storytold, and tools that are too large for the image
-#   cs-craft run APP [FILE]     desktop icon: start the app, load it before if it is not there yet
+#   cs-craft run APP [FILE]     start the app, load it before if it is not there yet
 #   cs-craft install [APP ...]  load the media apps, all web apps and cs-imageindex, or only these, also goose (root)
+#   cs-craft remove APP         program or web app (web:APP), files of the user stay (root)
 #   cs-craft update             newer versions of everything that is loaded (root)
 PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH; umask 022
-MEDIA='filmcraft effectcraft photocraft'
-MORE='gridcraft wordcraft pdfcraft deckcraft'   # normal programs only when Goose shall use them (goose-config), otherwise as web apps
+MEDIA='filmcraft effectcraft photocraft wordcraft gridcraft pdfcraft'   # loaded by the first setup
+MORE='deckcraft designcraft soundcraft anicraft cadcraft craft-anything figcraft lightcraft materialcraft texturecraft vectorcraft'   # loaded with the ArtCraft Launcher (cs-artcraft)
 WEB='web:wordcraft web:gridcraft web:deckcraft web:pdfcraft web:designcraft web:photocraft web:filmcraft web:effectcraft web:soundcraft'
 B=/opt/csweb-gui/_my; R=$B/wwwroot/webcraft; II=$B/tools/cs-imageindex/linux.amd64
 . /usr/lib/cs-iso/lib.sh
@@ -14,7 +15,7 @@ no() { echo "$1: $(t 'nicht geladen' 'not loaded') ($2)"; return 1; }
 # APP REGEX: newest file of the release with checksum -> U (url) N (name) H (sha256), without the GitHub API (limit per hour)
 find_app() {
     local s; U=https://github.com/storytold/$1/releases/latest/download
-    [[ $1 =~ ^[a-z]+$ ]] && s=$(curl -fsSL "$U/SHA256SUMS.txt") || { no "$1" "$(t 'keine Verbindung zu GitHub' 'no connection to GitHub')"; return 1; }
+    [[ $1 =~ ^[a-z][a-z-]*$ ]] && s=$(curl -fsSL "$U/SHA256SUMS.txt") || { no "$1" "$(t 'keine Verbindung zu GitHub' 'no connection to GitHub')"; return 1; }
     read -r H N < <(echo "$s" | tr -d '\r*' | sed 's| \./| |' | grep -E -- "$2"); [ ${#H} = 64 ] || no "$1" "$(t 'nicht im Release' 'not in the release')"
 }
 get() { curl -fL -# -o "$2" "$1" && echo "$3  $2" | sha256sum -c --quiet - ; }   # URL FILE SHA256
@@ -64,14 +65,16 @@ c=$1; shift
 case $c in
     install|update) [ "$(id -u)" = 0 ] || { echo root; exit 1; }; r=0
         if [ $c = update ]; then
-            set -- $(for a in $MEDIA $MORE goose; do dpkg-query -W -f '${Status}\n' $a 2>/dev/null | grep -q ' installed' && echo $a; done; for a in $WEB; do [ -d $R/${a#web:} ] && echo $a; done; [ -x $II/cs-imageindex ] && echo imageindex); [ $# = 0 ] && exit 0
+            set -- $(for a in $MEDIA $MORE goose; do dpkg-query -W -f '${Status}\n' $a 2>/dev/null | grep -q ' installed' && echo $a; done; for a in $MEDIA $MORE; do [ -f $R/$a/.cs-version ] && echo web:$a; done; [ -x $II/cs-imageindex ] && echo imageindex); [ $# = 0 ] && exit 0
         elif [ $# = 0 ]; then set -- $MEDIA $WEB imageindex; fi
         for a in "$@"; do case $a in web:*) web ${a#web:} ;; imageindex) imageindex ;; goose) goose ;; *) load $a ;; esac || r=1; done; exit $r ;;
-    run) a=$1; shift; [[ " $MEDIA " == *" $a "* ]] || exit 1
+    remove) [ "$(id -u)" = 0 ] || { echo root; exit 1; }; a=${1#web:}; [[ " $MEDIA $MORE " == *" $a "* ]] || exit 1
+        if [ "$a" != "$1" ]; then rm -rf "$R/$a"; else DEBIAN_FRONTEND=noninteractive apt-get -y -qq -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=300 purge "$a" >/dev/null; fi ;;
+    run) a=$1; shift; [[ " $MEDIA $MORE " == *" $a "* ]] || exit 1
         if [ ! -x /usr/bin/$a ]; then
             L=$(mktemp); ( pkexec /usr/sbin/cs-craft install $a > $L 2>&1 ) | zenity --progress --pulsate --auto-close --no-cancel --width=460 --title="ArtCraft" --text="$(t "$a wird einmalig aus dem Internet geladen ..." "$a is loaded from the internet once ...")" 2>/dev/null
             [ -x /usr/bin/$a ] || { zenity --error --width=460 --title="ArtCraft" --text="$(grep -v '#' $L | tail -2)" 2>/dev/null; rm -f $L; exit 1; }; rm -f $L
         fi
         exec /usr/bin/$a "$@" ;;
-    *) sed -n '2,5p' "$0" ;;
+    *) sed -n '2,6p' "$0" ;;
 esac

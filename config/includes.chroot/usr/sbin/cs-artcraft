@@ -1,0 +1,137 @@
+#!/usr/bin/python3
+"""cs-artcraft: ArtCraft Launcher of napp-it @PROJECT@ (desktop icon)
+  cs-artcraft                                 window: installed apps, more apps for Linux, web apps for the browser, fonts
+  cs-artcraft install|remove app|web NAME     the same without window (administrator rights)
+The apps are unchanged originals (github.com/storytold), loaded by cs-craft. Fonts come from the index of ArtCraft (free licenses), every file is checked
+with its SHA256; they are only for this user, in ~/.local/share/fonts/artcraft, without administrator rights. Window and web server come from cs-addon."""
+import fcntl, gzip, hashlib, importlib.machinery, importlib.util, json, os, re, shutil, socket, subprocess, sys, threading, time, urllib.parse
+l = importlib.machinery.SourceFileLoader('cs_addon', '/usr/sbin/cs-addon'); s = importlib.util.spec_from_loader('cs_addon', l); A = importlib.util.module_from_spec(s); sys.dont_write_bytecode = True; l.exec_module(A)
+Stop = A.Stop; D = '/usr/share/cs-iso/artcraft'
+def t(de, en): return A.t(de, en)
+# name, purpose, MB to load as program and as web app (0 = there is none)
+APPS = [('anicraft', 'AniCraft', '2D-Animation', '2D animation', 42, 10), ('cadcraft', 'CADCraft', 'Technisches Zeichnen (CAD)', 'Computer-aided design', 99, 19), ('craft-anything', 'Craft Anything', 'Zeigt, wie Software aufgebaut ist', 'Shows how software is made', 78, 2),
+    ('deckcraft', 'DeckCraft', 'Präsentationen', 'Presentations', 140, 26), ('designcraft', 'DesignCraft', 'Seitenlayout und Druck', 'Page layout and publishing', 187, 51), ('effectcraft', 'EffectCraft', 'Titel, Effekte und Animation für Videos', 'Titles, effects and animation for videos', 119, 33),
+    ('figcraft', 'FigCraft', 'Oberflächen und Prototypen entwerfen', 'Interface design and prototypes', 147, 15), ('filmcraft', 'FilmCraft', 'Videoschnitt, Farbe und Ton', 'Video editing, color and sound', 123, 24), ('gridcraft', 'GridCraft', 'Tabellen: XLSX, CSV', 'Spreadsheets: XLSX, CSV', 65, 14),
+    ('lightcraft', 'LightCraft', 'Fotoverwaltung und RAW-Entwicklung', 'Photo library and raw development', 177, 102), ('mailcraft', 'MailCraft', 'Mail, Kalender, Kontakte. Testversion', 'Mail, calendar, contacts. Test version', 58, 0), ('materialcraft', 'MaterialCraft', 'Materialien für 3D', 'Materials for 3D', 90, 30),
+    ('pdfcraft', 'PDFCraft', 'PDF lesen und bearbeiten, Texterkennung', 'Read and edit PDF, text recognition', 164, 49), ('photocraft', 'PhotoCraft', 'Bildbearbeitung mit Ebenen', 'Image editing with layers', 262, 45), ('soundcraft', 'SoundCraft', 'Ton aufnehmen, schneiden und mischen', 'Record, edit and mix sound', 30, 12),
+    ('texturecraft', 'TextureCraft', '3D-Modelle bemalen', 'Paint 3D models', 73, 12), ('vectorcraft', 'VectorCraft', 'Vektorgrafik und Illustration', 'Vector graphics and illustration', 263, 92), ('wordcraft', 'WordCraft', 'Textverarbeitung: DOCX, ODT', 'Word processor: DOCX, ODT', 182, 46)]
+
+# ---------------------------------------------------------------- apps
+def web(i):
+    try: return open('%s/%s/.cs-version' % (A.WEB, i)).read().strip().lstrip('v')
+    except OSError: return ''
+def native():   # installed programs: name -> version
+    r = {}
+    for x in A.out('dpkg-query', '-W', '-f', '${Package}\t${db:Status-Status}\t${Version}\n', *[a[0] for a in APPS]).splitlines():
+        n, s, v = x.split('\t')
+        if s == 'installed' and os.path.exists('/usr/bin/' + n): r[n] = re.sub(r'-\d+$', '', v)
+    return r
+def overview():
+    n = native()
+    return dict(de=A.DE, live=A.live(), fonts=mine(), apps=[dict(id=a[0], name=a[1], use=t(a[2], a[3]), app=n.get(a[0], ''), web=web(a[0]), loadApp=A.size(a[4]), loadWeb=A.size(a[5]) if a[5] else '') for a in APPS])
+def check(kind, i):
+    a = next((a for a in APPS if a[0] == i), None)
+    if not a or kind not in ('app', 'web') or kind == 'web' and not a[5]: raise Stop(t('Unbekannte App: ', 'Unknown app: ') + str(i))
+    return a
+def do(q):   # load or remove, progress in the window
+    act, kind, i = q.get('action'), q.get('kind'), q.get('id')
+    if act not in ('install', 'remove'): raise Stop('action')
+    if kind == 'font': font_job(act, str(i)); return
+    a = check(kind, i); A.run_job(a[1] + ' ' + (t('wird geladen', 'is being loaded') if act == 'install' else t('wird entfernt', 'is being removed')), i, a[1], act + '-' + kind, ['/usr/sbin/cs-artcraft', act, kind, i, '--lang=' + t('de', 'en')])
+def listens(p):
+    try: socket.create_connection(('127.0.0.1', p), 1).close(); return True
+    except OSError: return False
+def show(q):
+    kind, i = q.get('kind'), q.get('id'); a = check(kind, i)
+    if kind == 'app':
+        if not os.path.exists('/usr/bin/' + i): raise Stop(a[1] + ': ' + t('nicht geladen', 'not loaded'))
+        c = ['/usr/bin/' + i]
+    else:   # cs-team is the faster web server for them, napp-it cs has them too
+        p = ':9004' if listens(9004) else '' if listens(443) else None
+        if p is None: raise Stop(t('Die Web-Apps brauchen cs-team oder napp-it cs, beide sind aus. Einschalten: Remote Access.', 'The web apps need cs-team or napp-it cs, both are off. Switch on: Remote Access.'))
+        c = ['xdg-open', 'https://localhost%s/webcraft/%s/' % (p, i)]
+    subprocess.Popen(c, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+
+# ---------------------------------------------------------------- fonts: of the user, no administrator rights
+FD = os.path.expanduser('~/.local/share/fonts/artcraft'); FC = os.path.expanduser('~/.cache/cs-artcraft'); RAW = 'https://raw.githubusercontent.com/storytold/craft-font-index/main/'
+BASE = ['Carlito', 'Caladea', 'Inter', 'Roboto', 'Open Sans', 'Lato', 'Montserrat', 'Poppins', 'Nunito Sans', 'Source Sans 3', 'Source Serif 4', 'Merriweather', 'Playfair Display', 'Oswald', 'Bebas Neue', 'JetBrains Mono']   # shown without a search
+NOTE = {'Carlito': ('gleiche Breiten wie Calibri', 'same widths as Calibri'), 'Caladea': ('gleiche Breiten wie Cambria', 'same widths as Cambria')}
+KIND = {'SANS_SERIF': ('ohne Serifen', 'sans serif'), 'SERIF': ('mit Serifen', 'serif'), 'MONOSPACE': ('feste Breite', 'monospace'), 'DISPLAY': ('Überschriften', 'display'), 'HANDWRITING': ('Handschrift', 'handwriting')}
+INDEX = {}; FLOCK = threading.Lock()
+def folder(n): return re.sub(r'[^\w .+-]', '_', n).strip(' .') or '_'
+def mine():
+    try: return sorted(json.load(open(FD + '/' + x + '/.family'))['family'] for x in os.listdir(FD) if os.path.exists(FD + '/' + x + '/.family'))
+    except (OSError, ValueError, KeyError): return []
+def index():   # family -> entry; the list is kept for a week
+    with FLOCK:
+        if INDEX: return INDEX
+        os.makedirs(FC, exist_ok=True); f = FC + '/sources.json'
+        def load(name, sha):   # out of the cache or new, always checked
+            p = FC + '/' + name.split('/')[-1]
+            for new in (False, True):
+                if new: open(p, 'wb').write(A.get(RAW + name, 120))
+                if os.path.exists(p) and hashlib.sha256(open(p, 'rb').read()).hexdigest() == sha: return json.loads(gzip.decompress(open(p, 'rb').read()))
+            raise Stop(t('Prüfsumme der Schriftenliste falsch.', 'Checksum of the font list wrong.'))
+        try:
+            if not os.path.exists(f) or time.time() - os.path.getmtime(f) > 604800: b = A.get(RAW + 'sources.json'); json.loads(b); open(f, 'wb').write(b)
+        except (OSError, ValueError):
+            if not os.path.exists(f): raise Stop(t('Die Schriftenliste ist nicht erreichbar. Gibt es eine Internetverbindung?', 'The font list cannot be reached. Is there an internet connection?'))
+        try: l = [load(x['gz_path'], x['gz_sha256']) for x in json.load(open(f))['indexes']]
+        except OSError: raise Stop(t('Die Schriftenliste ist nicht erreichbar. Gibt es eine Internetverbindung?', 'The font list cannot be reached. Is there an internet connection?'))
+        except Stop: os.remove(f); raise
+        r = {}
+        for j in l:
+            for x in j['families']:
+                if x['files'] and x['family'] not in r: r[x['family']] = dict(family=x['family'], kind=(x.get('categories') or [''])[0], license=x.get('license_spdx') or x.get('license') or '', repo=x.get('repo') or j.get('repo'), ref=x.get('ref') or j.get('ref'), urls=x.get('file_urls') or j['source_info']['file_urls'], files=x['files'], text=x.get('license_file'))
+        INDEX.update(r); return INDEX
+def fonts(q):   # search: at most 60 families
+    d = index(); w = str(q.get('q') or '').lower().split(); k = q.get('kind') or ''
+    l = [d[n] for n in BASE if n in d] if not w and not k else sorted((x for n, x in d.items() if all(y in n.lower() for y in w) and (not k or x['kind'] == k)), key=lambda x: (not x['family'].lower().startswith(w[0] if w else ''), x['family'].lower()))
+    return dict(count=len(l) if w or k else 0, total=len(d), kinds=[[a, t(*b)] for a, b in KIND.items()], list=[dict(name=x['family'], use=' \u00b7 '.join(y for y in (t(*NOTE.get(x['family'], ('', ''))), t(*KIND.get(x['kind'], ('', ''))), x['license']) if y), size=A.size(max(1, round(sum(f['size'] for f in x['files']) / 1e6)))) for x in l[:60]])
+def font_file(x, f):   # one file, first address that has the right content
+    for u in x['urls']:
+        try: b = A.get(u.format(sha256=f['sha256'], repo=f.get('repo') or x['repo'] or '', ref=f.get('ref') or x['ref'] or '', path=urllib.parse.quote(f['path'])), 120)
+        except (OSError, ValueError, KeyError): continue
+        if hashlib.sha256(b).hexdigest() == f['sha256']: return b
+    raise Stop(x['family'] + ': ' + t('nicht erreichbar oder Prüfsumme falsch, nichts installiert.', 'not reachable or checksum wrong, nothing installed.'))
+def font_install(n):
+    x = index().get(n)
+    if not x: raise Stop(t('Unbekannte Schrift: ', 'Unknown font: ') + n)
+    g = FD + '/' + folder(n); w = FD + '/.new'; shutil.rmtree(w, ignore_errors=True); os.makedirs(w); all_ = sum(f['size'] for f in x['files']) or 1; done = 0
+    try:
+        for f in x['files']:
+            m = re.search(r'\.(ttf|otf|ttc)$', f['path'], re.I)
+            if not m: continue
+            open('%s/%s' % (w, folder(f['path'].split('/')[-1])), 'wb').write(font_file(x, f)); done += f['size']; A.JOB['percent'] = min(99, 100 * done // all_)
+        if not done: raise Stop(n + ': ' + t('keine passende Datei.', 'no suitable file.'))
+        if x['text']: open(w + '/LICENSE.txt', 'wb').write(font_file(x, x['text']))
+        open(w + '/.family', 'w').write(json.dumps(dict(family=n, license=x['license'], source=x['repo']))); shutil.rmtree(g, ignore_errors=True); os.rename(w, g)
+    finally: shutil.rmtree(w, ignore_errors=True)
+def font_job(act, n):
+    if act == 'remove' and n not in mine(): raise Stop(t('Unbekannte Schrift: ', 'Unknown font: ') + n)
+    with A.LOCK:
+        if A.JOB['running']: raise Stop(t('Es läuft schon eine Aufgabe.', 'A job is running already.'))
+        A.JOB.update(title=n + ' ' + (t('wird geladen', 'is being loaded') if act == 'install' else t('wird entfernt', 'is being removed')), running=True, percent=-1, line='', log=[], error='', done=False, id=n, name=n, action=act + '-font')
+    def work():
+        try:
+            if act == 'install': font_install(n)
+            else: shutil.rmtree(FD + '/' + folder(n))
+            subprocess.run(['fc-cache', '-f', FD], capture_output=True); A.JOB['done'] = True
+        except Exception as e: A.JOB['error'] = str(e) or t('Das hat nicht geklappt.', 'That did not work.')
+        finally: A.JOB['running'] = False
+    threading.Thread(target=work, daemon=True).start()
+
+def main():
+    c = [x for x in sys.argv[1:] if not x.startswith('--')]
+    for x in sys.argv[1:]:
+        if x.startswith('--lang='): A.DE = x == '--lang=de'
+    if not c: A.window('cs-artcraft', D, {'/api/list': overview}, {'/api/do': do, '/api/show': show, '/api/fonts': fonts}, 860, 900); return
+    if len(c) != 3 or c[0] not in ('install', 'remove'): print(__doc__); sys.exit(1)
+    a = check(c[1], c[2]); A.root(sys.argv[1:]); f = open('/run/cs-addon.lock', 'w')
+    try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: raise Stop(t('Es läuft schon eine Aufgabe.', 'A job is running already.'))
+    if c[2] == 'mailcraft': A.do(c[0], 'mailcraft', {})   # other project, entry of Add-ons & Updates
+    else: A.dpkg_ready(); A.step(['/usr/sbin/cs-craft', c[0], ('web:' if c[1] == 'web' else '') + c[2]], 5, 95)
+    if bool(web(a[0]) if c[1] == 'web' else native().get(a[0])) != (c[0] == 'install'): raise Stop(t('Das hat nicht geklappt, Protokoll: ', 'That did not work, log: ') + A.LOG)
+    A.say(a[1] + ': ' + t('fertig', 'done'))
+A.start(main)

@@ -1,0 +1,27 @@
+#!/bin/bash
+# cs-bootfix: boot manager of a system installed with 0.5.0 or older (called once by cs-update after an update, cs-install does it for new ones):
+# adds i8042.noaux to the command line of ZFSBootMenu. Without it a PS/2 mouse or touchpad moved during the start could leave Debian without a keyboard.
+# All disks of a mirror, UEFI (.cmdline of the EFI files) and BIOS (grub.cfg). A file is only replaced after its new version was checked.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH LC_ALL=C; P=i8042.noaux; r=0
+[ "$(id -u)" = 0 ] && [ "$(findmnt -no FSTYPE /)" = zfs ] || exit 0
+W=$(mktemp -d /run/cs-bootfix.XXXXXX); trap 'umount $W/m 2>/dev/null; rm -rf $W' EXIT
+put() { [ "$(df --output=avail -k "$(dirname "$2")" | tail -1)" -gt $(($(stat -c %s "$1") / 1024 + 4096)) ] && cp "$1" "$2.new" && sync && cmp -s "$1" "$2.new" && mv "$2.new" "$2" && sync || { rm -f "$2.new"; return 1; }; }   # NEW TARGET
+sect() { objdump -h "$1" | awk '$2==".linux"||$2==".initrd"{print $2,$3}'; }
+cmd() { rm -f $W/c; objcopy -O binary --only-section=.cmdline "$1" $W/c && tr -d '\0' < $W/c; }
+efi() {   # EFI file
+    local c v; c=$(cmd "$1") || return 1; case " $c " in *" $P "*) return 0 ;; *zbm.prefer=*) ;; *) return 0 ;; esac   # done already, or not ours
+    v=$(objdump -h "$1" | awk '$2==".cmdline"{print $4}'); [ -n "$v" ] && cp "$1" $W/x && printf '%s %s' "$c" $P > $W/kcl || return 1
+    objcopy --remove-section .cmdline $W/x && objcopy --add-section .cmdline=$W/kcl --change-section-vma .cmdline=0x$v $W/x || return 1
+    [ "$(cmd $W/x)" = "$c $P" ] && [ "$(sect $W/x)" = "$(sect "$1")" ] && [ "$(sect $W/x | wc -l)" = 2 ] && put $W/x "$1" && echo "$1"
+}
+for v in $(zpool status -LP "$(findmnt -no SOURCE / | cut -d/ -f1)" | awk '$1 ~ /^\/dev\//{print $1}'); do
+    d=$(lsblk -dnpo PKNAME "$v"); [ -b "$d" ] || continue
+    for e in $(lsblk -lnpo NAME,PARTTYPE "$d" | awk 'tolower($2)=="c12a7328-f81f-11d2-ba4b-00a0c93ec93b"{print $1}'); do
+        m=$(findmnt -nro TARGET -S "$e" | head -1); [ -n "$m" ] || { m=$W/m; mkdir -p $m; mount "$e" $m || { r=1; continue; }; }
+        g=$m/grub/grub.cfg
+        if grep -qs 'zbm.prefer=' "$g" && ! grep -q "$P" "$g"; then sed "/^linux .*zbm\.prefer=/s/\$/ $P/" "$g" > $W/g; grep -q "^linux .* $P\$" $W/g && put $W/g "$g" && echo "$g" || r=1; fi
+        for f in $m/EFI/ZBM/VMLINUZ.EFI $m/EFI/BOOT/BOOTX64.EFI; do [ ! -s "$f" ] || efi "$f" || { echo "! $f"; r=1; }; done
+        [ "$m" = $W/m ] && umount $m
+    done
+done
+exit $r
