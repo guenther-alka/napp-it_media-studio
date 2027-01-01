@@ -30,4 +30,6 @@ xorgxrdp
 xauth
 ssl-cert
 nftables
+wireguard-tools
+qrencode
 apparmor

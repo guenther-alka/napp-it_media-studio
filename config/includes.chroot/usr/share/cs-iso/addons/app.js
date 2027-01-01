@@ -26,17 +26,19 @@ function card(a) {
   const run = J && J.running, mine = run && J.id === a.id, off = run || S.live;
   const web = a.port ? (a.scheme || 'http') + '://' + S.host + ':' + a.port + '/' : '';
   let info = a.load + t(' Download, ', ' download, ') + a.disk + t(' auf der Platte', ' on the disk'), cls = '';
-  if (a.installed) [info, cls] = a.running ? [a.local ? t('Läuft', 'Running') : a.port ? t('Läuft: ', 'Running: ') + web : t('Installiert', 'Installed'), 'on'] : [t('Läuft nicht', 'Not running'), 'off'];
+  if (a.installed) [info, cls] = a.running ? [a.id === 'sunshine' ? t('Sunshine ist an', 'Sunshine is on') : a.port ? t('Läuft: ', 'Running: ') + web : t('Installiert', 'Installed'), 'on'] : a.id === 'sunshine' ? [t('Sunshine ist aus', 'Sunshine is off'), ''] : [t('Läuft nicht', 'Not running'), 'off'];
+  else if (a.level) info = a.level[0].toUpperCase() + a.level.slice(1) + ' \u00b7 ' + info;
   const foot = el('div', { class: 'foot' }, el('small', { class: cls }, info));
   if (a.installed) {
     foot.append(btn(t('Entfernen', 'Remove'), () => remove(a), 'quiet', off));
     if (a.newer) foot.append(btn(t('Aktualisieren', 'Update'), () => go('update', a), '', off));
-    if (a.running && a.id !== 'nvidia') foot.append(btn(a.id === 'ollama' ? t('Modelle \u2026', 'Models \u2026') : t('Öffnen', 'Open'), () => open(a), a.newer ? '' : 'go'));
+    if (a.id === 'sunshine') foot.append(btn('Remote Access', () => open(a)), a.part ? btn(t('Moonlight öffnen', 'Open Moonlight'), () => open({ id: 'moonlight' }), 'go') : btn(t('Moonlight hinzufügen', 'Add Moonlight'), () => start({ action: 'install', id: 'moonlight' }), 'go', off));
+    else if (a.running && a.id !== 'nvidia') foot.append(btn(a.id === 'ollama' ? t('Modelle \u2026', 'Models \u2026') : t('Öffnen', 'Open'), () => open(a), a.newer ? '' : 'go'));
     else if (a.id === 'nvidia') foot.append('');
     else foot.append(btn(t('Starten', 'Start'), () => go('start', a), 'go', off));
   } else foot.append(btn(t('Installieren', 'Install'), () => install(a), 'go', off));
   const c = el('article', { id: 'a-' + a.id }, el('img', { src: a.id + '.svg', alt: '' }),
-    el('h3', {}, a.name, a.version && el('small', {}, a.version + (a.newer ? '  \u2192  ' + a.newer : ''))), el('p', {}, el('b', { class: 'use' }, a.use), a.text));
+    el('h3', {}, a.name, a.mark && el('span', { class: 'mark' }, t('Nur Test', 'Test only')), a.version && el('small', {}, a.version + (a.newer ? '  \u2192  ' + a.newer : ''))), el('p', {}, el('b', { class: 'use' }, a.use), a.text));
   c.append(mine ? el('div', { class: 'job', 'aria-live': 'polite' }, el('div', { class: 'bar' }, el('div', { id: 'fill' })), el('small', { id: 'line' })) : foot);
   return c;
 }
@@ -81,7 +83,7 @@ function draw() {
   if (tab === 'updates') { $('sub').textContent = S.live ? t('Das Live-System speichert nichts. Updates gibt es nach der Installation.', 'The live system saves nothing. Updates come after the installation.') : t('System, napp-it cs, cs-team, Apps und Add-ons an einer Stelle. Nichts wird von selbst installiert.', 'System, napp-it cs, cs-team, apps and add-ons in one place. Nothing is installed by itself.'); drawUpdates(); return; }
   $('sub').textContent = S.live ? t('Das Live-System speichert nichts. Add-ons gibt es nach der Installation.', 'The live system saves nothing. Add-ons come after the installation.')
     : t('Programme und Server zum Nachladen. Vor jeder Änderung entsteht ein Boot Environment, damit geht es immer zurück. Frei: ', 'Optional programs and servers. A boot environment is made before every change, so there is always a way back. Free: ') + S.free;
-  $('main').replaceChildren(...S.groups.map(g => el('section', {}, el('h2', {}, g.name, el('small', {}, g.text)), el('div', { class: 'grid' }, ...S.addons.filter(a => a.group === g.id).map(card)))));
+  $('main').replaceChildren(...S.groups.map(g => el('section', {}, el('h2', {}, g.name), el('div', { class: 'grid' }, ...S.addons.filter(a => a.group === g.id).map(card)))));
   progress();
 }
 function progress() {
@@ -106,7 +108,8 @@ function pools(label) {
 }
 async function install(a) {
   const o = { action: 'install', id: a.id }, body = []; let sel;
-  if (a.id === 'sunshine') body.push(p(t('Wer sich mit Moonlight verbindet, sieht und bedient diesen Desktop. Jedes Gerät muss einmal mit einer PIN zugelassen werden.', 'Whoever connects with Moonlight sees and controls this desktop. Every device has to be admitted once with a PIN.')));
+  if (a.id === 'sunshine') body.push(p(t('Beide Programme werden geladen. Sunshine bleibt aus, bis Sie es in „Remote Access“ einschalten. Wer sich dann mit Moonlight verbindet, sieht und bedient diesen Desktop, jedes Gerät muss einmal mit einer PIN zugelassen werden.', 'Both programs are loaded. Sunshine stays off until you switch it on in "Remote Access". Whoever connects with Moonlight then sees and controls this desktop, every device has to be admitted once with a PIN.')));
+  else if (a.mark === 'test') body.push(p(t('MailCraft ist eine öffentliche Testversion. Bitte nur mit einem Testkonto benutzen, oder über IMAP, wenn es eine Kopie der Mails gibt. Für die tägliche Arbeit ist Thunderbird die sichere Wahl.', 'MailCraft is a public beta. Please use it only with a test account, or over IMAP if there is a copy of the mails. Thunderbird is the safe choice for daily work.')));
   else if (a.id === 'portainer') {
     body.push(p(t('Anmeldung als admin mit dem Passwort von cs-team. Wird es dort geändert, gilt das neue auch hier.', 'Sign in as admin with the password of cs-team. If it is changed there, the new one is valid here too.')),
       p(t('Achtung: Wer sich an Portainer anmelden kann, kann über Docker alles auf diesem Rechner tun, wie root. Nur im eigenen Netz benutzen.', 'Caution: whoever can sign in to Portainer can do everything on this computer through Docker, like root. Use it only in your own network.')));

@@ -26,3 +26,16 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .sw, .sw::after { transition: none; } }
 .shut, .more .shut { color: var(--err) !important; font-weight: 600; font-size: 13px; }
 article > .shut { grid-column: 2; margin-top: 4px; }
+.row select { width: auto; min-width: 176px; margin: 0; min-height: 34px; }
+.row select.limited { color: var(--err); font-weight: 600; }
+.full { flex: 1 1 100%; }
+.entry { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.more a, #askText a { color: var(--accent); }
+.text { display: block; flex: 1; min-width: 240px; width: 100%; font: inherit; font-weight: 400; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 7px 10px; }
+.entry .text { width: auto; }
+textarea.text { font: 13px/1.4 "Noto Sans Mono", ui-monospace, monospace; resize: none; word-break: break-all; margin-top: 5px; }
+.field .text { margin-top: 5px; }
+#askText { margin-bottom: 6px; }
+#askText .entry { margin-bottom: 14px; }
+.phone { display: flex; gap: 18px; align-items: center; }
+.qr { width: 190px; min-width: 190px; background: #fff; border-radius: 10px; }

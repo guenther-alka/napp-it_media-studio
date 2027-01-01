@@ -67,3 +67,20 @@ footer { padding-top: 14px; }
 @media (max-width: 900px) { .gauges { grid-template-columns: repeat(2, 1fr); } main { grid-template-columns: 1fr; } .facts { display: none; } }
 @media (max-width: 420px) { body { padding: 12px; } figure { padding: 10px; } .val { font-size: 25px; } }
 @media (prefers-reduced-motion: reduce) { .needle { transition: none; } .lamp.big.l3 { animation: none; } }
+#alerts.warn { border-color: var(--r); color: var(--r); }
+dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 16px; padding: 24px; width: min(620px, 94vw); max-height: 92vh; overflow: auto; margin: auto; }
+dialog::backdrop { background: rgba(0,0,0,.5); }
+dialog h2 { font-size: 20px; margin-bottom: 14px; }
+dialog h3 { font-size: 14px; margin: 16px 0 6px; }
+dialog hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+dialog .check { display: flex; gap: 10px; align-items: center; min-height: 34px; cursor: pointer; }
+dialog input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--c); }
+dialog input:not([type=checkbox]) { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-height: 36px; padding: 0 10px; }
+dialog .num { width: 84px; }
+dialog .line { display: block; margin-bottom: 8px; }
+dialog .field { display: block; margin-top: 12px; }
+dialog .field input { display: block; width: 100%; margin: 5px 0; }
+dialog .note { min-height: 22px; margin-top: 10px; }
+dialog .end { display: flex; gap: 10px; margin-top: 12px; }
+dialog .gap { flex: 1; }
+dialog .go { background: var(--c); border-color: var(--c); color: #04222d; font-weight: 600; }

@@ -1,0 +1,16 @@
+#!/usr/bin/python3
+"""cs-status-window: window of the icon Status. It shows the page of cs-status (http://localhost:9010) and, in addition to a browser, the settings of
+the alerts: reading needs no rights, changes run "cs-status alerts-set" with administrator rights. Window and web server come from cs-addon."""
+import importlib.machinery, importlib.util, json, subprocess, sys
+l = importlib.machinery.SourceFileLoader('cs_addon', '/usr/sbin/cs-addon'); s = importlib.util.spec_from_loader('cs_addon', l); A = importlib.util.module_from_spec(s); sys.dont_write_bytecode = True; l.exec_module(A)
+t, Stop = A.t, A.Stop
+
+def root(cmd, data=''):
+    x = subprocess.run(A.admin() + ['/usr/sbin/cs-status', cmd], input=data, capture_output=True, text=True)
+    if x.returncode in (126, 127): raise Stop(t('Ohne Administratorrechte geht es nicht.', 'It does not work without administrator rights.'))
+    if x.returncode: raise Stop((x.stdout.strip().splitlines() or ['cs-status'])[-1])
+def status():
+    try: return json.loads(A.get('http://127.0.0.1:9010/status.json', 8))
+    except OSError: raise Stop('cs-status')
+def main(): A.window('cs-status', '/usr/share/cs-iso/status', {'/api/status': status, '/api/alerts': lambda: json.loads(A.out('/usr/sbin/cs-status', 'alerts'))}, {'/api/alerts': lambda q: root('alerts-set', json.dumps(q)), '/api/alerttest': lambda q: root('alert-test')}, 1180, 840)
+A.start(main)

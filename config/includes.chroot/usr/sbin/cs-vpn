@@ -1,0 +1,219 @@
+#!/usr/bin/python3
+"""cs-vpn: private access to napp-it @PROJECT@ over the internet with WireGuard (desktop icon Remote Access, mediastudio-config item 2)
+  cs-vpn menu                in the terminal
+  cs-vpn list | json         state, devices and connections, without keys
+  cs-vpn on [HOST] | off     this computer admits devices; HOST: its public name or address, needed only for phones and .conf files
+  cs-vpn add NAME            a new device: writes its key into files in the folder VPN of the desktop user, prints only the file names
+  cs-vpn block|allow|remove NAME
+  cs-vpn join HOST FILE      connect this computer with another @PROJECT@, FILE: its key (- = from stdin); HOST: public name or address [:port]
+  cs-vpn up|down|leave NAME  such a connection: on, off, delete
+  cs-vpn lan on|off          devices may also reach the network behind this computer (default off: only this computer)
+One port: 51820/udp, it has to be forwarded to this computer in the router. Every device has a key of its own that is shown once, whoever has it is let in.
+Settings and keys: /etc/cs-vpn (only root), interfaces: wg-quick@cs-vpn (server), wg-quick@cs-vpn1 ... (connections to others)."""
+import base64, importlib.machinery, importlib.util, ipaddress, json, os, random, re, socket, subprocess, sys, time
+l = importlib.machinery.SourceFileLoader('cs_addon', '/usr/sbin/cs-addon'); s = importlib.util.spec_from_loader('cs_addon', l); A = importlib.util.module_from_spec(s); sys.dont_write_bytecode = True; l.exec_module(A)
+t, Stop, say, out, run = A.t, A.Stop, A.say, A.out, A.run
+D = '/etc/cs-vpn'; CONF = D + '/vpn.json'; PUB = '/var/lib/cs-iso/vpn.json'; WG = '/etc/wireguard'; PORT = 51820; PRE = 'csvpn1-'
+
+def load():
+    try: c = json.load(open(CONF))
+    except (OSError, ValueError): c = {}
+    c.setdefault('server', None); c.setdefault('links', []); return c
+def write(f, s, mode): h = os.open(f + '.new', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode); os.write(h, s.encode()); os.close(h); os.chmod(f + '.new', mode); os.replace(f + '.new', f)
+def save(c):   # the second file has no keys: for the window, that runs as the user
+    for d in (D, WG): os.makedirs(d, exist_ok=True); os.chmod(d, 0o700)
+    write(CONF, json.dumps(c, indent=1), 0o600); write(PUB, json.dumps(public(c)), 0o644)
+def public(c):
+    s = c['server']; r = dict(installed=ready(), on=False, devices=[], links=[dict(name=x['name'], host=x['host'], ip=x['server'], on=x['on'], id=x['id'], public=x['peer']) for x in c['links']])
+    if s: r.update(on=s['on'], ip=first(s), net=s['net'], host=s['host'], lan=s.get('lan', False), port=PORT, devices=[dict(name=d['name'], ip=d['ip'], blocked=d['blocked'], public=d['public']) for d in s['devices']])
+    return r
+def ready(): return os.path.exists('/usr/bin/wg-quick')
+def need():
+    if not ready(): A.apt_lists(); A.apt(['install', 'wireguard-tools', 'qrencode'], 5, 60)
+def first(s): return str(ipaddress.ip_network(s['net'])[1])
+def key(): return out('wg', 'genkey')
+def pub(k): return out('wg', 'pubkey', input=k)
+def psk(): return out('wg', 'genpsk')
+def active(i): return os.path.isdir('/sys/class/net/' + i)
+def check_name(n):
+    if not re.fullmatch(r'[\w][\w .-]{0,29}', str(n)): raise Stop(t('Der Name darf Buchstaben, Ziffern, Leerzeichen, Punkt und Bindestrich haben, höchstens 30 Zeichen.', 'The name may have letters, digits, spaces, dot and hyphen, at most 30 characters.'))
+    return n.strip()
+def check_host(h, must=True):
+    h = str(h or '').strip()
+    if not h and not must: return ''
+    m = re.fullmatch(r'(\[[0-9a-fA-F:]+\]|[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)(:\d{1,5})?', h)
+    if not m or m.group(3) and not 0 < int(m.group(3)[1:]) < 65536: raise Stop(t('Keine gültige Adresse. Beispiele: studio.example.org, 203.0.113.5 oder mit anderem Port studio.example.org:51821', 'No valid address. Examples: studio.example.org, 203.0.113.5 or with another port studio.example.org:51821'))
+    return h
+def endpoint(h): return h if re.search(r'(^[^:\[]+|\]):\d+$', h) else '%s:%d' % (h, PORT)
+def lans():   # networks behind this computer, without internal ones
+    return [x['net'] for x in json.loads(out('/usr/sbin/cs-firewall', 'json') or '{}').get('own', []) if x['name'] != 'VPN']
+
+# ---------------------------------------------------------------- interfaces
+def server_conf(s):
+    n = ipaddress.ip_network(s['net']); g = 'nft add table inet cs_vpn; nft flush table inet cs_vpn; nft add chain inet cs_vpn %s'
+    z = '[Interface]\n# written by cs-vpn, changes are lost\nPrivateKey = %s\nAddress = %s/%d\nListenPort = %d\n' % (s['private'], first(s), n.prefixlen, PORT)
+    if s.get('lan'):   # devices reach the network behind this computer with its address
+        z += "PostUp = sysctl -q -w net.ipv4.ip_forward=1; " + g % "cs_nat '{ type nat hook postrouting priority srcnat; }'" + "; nft add rule inet cs_vpn cs_nat ip saddr %s oifname != %%i masquerade\n" % n
+        z += 'PostUp = for x in -i -o; do iptables -I FORWARD $x %i -j ACCEPT 2>/dev/null || true; done\nPostDown = for x in -i -o; do iptables -D FORWARD $x %i -j ACCEPT 2>/dev/null || true; done\n'   # iptables is only there with Docker, which blocks forwarded traffic
+    else: z += "PostUp = " + g % "cs_fwd '{ type filter hook forward priority -10; }'" + "; nft add rule inet cs_vpn cs_fwd iifname %i drop\n"
+    z += 'PostDown = nft delete table inet cs_vpn 2>/dev/null || true\n'
+    for d in s['devices']:
+        if not d['blocked']: z += '\n[Peer]\n# %s\nPublicKey = %s\nPresharedKey = %s\nAllowedIPs = %s/32\n' % (d['name'], d['public'], d['psk'], d['ip'])
+    return z
+def link_conf(x): return '[Interface]\n# written by cs-vpn, changes are lost\nPrivateKey = %s\nAddress = %s/32\n\n[Peer]\nPublicKey = %s\nPresharedKey = %s\nEndpoint = %s\nAllowedIPs = %s\nPersistentKeepalive = 25\n' % (x['private'], x['ip'], x['peer'], x['psk'], endpoint(x['host']), ', '.join(x['allowed']))
+def apply(c, restart=False):   # settings to the interfaces; devices come and go without disturbing the others
+    s = c['server']; want = {}
+    if s and s['on']: want['cs-vpn'] = server_conf(s)
+    for x in c['links']:
+        if x['on']: want[x['id']] = link_conf(x)
+    have = {f[:-5] for f in (os.listdir(WG) if os.path.isdir(WG) else []) if re.fullmatch(r'cs-vpn\d*\.conf', f)}
+    for i in have - set(want): subprocess.run(['systemctl', 'disable', '--now', 'wg-quick@' + i], capture_output=True); os.remove('%s/%s.conf' % (WG, i))
+    for i, z in want.items():
+        f = '%s/%s.conf' % (WG, i); old = open(f).read() if os.path.exists(f) else ''; write(f, z, 0o600); head = lambda y: y.split('\n[Peer]')[0]
+        subprocess.run(['systemctl', '-q', 'enable', 'wg-quick@' + i], capture_output=True)
+        if active(i) and head(old) == head(z) and i == 'cs-vpn' and not restart:
+            p = subprocess.run(['wg', 'syncconf', i, '/dev/stdin'], input=out('wg-quick', 'strip', i) + '\n', capture_output=True, text=True)
+            if p.returncode == 0: continue
+        if old != z or not active(i) or restart:
+            p = subprocess.run(['systemctl', 'restart', 'wg-quick@' + i], capture_output=True, text=True)
+            if p.returncode: raise Stop(t('VPN startet nicht: ', 'VPN does not start: ') + (out('journalctl', '-u', 'wg-quick@' + i, '-n', '3', '-o', 'cat').splitlines() or [''])[-1][:160] + (t(' (Adresse erreichbar?)', ' (address reachable?)') if i != 'cs-vpn' else ''))
+
+# ---------------------------------------------------------------- this computer admits devices
+def on(host=None):
+    need(); c = load(); s = c['server']
+    if not s:   # a subnet by chance, so that two studios do not have the same one
+        used = [ipaddress.ip_network(x) for x in lans()] + [ipaddress.ip_network(a) for x in c['links'] for a in x['allowed']]
+        while True:
+            n = ipaddress.ip_network('10.%d.%d.0/24' % (random.SystemRandom().randint(64, 127), random.SystemRandom().randint(1, 254)))
+            if not any(n.overlaps(u) for u in used if u.version == 4): break
+        k = key(); s = c['server'] = dict(private=k, public=pub(k), net=str(n), host='', devices=[], on=True)
+    s['on'] = True
+    if host is not None: s['host'] = check_host(host, False)
+    save(c)
+    try: apply(c)
+    except Stop: s['on'] = False; save(c); apply(c); raise
+    save(c)
+def device(s, n):
+    for d in s['devices']:
+        if d['name'] == n: return d
+    raise Stop(t('Gerät nicht gefunden: ', 'Device not found: ') + n)
+def server(c):
+    if not c['server'] or not c['server']['on']: raise Stop(t('VPN ist aus. Zuerst einschalten.', 'VPN is off. Switch it on first.'))
+    return c['server']
+def add(n):   # the private key of the device is made here, returned once and not kept
+    c = load(); s = server(c); n = check_name(n)
+    if n in [d['name'] for d in s['devices']]: raise Stop(t('Diesen Namen gibt es schon.', 'This name exists already.'))
+    ip = next((str(x) for x in list(ipaddress.ip_network(s['net']).hosts())[1:] if str(x) not in [d['ip'] for d in s['devices']]), '')
+    if not ip: raise Stop('no address left')
+    k, p = key(), psk(); s['devices'].append(dict(name=n, public=pub(k), psk=p, ip=ip, blocked=False, made=int(time.time()))); save(c); apply(c)
+    al = [first(s) + '/32'] + (lans() if s.get('lan') else [])
+    text = PRE + base64.urlsafe_b64encode(json.dumps(dict(n=socket.gethostname(), k=k, p=s['public'], s=p, i=ip, a=al, g=first(s), h=s['host']), separators=(',', ':')).encode()).decode().rstrip('=')
+    conf = '[Interface]\nPrivateKey = %s\nAddress = %s/32\n\n[Peer]\nPublicKey = %s\nPresharedKey = %s\nEndpoint = %s\nAllowedIPs = %s\nPersistentKeepalive = 25\n' % (k, ip, s['public'], p, endpoint(s['host']), ', '.join(al)) if s['host'] else ''
+    q = [x[::2] for x in out('qrencode', '-t', 'ASCII', '-m', '0', input=conf).splitlines()] if conf else []
+    return dict(name=n, key=text, conf=conf, qr=q, ip=first(s))
+def change(act, n):
+    c = load(); s = server(c); d = device(s, n)
+    if act == 'remove': s['devices'].remove(d)
+    else: d['blocked'] = act == 'block'
+    save(c); apply(c)
+def set_lan(v):
+    c = load(); s = server(c); old = s.get('lan', False); s['lan'] = v; save(c)
+    try: apply(c, True)
+    except Stop: s['lan'] = old; save(c); apply(c, True); raise
+    if s['devices']: say(t('Gilt für neue Geräte. Bereits eingerichtete bitte entfernen und neu anlegen.', 'Used for new devices. Please remove and add the present ones again.'))
+
+# ---------------------------------------------------------------- this computer is a device of another one
+def join(host, text):
+    need(); text = re.sub(r'\s+', '', text)
+    try:
+        if not text.startswith(PRE): raise ValueError
+        j = json.loads(base64.urlsafe_b64decode(text[len(PRE):] + '=' * (-len(text[len(PRE):]) % 4)))
+        for x in (j['k'], j['p'], j['s']):
+            if len(base64.b64decode(x, validate=True)) != 32: raise ValueError
+        ip = str(ipaddress.ip_address(j['i'])); g = str(ipaddress.ip_address(j['g'])); al = [str(ipaddress.ip_network(x)) for x in j['a']]
+    except (ValueError, KeyError, TypeError): raise Stop(t('Das ist kein vollständiger Schlüssel eines @PROJECT@. Er beginnt mit %s', 'This is no complete key of a @PROJECT@. It begins with %s') % PRE)
+    if any(ipaddress.ip_network(x).prefixlen < 16 for x in al): raise Stop(t('Der Schlüssel würde zu viel Netzverkehr umleiten, nicht übernommen.', 'The key would redirect too much traffic, not used.'))
+    host = check_host(host or j.get('h')); c = load(); n = re.sub(r'[^\w .-]', '', str(j.get('n') or 'studio'))[:24] or 'studio'
+    if c['server'] and c['server']['public'] == j['p']: raise Stop(t('Dieser Schlüssel stammt von diesem Rechner. Er gehört auf den anderen.', 'This key was made on this computer. It belongs to the other one.'))
+    same = [x for x in c['links'] if x['peer'] == j['p']]; c['links'] = [x for x in c['links'] if x['peer'] != j['p']]   # a new key for the same computer replaces the old one
+    names = [x['name'] for x in c['links']]; b = n; k = 2
+    while n in names: n = '%s %d' % (b, k); k += 1
+    i = same[0]['id'] if same else next('cs-vpn%d' % x for x in range(1, 100) if 'cs-vpn%d' % x not in [y['id'] for y in c['links']])
+    c['links'].append(dict(id=i, name=n, host=host, private=j['k'], peer=j['p'], psk=j['s'], ip=ip, server=g, allowed=al, on=True)); save(c)
+    try: apply(c)
+    except Stop:
+        c['links'] = [x for x in c['links'] if x['id'] != i]; save(c); apply(c); raise
+    say(t('Verbindung eingerichtet. Adresse des anderen Rechners: ', 'Connection made. Address of the other computer: ') + g)
+    for _ in range(8):
+        if handshakes().get(j['p']): say(t('Verbunden.', 'Connected.')); return
+        subprocess.run(['ping', '-c', '1', '-W', '1', g], capture_output=True)
+    say(t('Noch keine Antwort. Bitte prüfen: Ist VPN auf dem anderen Rechner an, und leitet sein Router Port 51820/udp an ihn weiter?', 'No answer yet. Please check: is VPN switched on at the other computer, and does its router forward port 51820/udp to it?'))
+def link(act, n):
+    c = load(); x = next((x for x in c['links'] if x['name'] == n), None)
+    if not x: raise Stop(t('Verbindung nicht gefunden: ', 'Connection not found: ') + n)
+    if act == 'leave': c['links'].remove(x)
+    else: x['on'] = act == 'up'
+    save(c); apply(c)
+def handshakes():   # public key -> time of the last contact, root only
+    return {f[1]: int(f[2]) for f in (x.split('\t') for x in out('wg', 'show', 'all', 'latest-handshakes').splitlines()) if len(f) == 3 and int(f[2])}
+def state():
+    if os.geteuid() == 0:
+        r = public(load()); h = handshakes()
+        for x in r['devices'] + r['links']: x['seen'] = h.get(x.pop('public'), 0)
+    else:
+        try: r = json.load(open(PUB))
+        except (OSError, ValueError): r = dict(on=False, devices=[], links=[])
+        for x in r['devices'] + r['links']: x.pop('public', None)
+    r['installed'] = ready(); return r
+def text():
+    r = state(); ago = lambda x: '' if not x.get('seen') else t('zuletzt ', 'last ') + time.strftime('%d.%m. %H:%M', time.localtime(x['seen']))
+    say('VPN: ' + (t('an', 'on') + ', %s, Port %d/udp%s' % (r['ip'], PORT, ', ' + r['host'] if r['host'] else '') if r['on'] else t('aus', 'off')))
+    for x in r['devices']: say('  %-30s %-16s %s' % (x['name'], x['ip'], t('gesperrt', 'blocked') if x['blocked'] else ago(x)))
+    for x in r['links']: say('  -> %-27s %-16s %s %s' % (x['name'], x['ip'], x['host'], ago(x) if x['on'] else t('aus', 'off')))
+def files(r):   # for the terminal and the AI assistant: keys only into files, never on the screen
+    u, h = A.desktop_user(); d = h + '/VPN'; n = re.sub(r'[^\w.-]', '_', r['name']); l = [(n + '.key.txt', r['key'])] + ([(n + '.conf', r['conf'])] if r['conf'] else [])
+    os.makedirs(d, exist_ok=True); os.chmod(d, 0o700); os.chown(d, 1000, -1)
+    for f, x in l: write(d + '/' + f, x + '\n', 0o600); os.chown(d + '/' + f, 1000, -1); say(d + '/' + f)
+    say(t('Wer diese Datei hat, kommt herein. Nach dem Einrichten bitte löschen.', 'Whoever has this file is let in. Please delete it after the setup.'))
+def menu():
+    while True:
+        say(''); text(); on_ = state()['on']
+        say('\n  1) %s\n  2) %s\n  3) %s\n  4) %s' % (t('Zugang zu diesem Rechner ausschalten', 'Switch off the access to this computer') if on_ else t('Zugang zu diesem Rechner einschalten', 'Switch on the access to this computer'), t('Gerät hinzufügen', 'Add a device'), t('Gerät sperren, zulassen oder entfernen', 'Block, allow or remove a device'), t('Mit einem anderen media-studio verbinden oder trennen', 'Connect with another media-studio or disconnect')))
+        a = A.ask(t('Auswahl, Enter = zurück: ', 'Selection, Enter = back: '))
+        try:
+            c = load()
+            if a == '1' and on_: c['server']['on'] = False; save(c); apply(c)
+            elif a == '1': on(A.ask(t('Öffentlicher Name oder Adresse dieses Rechners (leer = später, nur für Handys und .conf-Dateien nötig): ', 'Public name or address of this computer (empty = later, only needed for phones and .conf files): '))); say(t('Im Router Port 51820/udp an diesen Rechner weiterleiten: ', 'Forward port 51820/udp to this computer in the router: ') + A.host())
+            elif a == '2': files(add(A.ask(t('Name des Geräts: ', 'Name of the device: '))))
+            elif a == '3':
+                l = server(c)['devices']; [say('  %d) %s%s' % (k + 1, d['name'], t(' (gesperrt)', ' (blocked)') if d['blocked'] else '')) for k, d in enumerate(l)]; x = A.ask(t('Nummer: ', 'Number: '))
+                if x.isdigit() and 0 < int(x) <= len(l):
+                    d = l[int(x) - 1]; y = A.ask('1) %s   2) %s   Enter = %s: ' % (t('zulassen', 'allow') if d['blocked'] else t('sperren', 'block'), t('entfernen', 'remove'), t('zurück', 'back')))
+                    if y in ('1', '2'): change('remove' if y == '2' else 'allow' if d['blocked'] else 'block', d['name'])
+            elif a == '4':
+                l = c['links']; [say('  %d) %s  %s' % (k + 1, d['name'], d['host'])) for k, d in enumerate(l)]; x = A.ask(t('Neue Verbindung: Schlüssel hier einfügen' + (', oder Nummer: ' if l else ': '), 'New connection: paste the key here' + (', or a number: ' if l else ': ')))
+                if x.isdigit() and 0 < int(x) <= len(l):
+                    d = l[int(x) - 1]; y = A.ask('1) %s   2) %s   Enter = %s: ' % (t('trennen', 'disconnect') if d['on'] else t('verbinden', 'connect'), t('entfernen', 'remove'), t('zurück', 'back')))
+                    if y in ('1', '2'): link('leave' if y == '2' else 'down' if d['on'] else 'up', d['name'])
+                elif x: join(A.ask(t('Name oder Adresse des anderen Rechners im Internet: ', 'Name or address of the other computer on the internet: ')), x)
+            else: return
+        except Stop as e: say(str(e))
+def main():
+    a = [x for x in sys.argv[1:] if not x.startswith('--')]
+    for x in ('de', 'en'):
+        if '--lang=' + x in sys.argv: A.DE = x == 'de'
+    if a == ['json']: print(json.dumps(state())); return
+    if a in ([], ['list']): text(); return
+    if os.geteuid(): os.execvp('sudo', ['sudo', '--preserve-env=LANG', sys.argv[0]] + sys.argv[1:])
+    if a[0] == 'on' and len(a) < 3: on(a[1] if len(a) > 1 else None); text()
+    elif a == ['off']: c = load(); c['server'] and c['server'].update(on=False); save(c); apply(c); say('VPN: ' + t('aus', 'off'))
+    elif a == ['host'] or a[0] == 'host' and len(a) == 2: c = load(); server(c)['host'] = check_host(a[1] if len(a) > 1 else '', False); save(c)
+    elif a[0] == 'add' and len(a) == 2: r = add(a[1]); print(json.dumps(r)) if '--window' in sys.argv else files(r)
+    elif a[0] in ('block', 'allow', 'remove') and len(a) == 2: change(a[0], a[1]); say(a[1] + ': ok')
+    elif a[0] in ('up', 'down', 'leave') and len(a) == 2: link(a[0], a[1]); say(a[1] + ': ok')
+    elif a[0] == 'join' and len(a) == 3: join(a[1], sys.stdin.read(8192) if a[2] == '-' else open(a[2]).read(8192))
+    elif a[0] == 'lan' and a[1:] in (['on'], ['off']): set_lan(a[1] == 'on'); text()
+    elif a == ['apply']: need(); c = load(); save(c); apply(c)
+    elif a == ['menu']: menu()
+    else: print(__doc__); sys.exit(1)
+if __name__ == '__main__': A.start(main)

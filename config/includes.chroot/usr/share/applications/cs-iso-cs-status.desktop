@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Status
-Comment=CPU, RAM, network, pools, disks and errors
-Comment[de]=CPU, RAM, Netzwerk, Pools, Platten und Fehler
-Exec=env CS_URL=http://localhost:9010/ /usr/lib/cs-iso/studio-imager-window cs-status 1180 840
+Comment=CPU, RAM, network, pools, disks, errors and alerts
+Comment[de]=CPU, RAM, Netzwerk, Pools, Platten, Fehler und Alarme
+Exec=/usr/sbin/cs-status-window
 Icon=/usr/share/cs-iso/icons/cs-status.svg
 Terminal=false
 Categories=System;

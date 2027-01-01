@@ -9,21 +9,26 @@ Start: write the .iso to a stick (studio-imager, balenaEtcher, Rufus in DD mode;
 studio-imager (desktop icon, terminal: studio-imager --text): copies the RUNNING system to a disk, mirror (2 disks), stick or image
  file .img.gz as installation, backup (everything stays) or master (no passwords, users, data; for more computers of the same
  house). Smaller target possible if the data fit. Option copies=2. Also writes images to several sticks at once (Linux, Windows).
-Settings: desktop icon "mediastudio config" (sudo mediastudio-config): 1 root password, 2 remote access (SSH, RDP, Sunshine) and firewall, 3 network, 5 import pool,
+Settings: desktop icon "mediastudio config" (sudo mediastudio-config): 1 root password, 2 remote access (SSH, RDP, Sunshine), firewall and VPN, 3 network, 5 import pool,
  6 SMB share, 7 RDMA, 8 admin password, 9 studio-imager, 10 add-ons, programs, updates, 11 local AI model, 12 boot environments,
  13 virtual machines and LXC containers from Proxmox, 14 save/take over settings, 15 autostart napp-it cs and cs-team,
   16 connect SMB shares of other servers (SMB Direct client), 17 printers.
-Add-ons & Updates (desktop icon, terminal: cs-addon list|install|remove NAME, cs-update list|run ID|all): FilmCraft, EffectCraft, PhotoCraft, web apps, Ollama, NVIDIA driver = basic equipment | Kdenlive, mpv, Audacity, darktable, digiKam = simple |
- DisplayCAL, Jellyfin (port 8096, reads media folders only), Sunshine = medium | Immich (port 2283, Docker, photos + database in POOL/media-studio/docker/immich, back up with
- napp-it snapshots and replication, NOT in the studio-imager backup) = complex. Open the servers at once and create the account.
+Add-ons & Updates (desktop icon, terminal: cs-addon list|install|remove NAME, cs-update list|run ID|all), by purpose: ArtCraft and AI = FilmCraft, EffectCraft, PhotoCraft, web apps, Ollama, NVIDIA driver | Video and sound = Kdenlive,
+ OBS Studio, HandBrake, mpv, Audacity | Photo = darktable, digiKam, DisplayCAL | Office = Thunderbird, Simple Scan, KeePassXC, MailCraft (test only) | Remote = Sunshine + Moonlight, Remmina | Server =
+ Jellyfin (port 8096, reads media folders only), Portainer (own Docker services, port 9443), Immich (port 2283, Docker, photos + database in POOL/media-studio/docker/immich, back up with
+  napp-it snapshots and replication, NOT in the studio-imager backup). Open the servers at once and create the account.
 Remote access (desktop icon "Remote Access" = cs-remote, terminal: mediastudio-config item 2). The window also shows cs-team, SMB server and open SMB
  connections and stops or starts cs-team with SMB (also at boot, as item 15). SSH, RDP and Sunshine are off by default:
  SSH port 22 | remote desktop RDP port 3389 (xrdp, a desktop of its own; Windows: Remote Desktop Connection) for administration |
  Sunshine (add-on, ports 47984-48010, app Moonlight on the laptop) = same screen as video with sound, for editing; a new device is admitted with a PIN in the window.
  Sign in as the user of the installation with its password, become root with: sudo -i. Direct root login only if root has a password and it is allowed there.
  Live system: switching on gives the user "user" a random password until power off, shown in the window. Never open the ports to the internet, use a VPN.
-Firewall (bottom of Remote Access, terminal: cs-firewall list|on|off|block ID|allow ID): off by default, blocks single services in the network, also after a restart, they keep
- running for this computer. "Cannot be reached from another computer although it runs" = check cs-firewall list. SMB with an RDMA card: SMB Direct is switched off in cs-team too.
+Firewall (bottom of Remote Access, terminal: cs-firewall list|on|off|set ID on|addr A..|local|off): off by default. Per service: everybody | only addresses or subnets | local only (this computer, internal VMs) | blocked. Also after a restart,
+  always usable on this computer. "Cannot be reached from another computer although it runs" = check cs-firewall list. SMB restricted with an RDMA card: SMB Direct is off in cs-team too.
+VPN (Remote Access, terminal: mediastudio-config item 2, then 5, or cs-vpn): WireGuard, port 51820/udp, the only port to forward in the router. Add a device = one key, shown once: for another media-studio (Connect: key + address),
+  phone (QR code, app WireGuard), others (.conf file). Block or remove a device there. Only this computer is reached; the network behind it: sudo cs-vpn lan on. No connection = port, public name (DynDNS), DS-Lite/CGNAT.
+Alerts (window Status, button Alerts): errors by mail and chat to all global admins of cs-team (mail server: cs-team > Settings > Mail): disks, pools, SMART, space, failed or overdue snapshots and replication, services, other computers.
+Laptop (has a battery): screen lock after 10 minutes and when the lid is closed, power saving on battery. Without a battery nothing of this.
 AI assistant Goose: desktop icon Goose, settings with goose-config: 1 local model (Ollama), 2 large LLM with API key
  (recommended), 3 safety rules and root rights, 4 connect ArtCraft apps (video, photos, XLSX, DOCX, PDF), 5 MCP servers.
 Local model by graphics card (all understand pictures): none = Qwen 3.5 4B, only for tests | 8 GB = Qwen 3.5 9B, simple
@@ -39,7 +44,7 @@ Problems: black screen = boot menu "basic graphics" | OpenZFS missing = Secure B
 Never: overwrite a disk without checking size, model, serial number; run commands of an AI unchecked; zpool upgrade on rpool.
 More: Part A = project rules, Part B = details for users. Manuals: napp-it_media-studio_en.pdf and _de.pdf (desktop icon).
 
-Status: 2026-12-31, version 0.4.0 (release candidate, not published yet). Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
+Status: 2027-01-01, version 0.5.0 (release candidate, not published yet). Published: 0.4.0. Downloads: github.com/guenther-alka/napp-it_media-studio, Releases.
 Sources: C:\opt\media-studio-src   Work status: newest C:\opt\last_*.info
 The AI Helpdesk gives a model only about 30 lines from the first hit: keep the short answers above at the top and current.
 
@@ -105,8 +110,22 @@ A2. FIXED DECISIONS (media-studio)
   with TCP (4 to 9%), rx-usecs 0 stops TCP. Never mount the same server over TCP and RDMA in turn from one client: the mount hung in the NFS sign-in until a restart. Server: /etc/nfs.conf.d/rdma.conf with [nfsd] rdma=y rdma-port=20049.
 - CHELSIO T5/T6 STALLS (found 2027-01-01): an unused function of the card (ex iSCSI x.5, bound to vfio-pci) sleeps in D3, the firmware tries to reset it every 10 ms and stops all traffic for 2 ms each time: p99 2 ms, 20% less bandwidth, with TCP, NFS and
   SMB Direct. Check: the last lines of /sys/kernel/debug/cxgb4/*/devlog, FLR messages with a growing number in the first column. Remedy: power/control=on for vendor 0x1425 (udev rule 90-cs-chelsio.rules, also for the event bind, because vfio-pci sets it back to auto; in the image from 0.5).
-- PLAN 0.5 (discussed with Gea 2026-12-31, nothing built or tested yet; replaces all earlier ideas: import from a member, ZFS over iSCSI, virtiofs, timer in Proxmox). KISS, Proxmox stays as independent as possible.
-  0. cs-team 0.91.0 (update from its web interface) is released on 2027-01-01 and goes into media-studio 0.5.
+- BUILT IN 0.5 (2027-01-01, tested in the VMs 115 and 116; details and decisions of Gea of 2026-12-31 and 2027-01-01):
+  - cs-team 0.91.0, napp-it cs 27.01.01.02, udev rule 90-cs-chelsio.rules.
+  - ADD-ONS: field group = purpose (order of the window), level only named at the entry, mark "test" (MailCraft), repo/asset = package of a GitHub release, checked with its SHA256. NOT LibreOffice, GIMP, Blender: the ArtCraft apps are meant for that. No Wine.
+    Names of Debian packages have to be checked for every new add-on (apt-cache policy on Debian 13): in 0.4.0 Kdenlive and digiKam could not be installed, qttranslations6-l10n does not exist (right: qt6-translations-l10n).
+    Sunshine and Moonlight are ONE add-on. Moonlight = AppImage unpacked to /opt/cs-moonlight, no FUSE needed. Sunshine stays off after the installation. An update never adds Moonlight to a Sunshine of 0.4.
+  - FIREWALL: states on, addr, local, off; the list "block" of 0.4 is taken over as off. Only IPv4 entered = closed for IPv6. Warning if somebody who is connected now would be cut off (cs-firewall cut). SMB restricted = SMB Direct off in cs-team,
+    until cs-team checks the address of a client itself (planned for 0.92).
+  - ALERTS: cs-status watches and hands subject and text to cs-team ("cs-team alert"); cs-team mails all global admins and writes into the chat of the admin group. No addresses and no mail password in cs-status. Red only (yellow on request), after 2 minutes,
+    once per problem, all-clear when solved. Overdue = twice the interval of the job plus one hour, not before the computer has been on that long. cs-team down: cs-send with the mail settings of an active report job of napp-it cs, else sent later.
+    Settings /etc/cs-status.json (only an admin), state /var/lib/cs-status/alerts.json. The web page on port 9010 stays read only, the dialog exists only in the window. Later, in cs-team itself: many wrong sign-ins, many changed files in minutes (ransomware).
+    A test found: if the file system of cs-team is readonly (after a replication test), the alert cannot go into the chat, Status says so in the dialog and sends it later.
+  - VPN: server = key, client = key + host, port fixed 51820/udp, another outer port only as host:port. Keys are made on the server, shown once, never printed by commands (a cloud LLM sees every output), only in /etc/cs-vpn and /etc/wireguard.
+    nft: the names fwd and nat are keywords (chains are cs_fwd, cs_nat); hooks of wg-quick run with set -e, so "|| true", not "; true".
+  - LAPTOP: a battery = laptop, no question. xfce4-screensaver, power-profiles-daemon (drop-in: only with a battery), never something that switches USB devices off. Kind is set once per user in ~/.local/share/cs-iso/kind.
+    Open: test on a real laptop with the live stick: touchpad, touch screen, pen, lid and wake up, brightness keys, size of the text. Secure Boot off: recovery key of an encrypted Windows at hand first. Later: encryption of /home and projects.
+- PLAN 0.6 NFS AND PROXMOX (discussed with Gea 2026-12-31, nothing built yet; replaces all earlier ideas: import from a member, ZFS over iSCSI, virtiofs, timer in Proxmox). KISS, Proxmox stays as independent as possible.
   DECIDED (Gea):
   - VM Launcher has only the VMs of the LOCAL Proxmox VM. Taking over VMs from a replication (0.4) is dropped. No script in csweb-gui is needed. Moving VMs to other servers is the business of Proxmox.
   - The VMs of the local Proxmox are controlled directly, without napp-it cs; membership in a group is an option.
@@ -123,22 +142,11 @@ A2. FIXED DECISIONS (media-studio)
     cs-vm cannot create a VM from an ISO yet; cpu host with nested virtualization; bridge vmbr0 if its VMs shall reach the LAN. No xrdp inside Proxmox.
   - Values of sharenfs: Proxmox rw=@IP,no_root_squash,no_subtree_check,crossmnt | guest rw=@NET,all_squash,anonuid=..,anongid=..,no_subtree_check,crossmnt | read only ro=@NET,no_subtree_check,crossmnt | off. Suggestions, any value of the
     user counts. No property cs:nfsmode (two truths). Inherited by children, so never on the whole pool. Replication target: sharenfs off.
-  - FIREWALL, wish of Gea (2026-12-31 22:21): every service (also RDP, SSH, Sunshine, SMB, NFS, web, Docker) has four states: on (everybody), addresses (IPs or subnets, also of the SAN), local (this computer and its internal VMs),
-    off (this computer only = blocked in 0.4). In the window a choice per service, with "addresses" an input field; the subnets of the own network cards are offered. nftables: saddr sets for IPv4 and IPv6, only IPv4 entered = IPv6 closed.
-    Warning before somebody shuts himself out (address of the running RDP or SSH session). The settings of 0.4 (blocked) are taken over as "off".
   - RDMA bypasses the firewall. NFS: sharenfs checks the address itself, RDMA on with "on" and "addresses" only; warning if sharenfs has no address. SMB Direct: cs-team has to check the client address when a connection is made
     (new, after 0.91.0); until then SMB Direct is off with "addresses", "local" and "off".
   - NFS starts with "local", also with the firewall off (nfs.conf host=). Warning before a restart or update while NFS clients are connected.
   - NO NEW DAEMON (agreed with Gea 2026-12-31 22:25): cs-status watches (it stays read only: ProtectSystem=strict), systemd timers act (one small script each, own log and time limit), jobs of the user are napp-it cs jobs.
     New in cs-status: "background tasks" = timers and napp-it cs jobs with last run, result and a warning after an error. New timer: copy of /etc/pve of the local Proxmox VM every minute, only while this VM runs.
-  - ALERTS (idea of Gea 2026-12-31 22:31): cs-status hands subject and text to cs-team, which mails all global admins and writes into the chat of the admin group (function haAlarm in hasetup.go exists for the failover). No addresses and no
-    mail password in cs-status. No broadcast in the network. Way in: cs-team alert "SUBJECT" ["TEXT"|-] (cs-team 0.91.0, unix socket for root only, never the network; exit code 0 sent, 1 cs-team not reached, 2 nobody reached).
-    Rules: red only (yellow on request), after about 2 minutes, once per problem, several together, all-clear when solved; switch and "send a test" in Status. cs-team down: cs-send with the mail server of the napp-it cs reports,
-    else send it when cs-team is back. A dead computer cannot report itself: with two media-studio each one watches the other.
-    Set in cs-status (Gea 22:34): page "Alerts" with a switch per group (pool, disks, space, backup, services, security), limits for space and temperature, weekly report, "send a test"; red ones on by default. Only an admin may change it
-    (Status itself can be read on the computer without sign-in), the service stays read only for the system (its own state folder only). Alerts: pool degraded/gone/data errors; SMART, NVMe wear, temperature; space over 92 %; snapshot or
-    replication failed OR overdue; cs-team, SMB, NFS, napp-it cs down; other media-studio gone; UPS on battery. Weekly (yellow): updates, space over 80 %, certificate, scrub overdue, restart needed. Not: load, single wrong passwords.
-    Later, in cs-team itself: many wrong sign-ins, admin from a new computer, many changed or deleted files in minutes by one SMB user (ransomware, data from the SMB audit).
   - Monitor in cs-status once a minute: sharenfs set but not in exportfs -v, NFS server down, clients and TCP or RDMA, pool nearly full.
   - RDMA only for other servers: /etc/nfs.conf [nfsd] rdma=y rdma-port=20049, TCP stays. Proxmox forum: options in storage.cfg still mounted over TCP, a mount made before helped.
   - Manual: independent Proxmox servers use the same VM numbers and need file systems of their own, a cluster shares one.
@@ -150,23 +158,6 @@ A2. FIXED DECISIONS (media-studio)
   - Back: snapshot on A first (changes B never got), replicate B > A, planned switch.
   - The local Proxmox VM is no member of such a cluster (often off, its vote is missing; "take over" would affect VMs of other servers): file system of its own.
   - To test: NFS clients after the switch (stale file handles, hanging mounts on the Proxmox servers), sharenfs with several addresses.
-  - ADD-ONS MAIL (wish of Gea 2026-12-31 22:54): Thunderbird (Debian package with the German language package, calendar of cs-team over CalDAV), level simple; MailCraft (UCSLabs/mailcraft, MIT or Apache-2.0, public beta), marked "test only":
-    package of the GitHub release with its checksum as for Sunshine. Text: only with a test account or IMAP with a copy of the mails. New mark "test only" in addons.json and in the window. Its web build cannot reach mail servers, so no web app.
-  - ADD-ONS (DECIDED Gea 2026-12-31 23:01): new OBS Studio, HandBrake, KeePassXC, Simple Scan, Remmina, all from Debian. NOT LibreOffice, GIMP, Blender: the ArtCraft apps are meant for that (one sentence in the manual: apt install). No Wine.
-    The window is ordered by purpose, the effort (simple, medium, complex) is only named at the entry: ArtCraft and AI (FilmCraft, EffectCraft, PhotoCraft, Web Apps, Ollama) | Video and sound (Kdenlive, mpv, Audacity, OBS Studio, HandBrake) |
-    Photo (darktable, digiKam, DisplayCAL) | Office (Thunderbird, MailCraft test only, Simple Scan, KeePassXC) | Server (Jellyfin, Immich, Portainer, NFS for Proxmox) | Remote (Sunshine and Moonlight, Remmina).
-    Sunshine and Moonlight are ONE add-on (Gea 2027-01-01 00:40), to use a faster media-studio from another one. Moonlight: not in Debian, AppImage of the GitHub release (6.2.0, 52 MB, GPL-3.0) with its checksum, unpacked so that FUSE is not
-    needed (to be tested), icon on the desktop. Sunshine stays off until it is switched on in Remote Access. Sunshine installed with 0.4: button "add" for Moonlight, never without asking. Two entries in the updates.
-  - LAPTOP (Gea 2027-01-01 00:47): media-studio on a laptop (also from a USB SSD) that works on a faster media-studio with Moonlight. A battery = laptop, no question. In the image, not as add-ons:
-    screen lock (on for laptops when the lid is closed and after 10 minutes, off for workstations); power saving on battery only (power-profiles-daemon or alike, never something that switches USB devices off: the system may be on a USB SSD);
-    wireguard-tools (off).
-    VPN (Gea 2027-01-01: Goose helps, 00:57: it belongs in Remote Access): small card "VPN" in Remote Access that only calls cs-vpn: on/off, add a device (file, QR code), connect with a media-studio (make or read a file), list of devices with last connection and "block", button "help with Goose".
-    DECIDED (Gea 2027-01-01 00:59): server = key, client = key + host, port fixed (51820/udp). The key is one text made by cs-vpn on the server (keys, tunnel addresses, host if entered there), one per device, shown once, to be treated like a
-    password; phones get it as a QR code with the host in it. Another outer port only as host:port (two servers behind one router). Behind it: a chapter in ai-help.md (access from outside, connect this computer, LAN to LAN, port on the router, DynDNS, IPv6, usual mistakes) and a small program cs-vpn
-    (set up, add a device, block a device, status). It makes the keys itself and never prints them, only the name of the file: with a cloud LLM every command and output goes to the provider. QR code in a window of its own. Case of its own: connect two media-studio over the internet (one makes the file, the other reads it; only one side forwards a port, no routes on the routers): replication, Moonlight, projects and proxies.
-    VPN devices have a subnet of their own for "addresses" in the firewall. Principle for rare tasks: small safe commands, Goose explains the rest.
-    After 0.5: encryption of /home and projects (installation, boot, backup are concerned).
-    Test on a laptop with the live stick: touchpad, touch screen, pen, lid and wake up, brightness keys, size of the text. Secure Boot off: recovery key of an encrypted Windows at hand first.
   TEST FIRST: does Proxmox leave a renamed folder alone; does the NFS server listen on the internal address only; NFS over TCP and RDMA and a VM inside the Proxmox VM (throughput, latency, CPU, RAM); one file system per VM (images/ID, crossmnt).
   OPEN: does the remote Proxmox have an RDMA card?
 - AFTER 0.5: VIRUS SCANNER (discussed with Gea 2026-12-31 22:47, he chose 1 and 3; nothing built). ClamAV from Debian as an add-on, for a NAS and a workstation, three switches instead of a question about the role.
@@ -179,7 +170,7 @@ A2. FIXED DECISIONS (media-studio)
   at every start in /run/cs-vm/ID.lxc from the Proxmox file). Test network = lxc-net (lxcbr0), started on demand, never at boot; with Docker it needs two rules in DOCKER-USER.
 - Security (audit 2026-12-31): the address of a window contains its key and must never be an argument of a program (every service can read arguments); it goes in the
   environment (CS_URL) and a private file. Screens of VMs are sockets of the desktop user. AppArmor and nftables are in the base system.
-- Firewall (decision Gea 2026-12-31): off by default, only blocks what the user selects. cs-firewall, one nftables table in prerouting before Docker (its ports pass by a normal
+- Firewall (decision Gea 2026-12-31): off by default, only restricts what the user selects. cs-firewall, one nftables table in prerouting before Docker (its ports pass by a normal
   firewall). RDMA passes by every firewall: SMB Direct is switched off in the data of cs-team (.csteam/system/smb.json, directOff). CS_SMB_DIRECT in team.cfg only works at the first start.
 - All programs and updates in one window (decision Gea 2026-12-31); the first setup asks only for time zone, passwords and programs. New data always below POOL/media-studio.
 - No scrub at night: cs-scrub.timer looks once a day whether the last one is older than 35 days. Hourly snap jobs for /home and cs-team are ordinary jobs in _cfg/jobs.

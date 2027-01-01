@@ -1,28 +1,48 @@
 #!/usr/bin/python3
-"""cs-firewall: blocks single services of napp-it @PROJECT@ in the network (desktop icon Remote Access, mediastudio-config item 2)
-  cs-firewall list | menu         services in the network and what is blocked        cs-firewall json | short   for other programs
-  cs-firewall on | off            the firewall; the list of blocked services is kept
-  cs-firewall block|allow ID      one service, or tcp:PORT
-A blocked service keeps running and can still be used on this computer. The rules are in front of Docker, whose ports pass by an ordinary firewall.
-SMB Direct (RDMA) is handled by the network card and never seen by a firewall, so blocking SMB also switches it off in cs-team.
-Settings: /etc/cs-firewall.json, loaded at the start by cs-firewall.service. Virtual machines with an own address are not affected."""
-import glob, importlib.machinery, importlib.util, json, os, re, subprocess, sys
+"""cs-firewall: who may use the services of napp-it @PROJECT@ in the network (desktop icon Remote Access, mediastudio-config item 2)
+  cs-firewall list | menu         services in the network and who may use them       cs-firewall json | short   for other programs
+  cs-firewall on | off            the firewall; the settings of the services are kept
+  cs-firewall set ID on           everybody in the network (default)
+  cs-firewall set ID addr A ...   only these addresses or subnets, for example 192.168.2.0/24 10.10.10.5
+  cs-firewall set ID local        only this computer and its internal virtual machines and containers
+  cs-firewall set ID off          only this computer      (ID: a service or tcp:PORT; "block ID" = off, "allow ID" = on)
+  cs-firewall cut ID STATE [A ...]   who is connected now and would be cut off by this setting, changes nothing
+A restricted service keeps running and can always be used on this computer. The rules are in front of Docker, whose ports pass by an ordinary firewall.
+Only IPv4 addresses entered = closed for IPv6. SMB Direct (RDMA) is handled by the network card and never seen by a firewall, so it is off in cs-team
+as long as SMB is restricted. Settings: /etc/cs-firewall.json, loaded at the start by cs-firewall.service. Virtual machines with an own address are not affected."""
+import glob, importlib.machinery, importlib.util, ipaddress, json, os, re, subprocess, sys
 l = importlib.machinery.SourceFileLoader('cs_addon', '/usr/sbin/cs-addon'); s = importlib.util.spec_from_loader('cs_addon', l); A = importlib.util.module_from_spec(s); sys.dont_write_bytecode = True; l.exec_module(A)
-t, Stop, say, out = A.t, A.Stop, A.say, A.out; CONF = '/etc/cs-firewall.json'
+t, Stop, say, out = A.t, A.Stop, A.say, A.out; CONF = '/etc/cs-firewall.json'; STATES = ('on', 'addr', 'local', 'off')
 SERVICES = [('napp-it', 'napp-it cs', [80, 443, 800], []), ('cluster', 'napp-it cs Cluster', [45000], []), ('team', 'cs-team Web', [9004], []), ('smb', 'SMB', [445, 135, 5357], [137, 3702]), ('ldap', 'LDAP', [389, 636], []),
     ('ssh', 'SSH', [22], []), ('rdp', t('Remotedesktop', 'Remote desktop'), [3389], []), ('sunshine', 'Sunshine', [47984, 47989, 47990, 48010], [47998, 47999, 48000, 48002, 48010]),
     ('jellyfin', 'Jellyfin', [8096, 8920], [7359]), ('immich', 'Immich', [2283], []), ('portainer', 'Portainer', [9443], []), ('nfs', 'NFS', [111, 2049], [111, 2049]), ('iscsi', 'iSCSI', [3260], [])]
-KNOWN = {x[0]: x for x in SERVICES}
+KNOWN = {x[0]: x for x in SERVICES}; INNER = r'lxcbr0|docker0|br-|virbr'
 
+def nets(l):   # addresses and subnets as text, in their normal form; Stop if one is wrong
+    r = []
+    for a in l:
+        try: n = ipaddress.ip_network(str(a).strip(), strict=False)
+        except ValueError: raise Stop(t('Keine gültige Adresse: %s (Beispiele: 192.168.2.10 oder 192.168.2.0/24)', 'No valid address: %s (examples: 192.168.2.10 or 192.168.2.0/24)') % str(a)[:60])
+        if n.prefixlen == 0: raise Stop(t('Für alle Adressen bitte „An“ wählen.', 'For all addresses please choose "On".'))
+        x = str(n.network_address) if n.prefixlen == n.max_prefixlen else str(n)
+        if x not in r: r.append(x)
+    return r
 def load():
     try: c = json.load(open(CONF))
     except (OSError, ValueError): c = {}
-    return dict(on=bool(c.get('on')), block=[x for x in c.get('block', []) if valid(x)], direct=bool(c.get('direct')))   # direct: SMB Direct was switched off here
+    r = {i: dict(mode='off', addr=[]) for i in c.get('block', []) if valid(i)}   # settings of 0.4: a list of blocked services
+    for i, x in (c.get('rules') or {}).items():
+        if valid(i) and isinstance(x, dict) and x.get('mode') in STATES[1:]:
+            try: a = nets(x.get('addr') or [])
+            except Stop: a = []
+            r[i] = dict(mode=x['mode'] if x['mode'] != 'addr' or a else 'off', addr=a)   # damaged settings never open a service
+    return dict(on=bool(c.get('on')), rules=r, direct=bool(c.get('direct')))   # direct: SMB Direct was switched off here
 def valid(i): m = re.fullmatch(r'tcp:(\d{1,5})', str(i)); return i in KNOWN or bool(m) and 0 < int(m.group(1)) < 65536
 def name(i): return KNOWN[i][1] if i in KNOWN else 'Port ' + i[4:]
+def word(m): return {'on': t('an', 'on'), 'addr': t('nur Adressen', 'addresses only'), 'local': t('nur lokal', 'local only'), 'off': t('gesperrt', 'blocked')}[m]
 def save(c):
     if c['on']: subprocess.run(['systemctl', '-q', 'enable', 'cs-firewall.service'], capture_output=True)   # an older installation does not know the service yet
-    c['names'] = [name(i) for i in c['block']] if c['on'] else []   # for cs-status
+    c['names'] = [name(i) + {'off': '', 'local': ' (local)'}.get(x['mode'], ' (%s)' % ', '.join(x['addr'])[:44]) for i, x in c['rules'].items()] if c['on'] else []   # for cs-status
     open(CONF + '.new', 'w').write(json.dumps(c) + '\n'); os.chmod(CONF + '.new', 0o644); os.replace(CONF + '.new', CONF)
 def listening():   # TCP ports that can be reached from the network
     r = set()
@@ -30,65 +50,104 @@ def listening():   # TCP ports that can be reached from the network
         a, _, p = x.split()[3].rpartition(':')
         if not re.match(r'127\.|\[::1\]|\[::ffff:127\.|10\.0\.3\.1|\[fc42:', a) and '%lxcbr0' not in a: r.add(int(p))
     return r
+def ports(i): return (KNOWN[i][2], KNOWN[i][3]) if i in KNOWN else ([int(i[4:])], [])
 def services(c):
     p = listening(); known = {q for x in SERVICES for q in x[2]}; r = []
+    def entry(i, n, on, q): x = c['rules'].get(i, {}); return dict(id=i, name=n, on=on, mode=x.get('mode', 'on'), addr=x.get('addr', []), ports=q)
     for i, n, tcp, udp in SERVICES:
         on = tcp[1 if i == 'napp-it' else 0] in p or i == 'sunshine' and 47989 in p
-        if on or i in c['block']: r.append(dict(id=i, name=n, on=on, blocked=i in c['block'], ports=[q for q in tcp if q in p] or tcp[:1]))
-    for q in sorted({x for x in p - known if x < 32768} | {int(i[4:]) for i in c['block'] if i.startswith('tcp:')}): r.append(dict(id='tcp:%d' % q, name='Port %d' % q, on=q in p, blocked='tcp:%d' % q in c['block'], ports=[q]))
+        if on or i in c['rules']: r.append(entry(i, n, on, [q for q in tcp if q in p] or tcp[:1]))
+    for q in sorted({x for x in p - known if x < 32768} | {int(i[4:]) for i in c['rules'] if i.startswith('tcp:')}): r.append(entry('tcp:%d' % q, 'Port %d' % q, q in p, [q]))
     return r
+def cards():   # (interface, address, network) of this computer
+    return [(l['ifname'], a['local'], ipaddress.ip_network('%s/%d' % (a['local'], a['prefixlen']), strict=False)) for l in json.loads(out('ip', '-j', 'addr') or '[]') for a in l.get('addr_info', []) if a.get('scope') == 'global']
+def own():   # subnets of this computer as a suggestion for "addresses": network cards and VPN
+    r = {}
+    for i, _, n in cards():
+        if n.version == 4 and n.prefixlen < 32 and not re.match(r'veth|' + INNER, i): r.setdefault(str(n), 'VPN' if i.startswith('cs-vpn') else i)
+    return [dict(net=n, name=i) for n, i in r.items()]
+def peers(i):   # who is connected with this service now
+    r = set(); me = {a for _, a, _ in cards()}
+    for x in out('ss', '-Htn', 'state', 'established').splitlines():
+        f = x.split()
+        if len(f) < 4 or not f[2].rpartition(':')[2].isdigit() or int(f[2].rpartition(':')[2]) not in ports(i)[0]: continue
+        a = ipaddress.ip_address(f[3].rpartition(':')[0].strip('[]').split('%')[0]); a = getattr(a, 'ipv4_mapped', None) or a
+        if not a.is_loopback and str(a) not in me: r.add(a)
+    return sorted(r, key=str)
+def cut(i, m, a):
+    if m == 'on': return []
+    n = [ipaddress.ip_network(x) for x in nets(a)] if m == 'addr' else [x for c, _, x in cards() if re.match(INNER, c)] if m == 'local' else []
+    return [str(p) for p in peers(i) if not any(p in x for x in n)]
 def rdma(): return bool(glob.glob('/sys/class/infiniband/*'))
 def rules(c):
-    tcp, udp = set(), set()
-    for i in c['block'] if c['on'] else []:
-        if i in KNOWN: tcp |= set(KNOWN[i][2]); udp |= set(KNOWN[i][3])
-        else: tcp.add(int(i[4:]))
-    s = 'table inet cs_firewall\ndelete table inet cs_firewall\n'
-    if tcp:   # "original": only what comes in, answers to own connections pass also if they use such a port number by chance
-        p = lambda x: '{ ' + ', '.join(map(str, sorted(x))) + ' }'
-        s += 'table inet cs_firewall {\n chain in {\n  type filter hook prerouting priority mangle; policy accept;\n  iif lo accept\n  fib daddr type != local accept\n  ct direction reply accept\n  tcp dport %s reject with tcp reset\n%s }\n}\n' % (p(tcp), '  udp dport %s drop\n' % p(udp) if udp else '')
+    s = 'table inet cs_firewall\ndelete table inet cs_firewall\n'; z = []; p = lambda x: '{ ' + ', '.join(map(str, sorted(x))) + ' }'
+    for i, x in sorted(c['rules'].items()) if c['on'] else []:
+        for proto, l, no in (('tcp', ports(i)[0], 'reject with tcp reset'), ('udp', ports(i)[1], 'drop')):
+            if not l: continue
+            d = '%s dport %s ' % (proto, p(l))
+            if x['mode'] == 'local': z.append('iifname { "lxcbr0", "docker0", "br-*", "virbr*" } ' + d + 'accept')
+            for f, v in (('ip', 4), ('ip6', 6)):
+                a = [y for y in x['addr'] if ipaddress.ip_network(y).version == v]
+                if x['mode'] == 'addr' and a: z.append('%s saddr { %s } %saccept' % (f, ', '.join(a), d))
+            z.append(d + no)
+    if z:   # "reply": answers to own connections pass also if they use such a port number by chance
+        s += 'table inet cs_firewall {\n chain in {\n  type filter hook prerouting priority mangle; policy accept;\n  iif lo accept\n  fib daddr type != local accept\n  ct direction reply accept\n  ' + '\n  '.join(z) + '\n }\n}\n'
     r = subprocess.run(['nft', '-f', '-'], input=s, capture_output=True, text=True)
     if r.returncode: raise Stop('nft: ' + r.stderr.strip()[:200])
-def direct(c):   # SMB Direct off together with SMB, and on again only if it was on before
-    want = c['on'] and 'smb' in c['block'] and rdma()
+def direct(c):   # SMB Direct off as long as SMB is restricted, and on again only if it was on before
+    want = c['on'] and 'smb' in c['rules'] and rdma()
     if want and not c['direct']:
         if 'changed' not in out('/usr/sbin/mediastudio-config', '--smbdirect', 'off'): return   # was off before: it stays off later too
         c['direct'] = True
     elif not want and c['direct']: subprocess.run(['/usr/sbin/mediastudio-config', '--smbdirect', 'on'], capture_output=True); c['direct'] = False
     else: return
     save(c)
-def change(act, i=''):
+def change(act, i='', m='', a=()):
     c = load()
     if act in ('on', 'off'): c['on'] = act == 'on'
-    elif not valid(i): raise Stop(t('Unbekannter Dienst: ', 'Unknown service: ') + str(i))
-    elif act == 'block': c['block'] = c['block'] + [i] if i not in c['block'] else c['block']; c['on'] = True
-    else: c['block'] = [x for x in c['block'] if x != i]
+    elif not valid(i) or m not in STATES: raise Stop(t('Unbekannter Dienst oder Zustand: ', 'Unknown service or state: ') + '%s %s' % (i, m))
+    elif m == 'on': c['rules'].pop(i, None)
+    else:
+        a = nets(a) if m == 'addr' else []
+        if m == 'addr' and not a: raise Stop(t('Bitte mindestens eine Adresse eintragen.', 'Please enter at least one address.'))
+        c['rules'][i] = dict(mode=m, addr=a); c['on'] = True
     rules(c); save(c); direct(c)
 def short():
-    c = load(); return t('aus', 'off') if not c['on'] else ', '.join([t('an', 'on')] + [name(i) + ' ' + t('gesperrt', 'blocked') for i in c['block']])
+    c = load(); return t('aus', 'off') if not c['on'] else ', '.join([t('an', 'on')] + [name(i) + ' ' + word(x['mode']) for i, x in c['rules'].items()])
 def text(c, nr=False):
-    for k, x in enumerate(services(c)): say('  %s%-20s %-10s %s' % ('%2d) ' % (k + 1) if nr else '', x['name'], t('GESPERRT', 'BLOCKED') if x['blocked'] and c['on'] else t('offen', 'open') if x['on'] else t('aus', 'off'), ' '.join(map(str, x['ports']))))
+    for k, x in enumerate(services(c)):
+        w = word(x['mode']) if c['on'] and x['mode'] != 'on' else t('offen', 'open') if x['on'] else t('läuft nicht', 'not running')
+        say('  %s%-20s %-15s %-22s %s' % ('%2d) ' % (k + 1) if nr else '', x['name'], w, ' '.join(map(str, x['ports'])), ' '.join(x['addr'])))
 def menu():
     while True:
         c = load(); say('\nFirewall: ' + (t('an', 'on') if c['on'] else t('aus, alle Dienste sind im Netz erreichbar', 'off, all services can be reached in the network')) + '\n'); text(c, True)
-        say(t('\nEin gesperrter Dienst läuft weiter, ist aber nur noch an diesem Rechner erreichbar. Wer darüber verbunden ist, wird getrennt.', '\nA blocked service keeps running, but can only be used on this computer. Whoever is connected over it is cut off.'))
-        a = A.ask(t('Nummer = sperren oder freigeben, a = Firewall an / aus, Enter = zurück: ', 'Number = block or allow, a = firewall on / off, Enter = back: ')).lower(); l = services(c)
+        say(t('\nEin eingeschränkter Dienst läuft weiter und ist an diesem Rechner immer benutzbar.', '\nA restricted service keeps running and can always be used on this computer.'))
+        a = A.ask(t('Nummer = Dienst einstellen, a = Firewall an / aus, Enter = zurück: ', 'Number = set a service, a = firewall on / off, Enter = back: ')).lower(); l = services(c)
         try:
             if a == 'a': change('off' if c['on'] else 'on')
-            elif a.isdigit() and 0 < int(a) <= len(l): x = l[int(a) - 1]; change('allow' if x['blocked'] and c['on'] else 'block', x['id'])
+            elif a.isdigit() and 0 < int(a) <= len(l):
+                x = l[int(a) - 1]; m = {'1': 'on', '2': 'addr', '3': 'local', '4': 'off'}.get(A.ask(x['name'] + ': ' + t('1) an, für alle   2) nur bestimmte Adressen   3) nur lokal   4) gesperrt   Enter = zurück: ', '1) on, for everybody   2) only some addresses   3) local only   4) blocked   Enter = back: ')))
+                if not m: continue
+                z = []
+                if m == 'addr':
+                    say(t('Eigene Netze: ', 'Own subnets: ') + ', '.join('%s (%s)' % (y['net'], y['name']) for y in own())); z = [y for y in re.split(r'[\s,;]+', A.ask(t('Adressen oder Netze mit Leerzeichen', 'Addresses or subnets with spaces') + (' [%s]' % ' '.join(x['addr']) if x['addr'] else '') + ': ')) if y] or x['addr']
+                g = cut(x['id'], m, z)
+                if not g or A.yes(t('Jetzt verbunden und dann getrennt: ', 'Connected now and cut off then: ') + ', '.join(g) + '. ' + t('Trotzdem?', 'Do it anyway?')): change('set', x['id'], m, z)
             else: return
         except Stop as e: say(str(e))
 def main():
     a = [x for x in sys.argv[1:] if not x.startswith('--')]
     if '--lang=de' in sys.argv: A.DE = True
     if '--lang=en' in sys.argv: A.DE = False
-    if a == ['json']: c = load(); print(json.dumps(dict(on=c['on'], services=services(c), rdma=rdma())))
+    if len(a) == 2 and a[0] in ('block', 'allow'): a = ['set', a[1], 'off' if a[0] == 'block' else 'on']
+    if a == ['json']: c = load(); print(json.dumps(dict(on=c['on'], services=services(c), rdma=rdma(), own=own())))
     elif a == ['short']: say(short())
     elif a in ([], ['list']): c = load(); say('Firewall: ' + (t('an', 'on') if c['on'] else t('aus', 'off'))); text(c)
-    elif a in (['on'], ['off'], ['menu'], ['apply']) or len(a) == 2 and a[0] in ('block', 'allow'):
+    elif len(a) > 2 and a[0] == 'cut' and valid(a[1]) and a[2] in STATES: print(json.dumps(cut(a[1], a[2], a[3:])))
+    elif a in (['on'], ['off'], ['menu'], ['apply']) or len(a) > 2 and a[0] == 'set':
         if os.geteuid(): os.execvp('sudo', ['sudo', '--preserve-env=LANG', sys.argv[0]] + sys.argv[1:])
         if a == ['menu']: menu()
         elif a == ['apply']: c = load(); rules(c); direct(c)
-        else: change(*a); say('Firewall: ' + short())
+        else: change(a[0], *a[1:3], a[3:]) if a[0] == 'set' else change(a[0]); say('Firewall: ' + short())
     else: print(__doc__); sys.exit(1)
 if __name__ == '__main__': A.start(main)

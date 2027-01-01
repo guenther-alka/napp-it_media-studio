@@ -82,32 +82,41 @@ type Msg struct {
 }
 
 type Status struct {
-	Host     string    `json:"host"`
-	Version  string    `json:"version"`
-	Model    string    `json:"model"`
-	Kernel   string    `json:"kernel"`
-	Cores    int       `json:"cores"`
-	Uptime   int64     `json:"uptime"`
-	Time     int64     `json:"time"`
-	Level    int       `json:"level"`
-	Cpu      float64   `json:"cpu"`
-	CpuTemp  int       `json:"cputemp"`
-	Load     string    `json:"load"`
-	MemTotal int64     `json:"memtotal"`
-	MemUsed  int64     `json:"memused"` // without the cache of ZFS
-	Arc      int64     `json:"arc"`
-	RootSize int64     `json:"rootsize"`
-	RootUsed int64     `json:"rootused"`
-	Zfs      string    `json:"zfs"` // ok, wait, hang
-	Read     float64   `json:"read"`
-	Write    float64   `json:"write"`
-	Nets     []Net     `json:"nets"`
-	Pools    []Pool    `json:"pools"`
-	Disks    []Disk    `json:"disks"`
-	Services []Service `json:"services"`
-	Msgs     []Msg     `json:"msgs"`
-	Updates  int       `json:"updates"` // counted once a week by cs-update
-	Blocked  []string  `json:"blocked"` // services blocked by cs-firewall
+	Host     string          `json:"host"`
+	Version  string          `json:"version"`
+	Model    string          `json:"model"`
+	Kernel   string          `json:"kernel"`
+	Cores    int             `json:"cores"`
+	Uptime   int64           `json:"uptime"`
+	Time     int64           `json:"time"`
+	Level    int             `json:"level"`
+	Cpu      float64         `json:"cpu"`
+	CpuTemp  int             `json:"cputemp"`
+	Load     string          `json:"load"`
+	MemTotal int64           `json:"memtotal"`
+	MemUsed  int64           `json:"memused"` // without the cache of ZFS
+	Arc      int64           `json:"arc"`
+	RootSize int64           `json:"rootsize"`
+	RootUsed int64           `json:"rootused"`
+	Zfs      string          `json:"zfs"` // ok, wait, hang
+	Read     float64         `json:"read"`
+	Write    float64         `json:"write"`
+	Nets     []Net           `json:"nets"`
+	Pools    []Pool          `json:"pools"`
+	Disks    []Disk          `json:"disks"`
+	Services []Service       `json:"services"`
+	Msgs     []Msg           `json:"msgs"`
+	Updates  int             `json:"updates"` // counted once a week by cs-update
+	Blocked  []string        `json:"blocked"` // services restricted by cs-firewall
+	Vpn      json.RawMessage `json:"vpn"`     // of cs-vpn, without keys
+	Alert    alertInfo       `json:"alert"`
+}
+
+type alertInfo struct {
+	On   bool   `json:"on"`
+	Open int    `json:"open"` // problems that were sent and are still there
+	Last string `json:"last"` // "ok" or the reason why the last one could not be sent
+	When int64  `json:"when"`
 }
 
 type issue struct {
@@ -122,6 +131,7 @@ type Collector struct {
 	found map[string]map[string]issue // source -> key -> issue
 	smart map[string]Disk
 	vdev  map[string]Disk // disk name -> pool, state, errors
+	limit AlertConf       // limits for space and temperature
 	last  struct {
 		t         time.Time
 		busy, all uint64
@@ -163,7 +173,7 @@ func rate(now, old uint64, sec float64) float64 {
 }
 
 func newCollector() *Collector {
-	c := &Collector{found: map[string]map[string]issue{}, smart: map[string]Disk{}, vdev: map[string]Disk{}}
+	c := &Collector{found: map[string]map[string]issue{}, smart: map[string]Disk{}, vdev: map[string]Disk{}, limit: loadAlerts(alertConf)}
 	c.last.net, c.last.disk = map[string][2]uint64{}, map[string][3]uint64{}
 	c.st.Host, _ = os.Hostname()
 	c.st.Kernel = read("/proc/sys/kernel/osrelease")
@@ -190,6 +200,8 @@ func (c *Collector) loop() {
 	go every(10*time.Second, c.pools)
 	go every(30*time.Second, func() { c.services(); c.journal() })
 	go func() { time.Sleep(3 * time.Second); every(10*time.Minute, c.smartAll) }()
+	go func() { time.Sleep(5 * time.Second); every(time.Minute, c.extra) }()
+	go c.alerting()
 }
 
 // report replaces all issues of one source, new and solved ones go into the message field
@@ -369,8 +381,8 @@ func (c *Collector) fast() {
 	}
 	if rootSize > 0 {
 		p := 100 * float64(rootUsed) / float64(rootSize)
-		if p >= 95 {
-			is["root"] = issue{red, "Systemlaufwerk ist voll", "System drive is full"}
+		if p >= 95 || p >= float64(c.limit.Space) {
+			is["root"] = issue{red, fmt.Sprintf("Systemlaufwerk ist zu %.0f %% voll", p), fmt.Sprintf("System drive is %.0f %% full", p)}
 		} else if p >= 88 {
 			is["root"] = issue{yellow, "Systemlaufwerk ist fast voll", "System drive is almost full"}
 		}
@@ -480,6 +492,10 @@ func diskOf(path string) string {
 
 func (c *Collector) pools() {
 	disks := listDisks()
+	l := loadAlerts(alertConf)
+	c.mu.Lock()
+	c.limit = l
+	c.mu.Unlock()
 	is, vd := map[string]issue{}, map[string]Disk{}
 	pools, zfs := []Pool{}, "ok"
 	if _, err := os.Stat("/sys/module/zfs"); err != nil {
@@ -558,7 +574,7 @@ func (c *Collector) pools() {
 					p.Level = red
 					is["data:"+n] = issue{red, fmt.Sprintf("Pool %s: %d Dateien sind beschädigt (zpool status -v zeigt sie)", n, p.Errors), fmt.Sprintf("Pool %s: %d files are damaged (zpool status -v shows them)", n, p.Errors)}
 				}
-				if p.Pct >= 92 {
+				if p.Pct >= l.Space {
 					p.Level = max(p.Level, red)
 					is["full:"+n] = issue{red, fmt.Sprintf("Pool %s ist zu %d %% voll", n, p.Pct), fmt.Sprintf("Pool %s is %d %% full", n, p.Pct)}
 				} else if p.Pct >= 80 {
@@ -759,6 +775,9 @@ func (c *Collector) smartAll() {
 		if d.Kind == "NVMe" {
 			warm, hot = 72, 82
 		}
+		if x := loadAlerts(alertConf).Temp; x > 0 {
+			warm, hot = x-5, x
+		}
 		if r.Temp >= hot {
 			set("temp", red, "", fmt.Sprintf("%d °C, viel zu heiß", r.Temp), fmt.Sprintf("%d °C, much too hot", r.Temp))
 		} else if r.Temp >= warm {
@@ -797,8 +816,8 @@ func (c *Collector) services() {
 		if port(s.port) {
 			l = green
 		} else if s.want && up > 900 {
-			l = yellow
-			is["svc:"+s.name] = issue{yellow, s.name + " läuft nicht, ist aber für den Autostart eingeschaltet", s.name + " is not running although its autostart is on"}
+			l = red
+			is["svc:"+s.name] = issue{red, s.name + " läuft nicht, ist aber für den Autostart eingeschaltet", s.name + " is not running although its autostart is on"}
 		}
 		list = append(list, Service{s.name, l})
 	}

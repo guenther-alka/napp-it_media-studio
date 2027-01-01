@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <action id="org.napp-it.cs-status">
+    <description>Status: settings of the alerts</description>
+    <description xml:lang="de">Status: Alarme einstellen</description>
+    <message>Status wants to change or test the alerts</message>
+    <message xml:lang="de">Status möchte die Alarme einstellen oder testen</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/sbin/cs-status</annotate>
+  </action>
+</policyconfig>

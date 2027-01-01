@@ -66,7 +66,7 @@ GROUPS = [('system', 'System', 'System'), ('napp', 'napp-it cs und cs-team', 'na
 def items():
     r = []; job = {}; ex = concurrent.futures.ThreadPoolExecutor(12)
     def add(i, group, name, have_, new, text='', url='', cmp=newer): r.append(dict(id=i, group=group, name=name, have=have_, text=text, url=url, error='')); job[i] = (ex.submit(new), cmp)
-    deb = ex.submit(debian); own = {a['pkgs'][0]: a for a in A.CAT if a.get('pkgs') and a['id'] != 'sunshine' and a['level'] != 'base'}
+    deb = ex.submit(debian); own = {a['pkgs'][0]: a for a in A.CAT if a.get('pkgs') and not a.get('repo') and a['level'] != 'base'}
     def system():
         p = [x for x in deb.result() if x not in own]; k = [x for x in p if re.match(r'linux-image|zfs', x)]
         return '' if not p else (t('1 Paket', '1 package') if len(p) == 1 else t('%d Pakete', '%d packages') % len(p)) + (t(', mit Kernel oder OpenZFS', ', with kernel or OpenZFS') if k else '')
@@ -96,7 +96,7 @@ def items():
         u = a['use_de' if A.DE else 'use_en']
         if a['id'] == 'immich': add('immich', 'addons', a['name'], st['version'].lstrip('v'), lambda: tag('immich-app/immich'), u, GH + 'immich-app/immich/releases/latest')
         elif a['id'] == 'portainer': add('portainer', 'addons', a['name'], st['version'], lambda: tag('portainer/portainer'), u, GH + 'portainer/portainer/releases/latest')
-        elif a['id'] == 'sunshine': add('sunshine', 'addons', a['name'], st['version'], lambda: tag('LizardByte/Sunshine'), u, GH + 'LizardByte/Sunshine/releases/latest')
+        elif a.get('repo'): add(a['id'], 'addons', a['name'].split(' +')[0], st['version'], lambda r=a['repo']: tag(r), u, GH + a['repo'] + '/releases/latest')
         else: add(a['id'], 'addons', a['name'], st['version'], lambda p=a['pkgs'][0]: (lambda x: A.short(x[1]) if x else '')(deb.result().get(p)), u, cmp=lambda n, h: bool(n))
     if have('/usr/local/bin/ollama'):
         add('ollama', 'ai', 'Ollama', first(ollama('--version')), lambda: tag('ollama/ollama'), t('1,8 GB Download', '1.8 GB download'), GH + 'ollama/ollama/releases/latest')
@@ -117,12 +117,13 @@ def count(l):   # for Status
 def after():   # what a new version of these tools needs on a system that was installed with an older one, once per version
     v = open('/usr/share/cs-iso/version').read()
     if A.live() or have(AFTER) and open(AFTER).read() == v: return
-    p = [x for x in ('apparmor', 'nftables') if not pkg(x)]
+    p = [x for x in ('apparmor', 'nftables', 'wireguard-tools', 'qrencode', 'xfce4-screensaver', 'power-profiles-daemon') if not pkg(x)]
     if p: A.apt_lists(); A.apt(['install'] + p, 1, 3)
     if not have('/var/lib/iscsi/nodes') or not os.listdir('/var/lib/iscsi/nodes'):   # iSCSI not used yet: this name was the same in every installation
         if have('/etc/iscsi') and subprocess.run(['systemctl', '-q', 'is-active', 'iscsid'], capture_output=True).returncode: open('/etc/iscsi/initiatorname.iscsi', 'w').write('GenerateName=yes\n')
     for f in glob.glob('/usr/share/cs-iso/desktop/*.desktop') + ['/usr/share/applications/cs-iso-cs-config.desktop', '/usr/lib/cs-iso/cs-status-window']:
         if have(f): os.remove(f)
+    subprocess.run(['udevadm', 'control', '--reload'], capture_output=True); subprocess.run(['udevadm', 'trigger', '--action=change', '--subsystem-match=pci', '--attr-match=vendor=0x1425'], capture_output=True)   # 90-cs-chelsio.rules
     run('systemctl', 'daemon-reload')
     for c in (['enable', '--now', 'cs-scrub.timer', 'cs-update.timer'], ['enable', 'cs-firewall.service'], ['disable', '--now', 'ledmon.service']): subprocess.run(['systemctl', '-q'] + c, capture_output=True)
     open(AFTER, 'w').write(v)

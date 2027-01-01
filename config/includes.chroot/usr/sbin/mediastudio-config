@@ -167,7 +167,8 @@ set_rdp() {
     echo "$(t 'Remotedesktop ist an. Unter Windows: Remotedesktopverbindung, Computer' 'Remote desktop is on. On Windows: Remote Desktop Connection, computer') $(ip -4 -o addr show scope global | awk '{split($4,a,"/"); print a[1]; exit}'), $(t 'Benutzer' 'user') $(getent passwd 1000 | cut -d: -f1), root: $(if [ $r = true ]; then t 'erlaubt' 'allowed'; else t 'nicht erlaubt' 'not allowed'; fi)"
     live_pw_show; t 'Es oeffnet sich ein eigener Desktop. Fuer Video und Schnitt ist das Add-on Sunshine besser.' 'A desktop of its own is opened. For video and editing the add-on Sunshine is better.'
 }
-remote() { local a; echo "  1) SSH            $(onoff on_ssh)"; echo "  2) $(t 'Remotedesktop' 'Remote desktop')  $(onoff on_rdp)"; echo "  3) Sunshine       $(onoff on_sunshine)"; echo "  4) Firewall       $(/usr/sbin/cs-firewall short)"; a=$(ask "$(t 'Auswahl, Enter = zurueck: ' 'Selection, Enter = back: ')"); case $a in 1) set_ssh ;; 2) set_rdp ;; 3) set_sunshine ;; 4) /usr/sbin/cs-firewall menu ;; esac; }
+remote() { local a; echo "  1) SSH            $(onoff on_ssh)"; echo "  2) $(t 'Remotedesktop' 'Remote desktop')  $(onoff on_rdp)"; echo "  3) Sunshine       $(onoff on_sunshine)"; echo "  4) Firewall       $(/usr/sbin/cs-firewall short)"; echo "  5) VPN            $(onoff on_vpn)"; a=$(ask "$(t 'Auswahl, Enter = zurueck: ' 'Selection, Enter = back: ')"); case $a in 1) set_ssh ;; 2) set_rdp ;; 3) set_sunshine ;; 4) /usr/sbin/cs-firewall menu ;; 5) /usr/sbin/cs-vpn menu ;; esac; }
+on_vpn() { [ -d /sys/class/net/cs-vpn ]; }
 on_sunshine() { pgrep -x sunshine >/dev/null; }
 set_sunshine() {   # picture of the screen as video for Moonlight
     local u; u=$(live_user); [ -x /usr/bin/sunshine ] || { yes_no "$(t 'Sunshine ist noch nicht installiert. Jetzt laden (25 MB)?' 'Sunshine is not installed yet. Load it now (25 MB)?')" && /usr/sbin/cs-addon install sunshine --yes; return; }
@@ -287,7 +288,7 @@ csteam() {
 }
 
 # --- settings of this system in one file: for a new installation with a newer version
-SAVE="opt/csweb-gui/_cfg opt/csweb-gui/_my etc/NetworkManager/system-connections etc/hostname etc/hosts etc/hostid etc/ssh/sshd_config.d/10-cs-config.conf root/.ssh etc/default/keyboard etc/default/locale etc/timezone etc/localtime etc/cs-smb etc/cups/printers.conf etc/cups/ppd etc/cups/lpoptions var/lib/cs-iso etc/cs-firewall.json"
+SAVE="opt/csweb-gui/_cfg opt/csweb-gui/_my etc/NetworkManager/system-connections etc/hostname etc/hosts etc/hostid etc/ssh/sshd_config.d/10-cs-config.conf root/.ssh etc/default/keyboard etc/default/locale etc/timezone etc/localtime etc/cs-smb etc/cups/printers.conf etc/cups/ppd etc/cups/lpoptions var/lib/cs-iso etc/cs-firewall.json etc/cs-vpn etc/cs-status.json"
 save() {   # $1 = pool
     local p d f x l
     zfs_ready && [ -n "$(zpool list -H -o name 2>/dev/null)" ] || { t 'Dafuer wird ein ZFS-Pool gebraucht.' 'This needs a ZFS pool.'; return 1; }
@@ -316,7 +317,7 @@ restore() {
     # the host ID has changed: pools imported before get the new one, otherwise they would not be imported at the next start
     for p in $(zpool list -H -o name | grep -vE '^(rpool|usbpool)[0-9]*$'); do zpool export "$p" 2>/dev/null && zpool import "$p" 2>&1 | grep -v SMB; done
     while read -r p; do [ -n "$p" ] && { zpool list "$p" >/dev/null 2>&1 || zpool import "$p" || t "Pool $p bitte mit Punkt 5 importieren." "Please import pool $p with item 5."; }; done < $x/cs-save/pools
-    /usr/sbin/cs-firewall apply
+    /usr/sbin/cs-firewall apply; [ -f /etc/cs-vpn/vpn.json ] && /usr/sbin/cs-vpn apply
     if [ -s $x/cs-save/vms ] && [ $LIVE = 0 ]; then   # virtual machines and containers started with the computer
         /usr/sbin/cs-vm ready $(sed 's/[^0-9]//g' $x/cs-save/vms) || { yes_no "$(t 'VMs oder Container starteten mit dem Rechner. Die Programme dafuer jetzt laden?' 'VMs or containers were started with the computer. Load the programs for them now?')" && /usr/sbin/cs-vm setup $(sed 's/[^0-9]//g' $x/cs-save/vms); }
         while read -r p; do [ -n "$p" ] && /usr/sbin/cs-vm ready $(echo "$p" | sed 's/[^0-9]//g') && systemctl enable "$p" >/dev/null 2>&1; done < $x/cs-save/vms; fi

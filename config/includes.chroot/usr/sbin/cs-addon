@@ -24,9 +24,8 @@ def run(*c, **k):   # a step that has to work, output to the log
 def get(u, timeout=30): return urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'cs-addon'}), timeout=timeout).read()
 
 CAT = json.load(open(D + '/addons.json', encoding='utf-8'))
-LEVELS = [('base', 'ArtCraft und KI', 'ArtCraft and AI', 'die Grundausstattung', 'the basic equipment'), ('simple', 'Einfach', 'Simple', 'ein Programm, sofort benutzbar', 'one program, ready to use'),   # order of the list: how much there is to set up
-    ('medium', 'Mittel', 'Medium', 'ein Dienst oder ein Gerät ist einzurichten', 'one service or a device has to be set up'),
-    ('complex', 'Aufwendig', 'Complex', 'Dienste in Docker mit eigenen Daten auf dem Pool', 'services in Docker with data of their own on the pool')]
+GROUPS = [('craft', 'ArtCraft und KI', 'ArtCraft and AI'), ('video', 'Video und Ton', 'Video and sound'), ('photo', 'Foto', 'Photo'), ('office', 'Büro', 'Office'), ('server', 'Server', 'Server'), ('remote', 'Fernzugriff', 'Remote')]   # order of the list: what it is for
+LEVELS = {'base': ('', ''), 'simple': ('einfach', 'simple'), 'medium': ('mittel', 'medium'), 'complex': ('aufwendig', 'complex')}   # how much there is to set up, only named at the entry; base = loaded by cs-craft or mediastudio-config, not by this program
 def addon(i):
     for a in CAT:
         if a['id'] == i: return a
@@ -39,7 +38,7 @@ WEB = '/opt/csweb-gui/_my/wwwroot/webcraft'; INDEX = '/opt/csweb-gui/_my/tools/c
 def card():   # name of an NVIDIA card or ''
     if not CARD: CARD.append(' '.join(re.findall(r'(?m)^\S+ (?:VGA|3D|Display).*?\]: (.*) \[10de:', out('lspci', '-nn'))[:1]))
     return CARD[0]
-def shown(a): return a['id'] != 'nvidia' or bool(card())
+def shown(a): return not a.get('part') and (a['id'] != 'nvidia' or bool(card()))   # part: belongs to another entry
 def nvidia_there(): return subprocess.run(['modinfo', 'nvidia-current'], capture_output=True).returncode == 0
 def ai_models():   # choices for the local AI: class, name, size, recommended for this computer
     v = [int(x) for x in out('sh', '-c', 'nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null').split() if x.isdigit()] if nvidia_there() else []
@@ -75,12 +74,14 @@ def state(a):
         r['installed'] = os.path.exists(OLLAMA); r['running'] = active('ollama')
         if r['installed']: m = re.search(r'\d+(\.\d+)+', out(OLLAMA, '--version', env=dict(os.environ, HOME='/tmp'))); r['version'] = m.group(0) if m else ''
         return r
+    if a['id'] == 'moonlight': r['version'] = env(MOON + '/cs-version', 'version'); r['installed'] = bool(r['version']); v = KNOWN.get('moonlight', ''); r['newer'] = v if r['installed'] and v and v != r['version'] else ''; return r
     i, c = versions(a['pkgs'][0]); r['installed'] = bool(i); r['version'] = short(i)
     if i and c and i != c: r['newer'] = short(c) if short(c) != short(i) else c
     if a['id'] == 'jellyfin': r['running'] = active(a['id'])
-    if a['id'] == 'sunshine': r['running'] = subprocess.run(['pgrep', '-x', 'sunshine'], capture_output=True).returncode == 0; v = KNOWN.get('sunshine', ''); r['version'] = re.sub(r'-.*', '', i); r['newer'] = v if i and v and v != r['version'] else ''
+    if a['id'] == 'sunshine': r['running'] = subprocess.run(['pgrep', '-x', 'sunshine'], capture_output=True).returncode == 0; r['part'] = state(addon('moonlight'))['installed']
+    if a.get('repo'): v = KNOWN.get(a['id'], ''); r['version'] = re.sub(r'-.*', '', i); r['newer'] = v if i and v and v != r['version'] else ''   # package of a release, Debian does not know newer ones
     return r
-KNOWN = {}; DOCKER = ('immich', 'portainer')   # add-ons in Docker, service cs-NAME
+KNOWN = {}; MOON = '/opt/cs-moonlight'; DOCKER = ('immich', 'portainer')   # add-ons in Docker, service cs-NAME
 def latest():   # newest release of Immich: version, files with checksum
     j = json.loads(get('https://api.github.com/repos/immich-app/immich/releases/latest'))
     return j['tag_name'], {x['name']: (x['browser_download_url'], (x.get('digest') or ':').split(':')[1]) for x in j['assets']}
@@ -205,22 +206,43 @@ def jellyfin_remove(a, o):
 
 # ---------------------------------------------------------------- Sunshine: package of its GitHub release, runs in the session of the desktop user
 SUNIT = 'app-dev.lizardbyte.app.Sunshine.service'
-def sunshine_latest():
-    j = json.loads(get('https://api.github.com/repos/LizardByte/Sunshine/releases/latest'))
+def release(a):   # newest release of an add-on on GitHub: version, address, checksum
+    j = json.loads(get('https://api.github.com/repos/%s/releases/latest' % a['repo']))
     for x in j['assets']:
-        if re.fullmatch(r'sunshine_.*debiantrixie_amd64\.deb', x['name']): return j['tag_name'].lstrip('v'), x['browser_download_url'], (x.get('digest') or ':').split(':')[1]
-    raise Stop(t('Kein Paket für Debian 13 gefunden.', 'No package for Debian 13 found.'))
-def desktop_user(): p = pwd.getpwuid(1000); return p.pw_name, p.pw_dir
-def sunshine_install(a, o):
-    v, url, h = sunshine_latest(); say('3% ' + t('Laden', 'Loading')); d = get(url, 300)
+        if re.fullmatch(a['asset'], x['name']): return j['tag_name'].lstrip('v'), x['browser_download_url'], (x.get('digest') or ':').split(':')[1]
+    raise Stop(a['name'] + ': ' + t('Kein Paket für dieses System gefunden.', 'No package for this system found.'))
+def release_get(a, f):   # its file, checked
+    v, url, h = release(a); say('3% ' + t('Laden', 'Loading')); d = get(url, 300)
     if not h or hashlib.sha256(d).hexdigest() != h: raise Stop(t('Prüfsumme falsch, nichts installiert.', 'Checksum wrong, nothing installed.'))
-    p = '/var/cache/apt/archives/cs-sunshine.deb'; open(p, 'wb').write(d); os.chmod(p, 0o644)
-    try: apt_lists(); apt_install([p], 10, 90)
-    finally: os.remove(p)
+    open(f, 'wb').write(d); os.chmod(f, 0o644); return v
+def release_deb(a, lo=10, hi=90):
+    p = '/var/cache/apt/archives/cs-%s.deb' % a['id']
+    try: release_get(a, p); apt_lists(); apt_install([p], lo, hi)
+    finally:
+        if os.path.exists(p): os.remove(p)
+def mailcraft_install(a, o): release_deb(a); say(t('Fertig, auch im Menü der Programme. Bitte nur zum Testen benutzen.', 'Done, also in the menu of the programs. Please use it only for tests.'))
+def mailcraft_remove(a, o): apt_remove(a['pkgs'])
+MDESK = '/usr/share/applications/cs-moonlight.desktop'
+def moonlight_install(a, o):   # AppImage, unpacked: needs no FUSE; the old version stays until the new one is complete
+    n = MOON + '.new'; shutil.rmtree(n, ignore_errors=True); os.makedirs(n); f = n + '/m.AppImage'; v = release_get(a, f); os.chmod(f, 0o755); say('60% Moonlight')
+    run(f, '--appimage-extract', cwd=n); os.remove(f); os.rename(n + '/squashfs-root', n + '/app'); run('chmod', '-R', 'u+rwX,go+rX,go-w', n)
+    i = (glob.glob(n + '/app/*.svg') + glob.glob(n + '/app/*.png') + [''])[0]
+    if not i or not os.access(n + '/app/AppRun', os.X_OK): shutil.rmtree(n); raise Stop('Moonlight: AppImage')
+    apt_lists(); apt_install(a['need'], 75, 90); open(n + '/cs-version', 'w').write('version=%s\n' % v); shutil.rmtree(MOON, ignore_errors=True); os.rename(n, MOON)
+    open(MDESK, 'w').write('[Desktop Entry]\nType=Application\nName=Moonlight\nComment=Use the desktop of another media-studio\nComment[de]=Den Desktop eines anderen media-studio bedienen\nExec=%s/app/AppRun\nIcon=%s/app/%s\nTerminal=false\nCategories=Network;RemoteAccess;\n' % (MOON, MOON, os.path.basename(i)))
+    say(t('Fertig: Moonlight, auch im Menü der Programme.', 'Done: Moonlight, also in the menu of the programs.'))
+def moonlight_remove(a, o):
+    shutil.rmtree(MOON, ignore_errors=True)
+    if os.path.exists(MDESK): os.remove(MDESK)
+def desktop_user(): p = pwd.getpwuid(1000); return p.pw_name, p.pw_dir
+def sunshine_install(a, o):   # both parts: Sunshine sends this desktop, Moonlight shows the one of another computer
+    new = not versions('sunshine')[0]; release_deb(a, 10, 55)
     for m in ('uinput', 'uhid'): subprocess.run(['modprobe', m], capture_output=True)
-    open('/etc/modules-load.d/cs-sunshine.conf', 'w').write('uinput\n'); as_user('/usr/sbin/cs-addon', 'sunshine', 'on')
-    say(t('Fertig. Auf dem Laptop Moonlight installieren und dort diesen Rechner wählen.', 'Done. Install Moonlight on the laptop and choose this computer there.'))
-    say(t('Die angezeigte PIN hier in „Remote Access“ eintragen (Symbol auf dem Desktop).', 'Enter the PIN it shows here in "Remote Access" (icon on the desktop).'))
+    open('/etc/modules-load.d/cs-sunshine.conf', 'w').write('uinput\n')
+    m = addon('moonlight')
+    if new and not o.get('update') or state(m)['installed']: moonlight_install(m, o)   # an update never adds Moonlight without being asked
+    if new: as_user('/usr/sbin/cs-addon', 'sunshine', 'off'); say(t('Sunshine ist aus. Einschalten, wenn jemand diesen Desktop bedienen soll: Symbol „Remote Access“.', 'Sunshine is off. Switch it on if somebody shall use this desktop: icon "Remote Access".'))
+    elif os.path.exists(os.path.join(desktop_user()[1], '.config/autostart/cs-sunshine.desktop')): as_user('/usr/sbin/cs-addon', 'sunshine', 'on')
 def as_user(*c):
     u = desktop_user()[0]; return subprocess.run(['runuser', '-u', u, '--', 'env', 'HOME=' + desktop_user()[1], 'XDG_RUNTIME_DIR=/run/user/1000', 'LANG=' + os.environ.get('LANG', 'C.UTF-8')] + list(c), capture_output=True, cwd='/').returncode
 # from here as the user of the desktop, without administrator rights
@@ -253,7 +275,7 @@ def sunshine_api(path, body=None):   # settings interface of Sunshine on this co
     if body is not None: h['X-CSRF-Token'] = call('csrf-token')['csrf_token']; h['Content-Type'] = 'application/json'; body = json.dumps(body).encode()
     return call(path, body)
 def sunshine_remove(a, o):
-    as_user('/usr/sbin/cs-addon', 'sunshine', 'off'); apt_remove(a['pkgs'])
+    as_user('/usr/sbin/cs-addon', 'sunshine', 'off'); apt_remove(a['pkgs']); moonlight_remove(a, o)
     if os.path.exists('/etc/modules-load.d/cs-sunshine.conf'): os.remove('/etc/modules-load.d/cs-sunshine.conf')
 
 # ---------------------------------------------------------------- Immich: Docker; photos, database and settings in POOL/media-studio/docker/immich
@@ -469,12 +491,12 @@ def portainer_remove(a, o):
     if n: say(t('Einstellungen und Volumes bleiben in %s. Eine neue Installation benutzt sie wieder.', 'Settings and volumes stay in %s. A new installation uses them again.') % os.path.dirname(n))
 
 # ---------------------------------------------------------------- actions
-OWN = ('jellyfin', 'immich', 'sunshine', 'portainer', 'webcraft', 'ollama', 'nvidia'); CRAFT = ('filmcraft', 'effectcraft', 'photocraft')
+OWN = ('jellyfin', 'immich', 'sunshine', 'moonlight', 'mailcraft', 'portainer', 'webcraft', 'ollama', 'nvidia'); CRAFT = ('filmcraft', 'effectcraft', 'photocraft')
 def do(act, i, o):
     a = addon(i); s = state(a)
-    if live() and i != 'sunshine': raise Stop(t('Das Live-System speichert nichts. Add-ons gibt es nach der Installation.', 'The live system saves nothing. Add-ons come after the installation.'))
+    if live() and i not in ('sunshine', 'moonlight'): raise Stop(t('Das Live-System speichert nichts. Add-ons gibt es nach der Installation.', 'The live system saves nothing. Add-ons come after the installation.'))
     if act == 'install':
-        if s['installed'] and s['running']: say(a['name'] + ': ' + t('ist schon installiert.', 'is already installed.')); return
+        if s['installed'] and (s['running'] or i == 'sunshine'): say(a['name'] + ': ' + t('ist schon installiert.', 'is already installed.')); return
         dpkg_ready(); be(i)
         if i in OWN + CRAFT: globals()[i + '_install'](a, o)
         else: apt_lists(); apt_install(a['pkgs']); say(t('Fertig, auch im Menü der Programme.', 'Done, also in the menu of the programs.'))
@@ -488,10 +510,10 @@ def do(act, i, o):
         if not s['installed']: return
         if i in DOCKER: globals()[i + '_update'](a, o); return
         if a['level'] == 'base': raise Stop(t('Bitte mit u (Updates für alles) aktualisieren.', 'Please update it with u (updates for everything).'))
-        if i == 'sunshine':
-            v = sunshine_latest()[0]
-            if v == s['version']: say('%s %s: %s' % (a['name'], v, t('aktuell', 'up to date')))
-            elif not o.get('ask') or yes('Sunshine %s -> %s: %s' % (s['version'], v, t('installieren?', 'install?'))): be(i); sunshine_install(a, o)
+        if a.get('repo'):   # release on GitHub
+            n = a['name'].split(' +')[0]; v = release(a)[0]
+            if v == s['version']: say('%s %s: %s' % (n, v, t('aktuell', 'up to date')))
+            elif not o.get('ask') or yes('%s %s -> %s: %s' % (n, s['version'], v, t('installieren?', 'install?'))): be(i); globals()[i + '_install'](a, dict(o, update=True))
             return
         apt_lists(); s = state(a)
         if not s['newer']: say('%s %s: %s' % (a['name'], s['version'], t('aktuell', 'up to date'))); return
@@ -510,9 +532,9 @@ def ask(q):
 def yes(q): return ask(q + t(' [j/N] ', ' [y/N] '))[:1] in ('j', 'J', 'y', 'Y')
 def size(mb): return ('%.1f GB' % (mb / 1000)).replace('.', t(',', '.')) if mb >= 1000 else '%d MB' % mb
 def listing():
-    for g, d, e, _, _ in LEVELS:
-        for a in [a for a in CAT if a['level'] == g and shown(a)]:
-            s = state(a); yield a, s, '%-11s %-9s %-42s %-10s %s' % (a['name'], t(d, e), a['use_de' if DE else 'use_en'], s['version'] if s['installed'] else '-', (t('Update: ', 'update: ') + s['newer'] if s['newer'] else '' if s['running'] else t('läuft nicht', 'not running')) if s['installed'] else size(a['load']))
+    for g, d, e in GROUPS:
+        for a in [a for a in CAT if a['group'] == g and shown(a)]:
+            s = state(a); yield a, s, '%-15s %-20s %-42s %-10s %s' % (t(d, e), a['name'], a['use_de' if DE else 'use_en'] + (t(' (nur Test)', ' (test only)') if a.get('mark') else ''), s['version'] if s['installed'] else '-', (t('Update: ', 'update: ') + s['newer'] if s['newer'] else '' if s['running'] else t('aus', 'off') if a['id'] == 'sunshine' else t('läuft nicht', 'not running')) if s['installed'] else size(a['load']))
 def ask_pool(q):
     l = pools()
     for k, p in enumerate(l): say('  %d) %s  %s %s%s' % (k + 1, p['name'], p['free'], t('frei', 'free'), t('  (Systempool, wird von studio-imager nicht mitgesichert)', '  (system pool, not backed up by studio-imager)') if p['system'] else ''))
@@ -599,6 +621,8 @@ def open_app(i, page=''):
         return
     a = addon(i)
     if i == 'sunshine': c = ['/usr/sbin/cs-remote']
+    elif i == 'moonlight': c = ['gio', 'launch', MDESK]
+    elif i == 'mailcraft': c = ['gio', 'launch', next((x for x in out('dpkg', '-L', 'mailcraft').splitlines() if x.endswith('.desktop')), '')]
     elif i == 'webcraft': c = ['xdg-open', 'https://localhost:9004/']
     elif i == 'ollama': c = ['xfce4-terminal', '--geometry=112x34', '--title=' + a['name'], '-x', 'sudo', '--preserve-env=LANG', '/usr/sbin/mediastudio-config', '--ai']
     elif a.get('run'): c = a['run']
@@ -619,8 +643,8 @@ def start_update(q):
     run_job(l[ids[0]] + ' ' + t('wird aktualisiert', 'is being updated') if len(ids) == 1 else t('%d Updates werden installiert', '%d updates are being installed') % len(ids), 'updates', 'Updates', 'update', ['/usr/sbin/cs-update', 'run'] + ids + ['--lang=' + t('de', 'en')]); UPD['time'] = 0
 def overview():
     n, m = immich(); sys_free = free_mb('/var/lib')
-    return dict(de=DE, live=live(), host=host(), free=size(sys_free), freeMB=sys_free, ram=ram_mb(), pools=pools(), folders=folders(), immich=n or '', models=ai_models(), card=card(), portainer=marked('portainer')[0] or '', groups=[dict(id=g, name=t(d, e), text=t(x, y)) for g, d, e, x, y in LEVELS],
-        addons=[dict(id=a['id'], name=a['name'], group=a['level'], use=a['use_de' if DE else 'use_en'], text=a['de' if DE else 'en'], load=size(a['load']), disk=size(a['disk']), port=a.get('port', 0), local=a.get('local', False), scheme=a.get('scheme', 'http'), **state(a)) for a in CAT if shown(a)])
+    return dict(de=DE, live=live(), host=host(), free=size(sys_free), freeMB=sys_free, ram=ram_mb(), pools=pools(), folders=folders(), immich=n or '', models=ai_models(), card=card(), portainer=marked('portainer')[0] or '', groups=[dict(id=g, name=t(d, e)) for g, d, e in GROUPS],
+        addons=[dict(id=a['id'], name=a['name'], group=a['group'], level=t(*LEVELS[a['level']]), mark=a.get('mark', ''), use=a['use_de' if DE else 'use_en'], text=a['de' if DE else 'en'], load=size(a['load']), disk=size(a['disk']), port=a.get('port', 0), local=a.get('local', False), scheme=a.get('scheme', 'http'), **state(a)) for a in CAT if shown(a)])
 def window(name='cs-addon', folder=D, gets={}, posts={}, w=1060, h=860):   # also used by cs-remote with its own page and actions
     if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')): raise Stop(t('kein Desktop, bitte: mediastudio-config', 'no desktop, please use: mediastudio-config'))
     key = secrets.token_hex(24); types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml'}
@@ -653,7 +677,8 @@ def window(name='cs-addon', folder=D, gets={}, posts={}, w=1060, h=860):   # als
         try:
             if os.path.exists(UNIT): KNOWN['immich'] = latest()[0]
             if os.path.exists(PUNIT): KNOWN['portainer'] = portainer_latest()
-            if os.path.exists('/usr/bin/sunshine'): KNOWN['sunshine'] = sunshine_latest()[0]
+            for a in CAT:
+                if a.get('repo') and state(a)['installed']: KNOWN[a['id']] = release(a)[0]
         except Exception: pass
     threading.Thread(target=newest, daemon=True).start(); threading.Thread(target=s.serve_forever, daemon=True).start()
     subprocess.run(['/usr/lib/cs-iso/studio-imager-window', name, str(w), str(h)], env=dict(os.environ, CS_URL='http://%s/#%s' % (host_, key)))
@@ -678,7 +703,7 @@ def main():
         for _, _, x in listing(): say(x)
     elif c and c[0] in ('install', 'remove', 'start', 'update') and (len(c) == 2 or c == ['update']):
         root(sys.argv[1:])
-        if len(c) == 1: [locked('update', a['id'], o) for a in CAT if a['id'] in DOCKER + ('sunshine',) and state(a)['installed']]   # packages come with the normal update
+        if len(c) == 1: [locked('update', a['id'], o) for a in CAT if (a['id'] in DOCKER or a.get('repo')) and state(a)['installed']]   # packages come with the normal update
         elif c[0] == 'remove' and 'yes' not in o and not yes(addon(c[1])['name'] + ' ' + t('entfernen?', 'remove?')): return
         else: locked(c[0], c[1], o)
     else: print(__doc__); sys.exit(1)

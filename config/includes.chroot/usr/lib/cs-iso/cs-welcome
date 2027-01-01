@@ -12,6 +12,7 @@ for n in $W; do
     if [ -z "$o" ] || [ "$(sum "$b")" = "$o" ]; then [ "$s" = "$o" ] || { install -m 755 "$f" "$b"; sed -i "/^$n /d" "$L"; echo "$n $s" >> "$L"; }; fi
     [ "$(sum "$b")" = "$s" ] && gio set "$b" metadata::xfce-exe-checksum "$s" 2>/dev/null
 done
+/usr/lib/cs-iso/cs-laptop   # screen lock and power saving only with a battery
 [ -z "$XRDP_SESSION" ] || exit 0   # remote desktop: only the icons, no questions and no start page
 /usr/sbin/goose-config setup >/dev/null 2>&1 &   # AI assistant: first settings, present local model, newest rules
 busy() { for u in cs-zfs-setup napp-it_cs cs-firstboot cs-team-start; do case $(systemctl is-active $u) in activating) return 0 ;; esac; systemctl list-jobs --no-legend 2>/dev/null | grep -q "$u" && return 0; done; return 1; }

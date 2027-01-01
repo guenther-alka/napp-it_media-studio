@@ -29,6 +29,15 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 - Debian, OpenZFS, SMB server and cs-team: open source, free to use
 - napp-it cs web GUI: free for a single server, also for commercial use. For noncommercial home use also free for a cluster of up to three servers
 
+## New in 0.5.0
+
+- **Add-ons sorted by purpose**, new: OBS Studio, HandBrake, Thunderbird, Simple Scan, KeePassXC, Remmina, MailCraft (only for testing). Sunshine now brings Moonlight, so every media-studio can use the desktop of another one
+- **VPN** in Remote Access (WireGuard): every device gets a key of its own, for another media-studio, a phone (QR code) or any WireGuard program (.conf). One port in the router, 51820/udp. Devices can be blocked and removed, they only reach this computer (`cs-vpn lan on` admits the network behind it)
+- **Firewall:** for each service *everybody*, *addresses only*, *local only* or *blocked*, with a warning if somebody who is connected now would be cut off. Settings of 0.4.0 are kept
+- **Alerts:** Status reports failed disks and pools, SMART warnings, little space, failed or overdue snapshots and replications, stopped services and other computers that are gone, by mail and chat to all administrators of cs-team 0.91.0
+- **Laptop:** with a battery the screen locks itself and the processor saves power
+- **Fixed:** the add-ons Kdenlive and digiKam could not be installed in 0.4.0 (wrong name of a Debian package). Chelsio cards stay awake, their ports for RDMA could stall after a power saving state
+
 ## New in 0.4.0
 
 - **Add-ons & Updates:** new desktop icon (also `mediastudio-config`, item 10). It installs and removes the ArtCraft apps, the local AI (Ollama), the NVIDIA driver and optional programs: Kdenlive, mpv, Audacity, darktable, digiKam (simple), DisplayCAL, Jellyfin, Sunshine (medium), Immich, Portainer (complex). The tab Updates shows installed and newest versions of everything (Debian, kernel, OpenZFS, media-studio, napp-it cs, cs-team, tools, apps, add-ons, AI models) and installs them. Once a week Status shows whether there are updates, nothing is installed by itself
@@ -73,7 +82,7 @@ As always, keep a separate backup of important data.
 - **studio-imager:** icon on the desktop. Installs the running system, makes a backup or a master of it, on a disk, a stick or as an image file. Writes images to several USB sticks at once and checks them. Also a single program for any Linux and for Windows
 - **napp-it cs:** web GUI for ZFS storage, https://localhost/
 - **cs-team:** SMB server with SMB Direct (RDMA), calendar, files, text and calc for teams, https://localhost:9004/
-- **Status page:** desktop icon *Status*, http://localhost:9010/. Lamps and gauges for CPU, RAM, network, pools and disks, with a field for errors in plain words. It only shows and changes nothing. Only for this computer, not reachable from the network. Source: `cs-status/`, Go without other libraries
+- **Status page:** desktop icon *Status*, http://localhost:9010/. Lamps and gauges for CPU, RAM, network, pools and disks, with a field for errors in plain words. It only shows and changes nothing, alerts are set in its window. Only for this computer, not reachable from the network. Source: `cs-status/`, Go without other libraries
 - **OpenZFS** from Debian backports
 - **Network:** drivers and firmware for common cards. RDMA: Mellanox from ConnectX-3, Intel E810/E820/X722, Chelsio T4 to T6
 - **AI assistant Goose** (Apache-2.0, Agentic AI Foundation at the Linux Foundation, no account needed): knows this system, asks before every action and has no administrator rights unless you allow them. `goose-config` sets the model or an LLM with API key, the safety rules, the ArtCraft apps and own MCP servers. Optional: Ollama with a local model, chosen by the memory of the graphics card (see below)
@@ -88,7 +97,7 @@ As always, keep a separate backup of important data.
 
 ## Versions
 
-The present version is `0.4.0` (release candidate), the one before was `0.3.0`. The number is in the file name, the boot menu and at the top of `mediastudio-config`. For a build it is in the file `VERSION`, the GitHub release gets the tag `v` + number.
+The present version is `0.5.0` (release candidate), the one before was `0.4.0`. The number is in the file name, the boot menu and at the top of `mediastudio-config`. For a build it is in the file `VERSION`, the GitHub release gets the tag `v` + number.
 
 ## Please note: answers of the local AI are often wrong
 
@@ -207,7 +216,7 @@ After about 15 minutes `/root/iso-out` has `media-studio-<version>.iso`, `studio
 
 The manual is made with `manual/build_manual.py de out.pdf` (or `en`); it needs Python with reportlab and the DejaVu fonts (Debian package fonts-dejavu) in `manual/fonts`.
 
-`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.4.0`), cs-update compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
+`config/` has the package lists, services and scripts, `studio-imager/` and `cs-status/` are Go programs without other libraries. The tag of a release is `v` + the number in `VERSION` (`v0.5.0`), cs-update compares it with the installed version. `ZFS_PREBUILT=1` puts a finished OpenZFS module into the image (license question GPL/CDDL).
 
 ## Licenses
 

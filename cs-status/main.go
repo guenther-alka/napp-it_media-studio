@@ -1,8 +1,12 @@
 // cs-status: live status page of napp-it media-studio (CPU, RAM, network, pools, disks, messages).
 // It only shows, it cannot change anything, and it is only for this computer (no access from the network).
+// Problems that stay are sent to the admins (alerts.go).
 //
-//	cs-status serve     http://localhost:9010
-//	cs-status json      prints the values once
+//	cs-status serve        http://localhost:9010
+//	cs-status json         prints the values once
+//	cs-status alerts       prints the settings of the alerts
+//	cs-status alerts-set   reads new settings from stdin (root)
+//	cs-status alert-test   sends a test alert (root)
 package main
 
 import (
@@ -38,8 +42,22 @@ func main() {
 		e := json.NewEncoder(os.Stdout)
 		e.SetIndent("", " ")
 		e.Encode(c.snapshot())
+	case "alerts":
+		e := json.NewEncoder(os.Stdout)
+		e.Encode(loadAlerts(alertConf))
+	case "alerts-set", "alert-test":
+		err := error(nil)
+		if os.Args[1] == "alert-test" {
+			err = alertTest()
+		} else {
+			err = alertsSet(os.Stdin, alertConf)
+		}
+		if err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
 	default:
-		fmt.Println("cs-status serve | json")
+		fmt.Println("cs-status serve | json | alerts | alerts-set | alert-test")
 	}
 }
 

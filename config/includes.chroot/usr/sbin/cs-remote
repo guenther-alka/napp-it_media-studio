@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """cs-remote: remote access to napp-it @PROJECT@ (desktop icon "Remote Access"; in the terminal: mediastudio-config, item 2)
-  cs-remote            window with cs-team and SMB, SSH, remote desktop (RDP), Sunshine: on, off, state; firewall: block single services
+  cs-remote            window with cs-team and SMB, SSH, remote desktop (RDP), Sunshine, VPN: on, off, state; firewall: who may use which service
   cs-remote --status   the same as text
 cs-team, SSH and RDP are switched by mediastudio-config --remote with administrator rights, Sunshine belongs to the user of the desktop.
 Window and web server come from cs-addon."""
@@ -33,20 +33,48 @@ def overview():
     return dict(web=web(), team=team(), de=A.DE, live=A.live(), host=A.host(), name=socket.gethostname(), user=A.desktop_user()[0], password=text('/run/cs-iso/live.pw').strip(),
         ssh=dict(on=A.active('ssh'), root=bool(re.search(r'(?m)^PermitRootLogin yes', text('/etc/ssh/sshd_config.d/10-cs-config.conf')))),
         rdp=dict(on=A.active('xrdp'), root=bool(re.search(r'(?m)^AllowRootLogin=true', text('/etc/xrdp/sesman.ini')))), sunshine=sunshine(),
-        firewall=json.loads(A.out('/usr/sbin/cs-firewall', 'json', '--lang=' + t('de', 'en')) or '{"services":[]}'), session='rdp' if os.environ.get('XRDP_SESSION') else '')
+        firewall=json.loads(A.out('/usr/sbin/cs-firewall', 'json', '--lang=' + t('de', 'en')) or '{"services":[],"own":[]}'), vpn=vpn_state(), session='rdp' if os.environ.get('XRDP_SESSION') else '')
 def switch(q):
     i, on, r = q.get('id'), bool(q.get('on')), bool(q.get('root'))
     if i == 'sunshine': A.sunshine_switch(on); return
     if i not in ('ssh', 'rdp', 'team'): raise Stop('id')
     as_root(i, 'on' if on else 'off', *(['root'] if r and on else []))
-def firewall(q):
-    a, i = q.get('do'), str(q.get('id') or '')
-    if a not in ('on', 'off', 'block', 'allow') or not re.fullmatch(r'[a-z0-9:-]{0,20}', i) or i.startswith('-'): raise Stop('firewall')
-    as_root('firewall', a, *([i] if a in ('block', 'allow') else []))
-def as_root(*c):
-    x = subprocess.run(A.admin() + ['/usr/sbin/cs-remote', '--lang=' + t('de', 'en'), 'set'] + list(c), capture_output=True, text=True, stdin=subprocess.DEVNULL)
+def firewall(q):   # before somebody is cut off the window gets the addresses and asks
+    a, i, m = q.get('do'), str(q.get('id') or ''), str(q.get('mode') or ''); z = [str(x) for x in q.get('addr') or []][:64]
+    if a in ('on', 'off'): as_root('firewall', a); return
+    if a != 'set' or m not in ('on', 'addr', 'local', 'off') or not re.fullmatch(r'[a-z0-9:-]{1,20}', i) or [x for x in [i] + z if x.startswith('-')]: raise Stop('firewall')
+    if not q.get('sure'):
+        x = subprocess.run(['/usr/sbin/cs-firewall', 'cut', i, m] + z + ['--lang=' + t('de', 'en')], capture_output=True, text=True)
+        if x.returncode: raise Stop((x.stdout.strip().splitlines() or ['firewall'])[-1])
+        p = json.loads(x.stdout)
+        if p: return {'cut': p, 'here': S_RDP and i == 'rdp'}
+    as_root('firewall', 'set', i, m, *z)
+S_RDP = bool(os.environ.get('XRDP_SESSION')); MADE = {}   # key of a new device, only in memory, until the window is closed
+def vpn_state():
+    r = json.loads(A.out('/usr/sbin/cs-vpn', 'json') or '{"on":false,"devices":[],"links":[]}')
+    try: seen = {x['name']: x.get('seen', 0) for k in ('devices', 'links') for x in ((json.loads(A.get('http://127.0.0.1:9010/status.json', 2)).get('vpn') or {}).get(k) or [])}   # cs-status asks as root
+    except (OSError, ValueError): seen = {}
+    for x in r['devices'] + r['links']: x['seen'] = seen.get(x['name'], 0)
+    return r
+def vpn(q):
+    a, n, h = str(q.get('do')), str(q.get('name') or ''), str(q.get('host') or '').strip()
+    if n.startswith('-') or h.startswith('-'): raise Stop('name')
+    if a == 'on': as_root('vpn', 'on', *([h] if h else []))
+    elif a == 'off': as_root('vpn', 'off')
+    elif a == 'host': as_root('vpn', 'host', *([h] if h else []))
+    elif a == 'add': MADE.clear(); MADE.update(json.loads(as_root('vpn', 'add', n, '--window').strip().splitlines()[-1])); return MADE
+    elif a == 'join': return {'text': as_root('vpn', 'join', h, '-', input=str(q.get('key') or '')[:8000])}
+    elif a == 'save':   # as the user, into his own folder
+        if not MADE: raise Stop('no key')
+        d = os.path.expanduser('~/VPN'); os.makedirs(d, mode=0o700, exist_ok=True); f = d + '/' + re.sub(r'[^\w.-]', '_', MADE['name']) + ('.conf' if MADE['conf'] else '.key.txt'); A.private(f, MADE['conf'] or MADE['key'] + '\n'); return {'file': f}
+    elif a == 'forget': MADE.clear()
+    elif a in ('block', 'allow', 'remove', 'up', 'down', 'leave') and n: as_root('vpn', a, n)
+    else: raise Stop('vpn')
+def as_root(*c, input=''):
+    x = subprocess.run(A.admin() + ['/usr/sbin/cs-remote', '--lang=' + t('de', 'en'), 'set'] + list(c), capture_output=True, text=True, input=input)
     if x.returncode in (126, 127): raise Stop(t('Ohne Administratorrechte geht es nicht.', 'It does not work without administrator rights.'))
     if x.returncode: raise Stop((x.stdout.strip().splitlines() or [t('Das hat nicht geklappt.', 'That did not work.')])[-1])
+    return x.stdout
 def sunshine_do(path, body, error):
     try: ok = A.sunshine_api(path, body).get('status')
     except (OSError, ValueError, KeyError): ok = False
@@ -61,13 +89,14 @@ def main():
     c = [x for x in sys.argv[1:] if not x.startswith('--')]
     if '--lang=de' in sys.argv: A.DE = True
     if '--lang=en' in sys.argv: A.DE = False
-    if c[:1] == ['set'] and len(c) in (3, 4) and os.geteuid() == 0:   # root part, started by the window
+    if c[:1] == ['set'] and len(c) > 2 and os.geteuid() == 0:   # root part, started by the window
         if c[1] == 'firewall': os.execve('/usr/sbin/cs-firewall', ['cs-firewall'] + c[2:] + ['--lang=' + t('de', 'en')], dict(PATH=os.environ['PATH'], HOME='/root'))
+        if c[1] == 'vpn': os.execve('/usr/sbin/cs-vpn', ['cs-vpn'] + c[2:] + ['--lang=' + t('de', 'en')] + (['--window'] if '--window' in sys.argv else []), dict(PATH=os.environ['PATH'], HOME='/root'))
         if c[1] not in ('ssh', 'rdp', 'team') or c[2] not in ('on', 'off') or c[3:] not in ([], ['root']): raise Stop('set')
         os.execve('/usr/sbin/mediastudio-config', ['mediastudio-config', '--remote'] + c[1:], dict(PATH=os.environ['PATH'], HOME='/root', TERM='dumb', LANG='de_DE.UTF-8' if A.DE else 'en_US.UTF-8'))
     elif '--status' in sys.argv:
         o = overview(); w = lambda x: t('an', 'on') if x['on'] else t('aus', 'off')
-        A.say('cs-team   %s\nSMB       %s (%d %s)\nSSH       %s\nRDP       %s\nSunshine  %s\n%s  %s (%s), %s' % (w(o['team']), w(dict(on=o['team']['smb'])), o['team']['links'], t('Verbindungen', 'connections'), w(o['ssh']), w(o['rdp']), w(o['sunshine']) if o['sunshine']['installed'] else t('nicht installiert', 'not installed'), t('Adresse', 'Address'), o['host'], o['name'], o['user']))
-    elif not sys.argv[1:]: A.window('cs-remote', D, {'/api/list': overview}, {'/api/switch': switch, '/api/firewall': firewall, '/api/pair': pair, '/api/unpair': unpair, '/api/page': page}, 760, 940)
+        A.say('cs-team   %s\nSMB       %s (%d %s)\nSSH       %s\nRDP       %s\nSunshine  %s\nVPN       %s\n%s  %s (%s), %s' % (w(o['team']), w(dict(on=o['team']['smb'])), o['team']['links'], t('Verbindungen', 'connections'), w(o['ssh']), w(o['rdp']), w(o['sunshine']) if o['sunshine']['installed'] else t('nicht installiert', 'not installed'), w(o['vpn']), t('Adresse', 'Address'), o['host'], o['name'], o['user']))
+    elif not sys.argv[1:]: A.window('cs-remote', D, {'/api/list': overview}, {'/api/switch': switch, '/api/firewall': firewall, '/api/vpn': vpn, '/api/pair': pair, '/api/unpair': unpair, '/api/page': page}, 760, 940)
     else: print(__doc__); sys.exit(1)
 A.start(main)

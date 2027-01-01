@@ -1,6 +1,6 @@
 'use strict';
 const key = location.hash.slice(1), $ = id => document.getElementById(id);
-let S = null, J = null, busy = '', shown = '', seen = true;
+let S = null, J = null, busy = '', shown = '', seen = true, edit = null;   // edit: service whose addresses are being entered
 const t = (d, e) => S && S.de ? d : e;
 async function api(p, body) {
   const r = await fetch('/api/' + p, { method: body ? 'POST' : 'GET', headers: { 'X-Key': key }, body: body && JSON.stringify(body) });
@@ -46,26 +46,85 @@ function web() {
     ...(w.napp ? line('napp-it cs', el('code', {}, u + '/')) : [])]));
   return c;
 }
-const closed = id => S.firewall.on ? S.firewall.services.filter(s => s.blocked && (s.id === id || id === 'team' && s.id === 'smb')).map(s => el('small', { class: 'shut' }, s.name + t(' ist in der Firewall gesperrt', ' is blocked in the firewall'))) : [];
-async function block(s) {
-  const via = S.session === s.id, x = s.id === 'smb' ? (S.team.links ? links(S.team.links) + t('. Laufende Schreibvorgänge brechen ab, bitte dort erst speichern. ', '. Writing is interrupted, please save there first. ') : '') + (S.firewall.rdma ? t('SMB Direct (RDMA) geht an jeder Firewall vorbei und wird deshalb in cs-team mit ausgeschaltet. cs-team startet dafür kurz neu, auch die Web-Apps sind einige Sekunden weg.', 'SMB Direct (RDMA) passes by every firewall, so it is switched off in cs-team too. cs-team restarts for that, the web apps are gone for some seconds too.') : '')
-    : ['ssh', 'rdp', 'sunshine'].includes(s.id) ? t('Wer gerade darüber verbunden ist, wird sofort getrennt. Freigeben geht dann nur an diesem Rechner oder über einen anderen Zugang.', 'Whoever is connected over it is cut off at once. You can allow it again only on this computer or over another access.')
-    : s.id === 'cluster' ? t('Andere napp-it Server erreichen diesen Rechner dann nicht mehr: keine Verwaltung und keine Replikation von dort aus.', 'Other napp-it servers cannot reach this computer any more: no management and no replication from there.') : '';
-  if (!s.blocked && x && !await ask(via ? t('Sie sind gerade über ' + s.name + ' verbunden', 'You are connected over ' + s.name + ' now') : s.name + t(' sperren?', ': block?'), x, t('Sperren', 'Block'))) return;
-  act('firewall', 'firewall', { do: s.blocked ? 'allow' : 'block', id: s.id });
+const closed = id => S.firewall.on ? S.firewall.services.filter(s => s.mode !== 'on' && (s.id === id || id === 'team' && s.id === 'smb')).map(s => el('small', { class: 'shut' }, s.name + t(' ist in der Firewall eingeschränkt: ', ' is restricted in the firewall: ') + (s.mode === 'addr' ? s.addr.join(', ') : s.mode === 'local' ? t('nur lokal', 'local only') : t('gesperrt', 'blocked')))) : [];
+async function rule(s, mode, addr) {   // on, addr, local, off
+  const x = s.id === 'smb' ? (S.firewall.rdma && s.mode === 'on' ? t('SMB Direct (RDMA) geht an jeder Firewall vorbei und wird deshalb in cs-team ausgeschaltet, solange SMB eingeschränkt ist. cs-team startet dafür kurz neu, auch die Web-Apps sind einige Sekunden weg. ', 'SMB Direct (RDMA) passes by every firewall, so it is off in cs-team as long as SMB is restricted. cs-team restarts for that, the web apps are gone for some seconds too. ') : '')
+    : s.id === 'cluster' && mode !== 'addr' ? t('Andere napp-it Server erreichen diesen Rechner dann nicht mehr: keine Verwaltung und keine Replikation von dort aus. ', 'Other napp-it servers cannot reach this computer any more: no management and no replication from there. ') : '';
+  if (mode !== 'on' && x && !await ask(s.name + t(' einschränken?', ': restrict?'), x, t('Weiter', 'Continue'))) { draw(); return; }
+  busy = 'firewall'; message(''); draw(); let r = {};
+  try {
+    r = await api('firewall', { do: 'set', id: s.id, mode, addr });
+    if (r.cut) {
+      busy = ''; const save = s.id === 'smb' ? t(' Laufende Schreibvorgänge brechen ab, bitte dort erst speichern.', ' Writing is interrupted, please save there first.') : '';
+      if (!await ask(r.here ? t('Sie sind gerade darüber verbunden', 'You are connected over it now') : t('Verbindungen werden getrennt', 'Connections are cut off'), s.name + ': ' + r.cut.join(', ') + '.' + save + (['ssh', 'rdp', 'sunshine'].includes(s.id) ? t(' Ändern geht danach nur an diesem Rechner oder über einen anderen Zugang.', ' After that you can change it only on this computer or over another access.') : ''), t('Trotzdem', 'Do it anyway'))) { draw(); return; }
+      busy = 'firewall'; draw(); await api('firewall', { do: 'set', id: s.id, mode, addr, sure: true });
+    }
+    edit = null;
+  } catch (e) { message(e.message, true); }
+  busy = ''; await load(true);
+}
+function service(s) {
+  const open = edit && edit.id === s.id, m = open ? 'addr' : s.mode, r = el('div', { class: 'row wide' }, el('b', {}, s.name, ' ', el('small', {}, 'Port ' + s.ports.join(', ') + (s.on ? '' : t(', läuft nicht', ', not running')))));
+  const c = el('select', { 'aria-label': s.name, disabled: !!busy, class: m === 'on' ? '' : 'limited', onchange: e => { if (e.target.value === 'addr') { edit = { id: s.id, text: s.addr.join(', ') }; draw(); const i = $('addr'); i && i.focus(); } else { edit = null; rule(s, e.target.value, []); } } },
+    ...[['on', t('An, für alle', 'On, for everybody')], ['addr', t('Nur Adressen \u2026', 'Addresses only \u2026')], ['local', t('Nur lokal', 'Local only')], ['off', t('Gesperrt', 'Blocked')]].map(([v, n]) => el('option', { value: v, selected: v === m }, n)));
+  r.append(c);
+  if (!open) { if (s.mode === 'addr') r.append(el('small', { class: 'full' }, s.addr.join(', '), ' ', el('a', { href: '#', onclick: e => { e.preventDefault(); edit = { id: s.id, text: s.addr.join(', ') }; draw(); } }, t('ändern', 'change')))); return r; }
+  const i = el('input', { id: 'addr', class: 'text', value: edit.text, placeholder: '192.168.2.0/24, 10.10.10.5', 'aria-label': t('Adressen', 'Addresses'), oninput: e => { edit.text = e.target.value; } }), go = () => rule(s, 'addr', i.value.split(/[\s,;]+/).filter(Boolean));
+  i.onkeydown = e => { if (e.key === 'Enter') go(); else if (e.key === 'Escape') { edit = null; draw(); } };
+  r.append(el('div', { class: 'full entry' }, i, btn(t('Übernehmen', 'Apply'), go, 'go', !!busy), btn(t('Abbrechen', 'Cancel'), () => { edit = null; draw(); }, 'quiet')),
+    el('small', { class: 'full' }, t('Adressen oder Netze, mit Komma getrennt. Eigene Netze: ', 'Addresses or subnets, separated by commas. Own subnets: '), ...S.firewall.own.flatMap(n => [el('a', { href: '#', onclick: e => { e.preventDefault(); const l = i.value.split(/[\s,;]+/).filter(Boolean); if (!l.includes(n.net)) l.push(n.net); i.value = edit.text = l.join(', '); i.focus(); } }, n.net), ' (' + n.name + ')  '])));
+  return r;
 }
 function firewall() {
   const f = S.firewall, c = el('article', { id: 'a-firewall' }, el('img', { src: 'firewall.svg', alt: '' }), el('h3', {}, 'Firewall'),
-    el('div', {}, el('p', {}, el('b', { class: 'use' }, t('Einzelne Dienste für eine Weile sperren', 'Block single services for a while')), t('Ein gesperrter Dienst läuft weiter, ist aber nur noch an diesem Rechner erreichbar. Das gilt auch nach einem Neustart.', 'A blocked service keeps running, but can only be used on this computer. This also holds after a restart.'))),
+    el('div', {}, el('p', {}, el('b', { class: 'use' }, t('Wer darf welchen Dienst benutzen?', 'Who may use which service?')), t('Für alle, nur für bestimmte Adressen oder Netze, oder gar nicht. An diesem Rechner geht alles weiter, die Einstellung bleibt auch nach einem Neustart.', 'Everybody, only some addresses or subnets, or nobody. Everything keeps working on this computer, and the setting stays after a restart.'))),
     el('button', { type: 'button', role: 'switch', class: 'sw' + (busy === 'firewall' ? ' busy' : ''), 'aria-checked': String(f.on), 'aria-label': 'Firewall', disabled: !!busy, onclick: () => act('firewall', 'firewall', { do: f.on ? 'off' : 'on' }) }));
-  if (f.on) c.append(el('div', { class: 'more' }, ...f.services.map(s => el('div', { class: 'row wide' }, el('b', {}, s.name, ' ', el('small', {}, 'Port ' + s.ports.join(', ') + (s.on ? '' : t(', läuft nicht', ', not running')))), s.blocked && el('span', { class: 'shut' }, t('Gesperrt', 'Blocked')), el('button', { type: 'button', disabled: !!busy, onclick: () => block(s) }, s.blocked ? t('Freigeben', 'Allow') : t('Sperren', 'Block'))))));
+  if (f.on) c.append(el('div', { class: 'more' }, ...f.services.map(service)));
   return c;
 }
+// --- VPN
+const ago = s => { if (!s) return t('noch nie verbunden', 'never connected'); const m = Math.floor((Date.now() / 1000 - s) / 60); return m < 4 ? t('verbunden', 'connected') : t('zuletzt ', 'last ') + new Date(s * 1000).toLocaleString(S.de ? 'de' : 'en', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+const field = (id, label, hint, more) => el('label', { class: 'field' }, label, el(more && more.area ? 'textarea' : 'input', { id, class: 'text', value: more && more.value, rows: more && more.area ? 4 : null, placeholder: more && more.ph, spellcheck: 'false', autocomplete: 'off' }), hint && el('small', {}, hint));
+function qr(q) {   // rows of '#' and ' '
+  const N = 'http://www.w3.org/2000/svg', s = document.createElementNS(N, 'svg'), n = q.length + 8, p = document.createElementNS(N, 'path'); s.setAttribute('viewBox', `0 0 ${n} ${n}`); s.setAttribute('class', 'qr'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'QR');
+  p.setAttribute('d', q.map((r, y) => [...r].map((c, x) => c === '#' ? `M${x + 4} ${y + 4}h1v1h-1z` : '').join('')).join('')); s.append(p); return s;
+}
+async function vpn(body) { busy = 'vpn'; message(''); draw(); let r = null; try { r = await api('vpn', body); } catch (e) { message(e.message, true); } busy = ''; await load(true); return r; }
+const HOST = () => t('Öffentlicher Name oder Adresse dieses Rechners, zum Beispiel studio.example.org. Nur für Handys und .conf-Dateien nötig.', 'Public name or address of this computer, for example studio.example.org. Only needed for phones and .conf files.');
+async function vpnDevice() {
+  const v = S.vpn, i = field('vname', t('Name des Geräts', 'Name of the device'), '', { ph: t('Laptop Anna', 'Laptop Anna') }), h = field('vhost', t('Adresse dieses Rechners im Internet (freiwillig)', 'Address of this computer on the internet (optional)'), HOST(), { value: v.host });
+  if (!await ask(t('Gerät hinzufügen', 'Add a device'), [i, h], t('Schlüssel erzeugen', 'Make the key'))) return;
+  const name = $('vname').value.trim(), host = $('vhost').value.trim();
+  if (host !== (v.host || '') && !await vpn({ do: 'host', host })) return;
+  const r = await vpn({ do: 'add', name }); if (!r || !r.key) return;
+  const copied = el('small', {}), area = el('textarea', { class: 'text', rows: 4, readonly: true, onclick: e => e.target.select() }); area.value = r.key;
+  await ask(r.name, [el('p', {}, el('b', {}, t('Nur jetzt zu sehen. ', 'Shown only now. ')), t('Wer diesen Schlüssel hat, kommt herein. Für jedes Gerät einen eigenen anlegen.', 'Whoever has this key is let in. Make one of its own for every device.')),
+    el('label', { class: 'field' }, t('Für ein anderes media-studio: Schlüssel', 'For another media-studio: key'), area, el('small', {}, t('Dort in Remote Access, VPN, „Verbinden“ eintragen, zusammen mit der Adresse dieses Rechners.', 'Enter it there in Remote Access, VPN, "Connect", together with the address of this computer.'))),
+    el('div', { class: 'entry' }, btn(t('Kopieren', 'Copy'), async () => { area.select(); document.execCommand('copy'); copied.textContent = t('Kopiert.', 'Copied.'); }), btn(r.conf ? t('Als .conf speichern', 'Save as .conf') : t('Als Datei speichern', 'Save as file'), async () => { try { copied.textContent = (await api('vpn', { do: 'save' })).file; } catch (e) { copied.textContent = e.message; } }), copied),
+    r.qr.length ? el('div', { class: 'phone' }, qr(r.qr), el('p', {}, t('Handy oder Tablet: App WireGuard, „QR-Code scannen“. Windows, macOS und Linux: .conf-Datei in WireGuard importieren. Dieser Rechner hat dann die Adresse ', 'Phone or tablet: app WireGuard, "Scan from QR code". Windows, macOS and Linux: import the .conf file in WireGuard. This computer then has the address ') + r.ip)) : el('p', {}, t('QR-Code und .conf-Datei gibt es, wenn die Adresse dieses Rechners im Internet eingetragen ist.', 'QR code and .conf file are made if the address of this computer on the internet is entered.'))], t('Fertig', 'Done'), true);
+  api('vpn', { do: 'forget' }).catch(() => {});
+}
+async function vpnJoin() {
+  if (!await ask(t('Mit einem anderen media-studio verbinden', 'Connect with another media-studio'), [el('p', {}, t('Auf dem anderen Rechner in Remote Access VPN einschalten, „Gerät hinzufügen“ wählen und den Schlüssel hierher kopieren.', 'On the other computer switch on VPN in Remote Access, choose "Add a device" and copy the key to here.')), field('vkey', t('Schlüssel', 'Key'), '', { area: true, ph: 'csvpn1-\u2026' }), field('vhost', t('Adresse des anderen Rechners im Internet', 'Address of the other computer on the internet'), t('Name oder IP. Ein anderer Port im Router: Name:Port', 'Name or IP. Another port in the router: name:port'), { ph: 'studio.example.org' })], t('Verbinden', 'Connect'))) return;
+  const r = await vpn({ do: 'join', key: $('vkey').value, host: $('vhost').value.trim() }); if (r && r.text) message(r.text.trim());
+}
+function vpnCard() {
+  const v = S.vpn, c = el('article', { id: 'a-vpn' }, el('img', { src: 'vpn.svg', alt: '' }), el('h3', {}, 'VPN'), el('div', {}, el('p', {}, el('b', { class: 'use' }, t('Sicher von unterwegs, oder zwei Studios verbinden', 'Safe access from outside, or connect two studios')), t('Mit WireGuard. Laptop, Handy oder ein anderes media-studio erreichen diesen Rechner verschlüsselt über das Internet.', 'With WireGuard. A laptop, a phone or another media-studio reaches this computer encrypted over the internet.'))),
+    el('button', { type: 'button', role: 'switch', class: 'sw' + (busy === 'vpn' ? ' busy' : ''), 'aria-checked': String(v.on), 'aria-label': 'VPN', disabled: !!busy, onclick: () => vpn({ do: v.on ? 'off' : 'on' }) }));
+  const k = [];
+  if (v.on) {
+    k.push(...line(t('Adresse im VPN', 'Address in the VPN'), el('code', {}, v.ip)), el('small', { class: 'wide' }, t('Im Router Port 51820/udp an ' + S.host + ' weiterleiten.', 'Forward port 51820/udp to ' + S.host + ' in the router.')));
+    for (const d of v.devices) k.push(el('div', { class: 'row wide' }, el('b', {}, d.name, ' ', el('small', {}, d.ip + ', ' + (d.blocked ? t('gesperrt', 'blocked') : ago(d.seen)))), btn(d.blocked ? t('Zulassen', 'Allow') : t('Sperren', 'Block'), () => vpn({ do: d.blocked ? 'allow' : 'block', name: d.name }), '', !!busy), btn(t('Entfernen', 'Remove'), async () => { if (await ask(d.name + t(' entfernen?', ': remove?'), t('Sein Schlüssel gilt dann nicht mehr.', 'Its key is not valid any more then.'), t('Entfernen', 'Remove'))) vpn({ do: 'remove', name: d.name }); }, 'quiet', !!busy)));
+  }
+  for (const l of v.links) k.push(el('div', { class: 'row wide' }, el('b', {}, '\u2192 ' + l.name, ' ', el('small', {}, l.ip + ' (' + l.host + '), ' + (l.on ? ago(l.seen) : t('aus', 'off')))), btn(l.on ? t('Trennen', 'Disconnect') : t('Verbinden', 'Connect'), () => vpn({ do: l.on ? 'down' : 'up', name: l.name }), '', !!busy), btn(t('Entfernen', 'Remove'), async () => { if (await ask(l.name + t(' entfernen?', ': remove?'), t('Für eine neue Verbindung ist dann ein neuer Schlüssel nötig.', 'A new key is needed then for a new connection.'), t('Entfernen', 'Remove'))) vpn({ do: 'leave', name: l.name }); }, 'quiet', !!busy)));
+  k.push(el('div', { class: 'row wide' }, v.on && btn(t('Gerät hinzufügen', 'Add a device'), vpnDevice, 'go', !!busy), btn(t('Mit anderem media-studio verbinden', 'Connect with another media-studio'), vpnJoin, '', !!busy)));
+  c.append(el('div', { class: 'more' }, ...k)); return c;
+}
 const links = n => n === 1 ? t('1 offene Verbindung', '1 open connection') : n + t(' offene Verbindungen', ' open connections');
-function ask(title, text, yes) {
+function ask(title, text, yes, only) {
   return new Promise(done => {
-    $('askTitle').textContent = title; $('askText').textContent = text; $('askNo').textContent = t('Abbrechen', 'Cancel'); $('askYes').textContent = yes;
-    const d = $('ask'); let r = false; $('askNo').onclick = () => d.close(); $('askYes').onclick = () => { r = true; d.close(); }; d.onclose = () => done(r); d.showModal();
+    $('askTitle').textContent = title; $('askText').replaceChildren(...[].concat(text)); $('askNo').hidden = !!only; $('askNo').textContent = t('Abbrechen', 'Cancel'); $('askYes').textContent = yes; $('askYes').className = Array.isArray(text) ? 'go' : 'danger';
+    const d = $('ask'); let r = false; $('askNo').onclick = () => d.close(); $('askYes').onclick = () => { r = true; d.close(); }; d.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox])')) { e.preventDefault(); $('askYes').click(); } }; d.onclose = () => done(r); d.showModal();
   });
 }
 async function toggle(id) {
@@ -89,7 +148,7 @@ function sunshine() {
 }
 function draw() {
   document.documentElement.lang = S.de ? 'de' : 'en';
-  $('sub').textContent = t('Diesen Rechner von einem anderen aus bedienen. Nur im eigenen Netz oder über VPN einschalten, nie direkt ins Internet.', 'Use this computer from another one. Switch it on only in your own network or over VPN, never directly to the internet.');
+  $('sub').textContent = t('Diesen Rechner von einem anderen aus bedienen. Nur im eigenen Netz oder über VPN benutzen, nie direkt ins Internet öffnen.', 'Use this computer from another one. Use it only in your own network or over VPN, never open it directly to the internet.');
   const ip = S.host;
   $('main').replaceChildren(...[
     S.password && el('div', { class: 'pw' }, el('span', {}, t('Passwort für ', 'Password for ') + S.user, el('br'), el('small', {}, t('Live-System, gilt bis zum Ausschalten', 'Live system, valid until power off'))), el('code', { id: 'pw' }, S.password)),
@@ -98,7 +157,7 @@ function draw() {
       () => [...line(t('SMB-Server', 'SMB server'), S.team.smb ? t('An, ', 'On, ') + links(S.team.links) : t('Aus', 'Off')), ...(S.team.smb ? line(t('Im Explorer', 'In the Explorer'), el('code', {}, '\\\\' + ip)) : [])]),
     card('ssh', 'SSH', t('Verwalten im Terminal, Dateien kopieren', 'Administration in the terminal, copying files'), t('Für PuTTY, WinSCP oder das Terminal.', 'For PuTTY, WinSCP or the terminal.'), () => [...line(t('Befehl', 'Command'), el('code', {}, 'ssh ' + S.user + '@' + ip)), ...line(t('Passwort', 'Password'), pass()), root('ssh')]),
     card('rdp', t('Remotedesktop', 'Remote desktop'), t('Verwalten mit Desktop, vom Windows-Laptop', 'Administration with a desktop, from a Windows laptop'), t('Öffnet einen eigenen Desktop, der Bildschirm hier bleibt frei. In Windows ist die App schon dabei.', 'Opens a desktop of its own, the screen here stays free. Windows has the app already.'), () => [...line('Computer', el('code', {}, ip)), ...line(t('Benutzer', 'User'), el('code', {}, S.user)), ...line(t('Passwort', 'Password'), pass()), root('rdp')]),
-    card('sunshine', 'Sunshine', t('Bild, Video und Ton bearbeiten', 'Editing pictures, video and sound'), t('Überträgt diesen Bildschirm flüssig mit Ton. Auf dem Laptop läuft dazu die kostenlose App Moonlight.', 'Sends this screen smoothly with sound. The free app Moonlight runs on the laptop.'), sunshine), firewall()].filter(Boolean));
+    card('sunshine', 'Sunshine', t('Bild, Video und Ton bearbeiten', 'Editing pictures, video and sound'), t('Überträgt diesen Bildschirm flüssig mit Ton. Auf dem Laptop läuft dazu die kostenlose App Moonlight.', 'Sends this screen smoothly with sound. The free app Moonlight runs on the laptop.'), sunshine), vpnCard(), firewall()].filter(Boolean));
   progress();
 }
 function progress() {
@@ -106,7 +165,7 @@ function progress() {
   f.className = J.percent < 0 ? 'wait' : ''; f.style.width = J.percent >= 0 ? J.percent + '%' : '';
   $('line').textContent = J.title + (J.line ? '  \u00b7  ' + J.line : '');
 }
-async function load() { if (busy) return; const s = await api('list'); if (busy) return; S = s; const n = JSON.stringify(s); if (n !== shown || !busy) { const p = document.activeElement, id = p && p.id, v = p && p.value; if (n === shown && id && id.startsWith('pin-')) return; shown = n; draw(); if (id && id.startsWith('pin-') && $(id)) { $(id).value = v; $(id).focus(); } } }
+async function load(now) { if (busy) return; const s = await api('list'); if (busy || !now && (edit || $('ask').open)) return; S = s; const n = JSON.stringify(s); if (n !== shown || !busy) { const p = document.activeElement, id = p && p.id, v = p && p.value; if (n === shown && id && id.startsWith('pin-')) return; shown = n; draw(); if (id && id.startsWith('pin-') && $(id)) { $(id).value = v; $(id).focus(); } } }
 async function job() {
   try {
     const was = J && J.running; J = await api('job');

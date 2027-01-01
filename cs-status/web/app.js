@@ -3,17 +3,25 @@ const T = {
   de: {pools: 'Pools', disks: 'Platten', msgs: 'Meldungen', cpu: 'CPU', ram: 'RAM', net: 'Netzwerk', io: 'Platten', ok: 'Alles in Ordnung', warn: 'Bitte ansehen', bad: 'Handeln nötig', lost: 'Keine Verbindung zu cs-status',
     up: 'läuft seit', cores: 'Kerne', cache: 'ZFS-Cache', of: 'von', used: 'belegt', free: 'frei', sys: 'Systemlaufwerk', none: 'Kein Pool importiert', wait: 'OpenZFS wird eingerichtet', noMsg: 'Keine Fehler gemeldet', solved: 'behoben', since: 'seit',
     disk: 'Platte', kind: 'Art', temp: 'Temp.', smart: 'SMART', rw: 'Lesen / Schreiben', err: 'Fehler', pool: 'Pool', SCRUB: 'Prüfung (Scrub)', RESILVER: 'Wiederherstellung (Resilver)', left: 'noch', d: 'T', nolink: 'kein Netz', times: '-mal',
-    sm: {ok: 'gut', warn: 'Warnung', failed: 'Ausfall droht', standby: 'schläft'}, lv: ['unbekannt', 'gut', 'Warnung', 'Fehler'], hours: 'Betriebsstunden', awake: 'Bildschirm anlassen', upd1: 'Update vorhanden', upd: 'Updates vorhanden', fw: 'Gesperrt:'},
+    sm: {ok: 'gut', warn: 'Warnung', failed: 'Ausfall droht', standby: 'schläft'}, lv: ['unbekannt', 'gut', 'Warnung', 'Fehler'], hours: 'Betriebsstunden', awake: 'Bildschirm anlassen', upd1: 'Update vorhanden', upd: 'Updates vorhanden', fw: 'Eingeschränkt:', alerts: 'Alarme', aOff: 'Alarme aus', aBad: 'Alarme: nicht gesendet',
+    aTitle: 'Alarme an die Administratoren', aOn: 'Fehler melden', aHow: 'cs-team schickt sie per Mail und Chat an alle globalen Administratoren. Jedes Problem wird einmal gemeldet, sobald es zwei Minuten besteht, und einmal, wenn es behoben ist.', aWhat: 'Was gemeldet wird', aYellow: 'Auch Warnungen (gelb), nicht nur Fehler', aWeek: 'Wochenbericht, montags um 8 Uhr',
+    aSpace: 'Speicherplatz: melden ab', aTemp: 'Platten: melden ab', aAuto: 'automatisch, je nach Art der Platte', aWatch: 'Andere Rechner überwachen', aWatchH: 'Name oder Adresse, mit Komma getrennt. Zwei media-studio überwachen sich am besten gegenseitig, denn ein ausgefallener Rechner kann sich nicht selbst melden.',
+    aTest: 'Testalarm senden', aSent: 'Gesendet. Bitte Mail und Chat prüfen.', aSave: 'Speichern', aCancel: 'Abbrechen', aLast: 'Zuletzt nicht gesendet: ', gr: {pool: 'Pools', disk: 'Platten (SMART, Temperatur)', space: 'Speicherplatz', backup: 'Snapshots und Replikation: fehlgeschlagen oder überfällig', service: 'Dienste (cs-team, napp-it cs ...)', system: 'CPU, Speicher, Hardware', watch: 'Andere Rechner'}},
   en: {pools: 'Pools', disks: 'Disks', msgs: 'Messages', cpu: 'CPU', ram: 'RAM', net: 'Network', io: 'Disks', ok: 'Everything is fine', warn: 'Please have a look', bad: 'Action needed', lost: 'No connection to cs-status',
     up: 'up for', cores: 'cores', cache: 'ZFS cache', of: 'of', used: 'used', free: 'free', sys: 'System drive', none: 'No pool imported', wait: 'OpenZFS is being set up', noMsg: 'No errors reported', solved: 'solved', since: 'since',
     disk: 'Disk', kind: 'Type', temp: 'Temp.', smart: 'SMART', rw: 'Read / write', err: 'Errors', pool: 'Pool', SCRUB: 'Scrub', RESILVER: 'Resilver', left: 'left:', d: 'd', nolink: 'no link', times: ' times',
-    sm: {ok: 'good', warn: 'warning', failed: 'failing', standby: 'sleeping'}, lv: ['unknown', 'good', 'warning', 'error'], hours: 'power-on hours', awake: 'Keep screen on', upd1: 'update available', upd: 'updates available', fw: 'Blocked:'}
+    sm: {ok: 'good', warn: 'warning', failed: 'failing', standby: 'sleeping'}, lv: ['unknown', 'good', 'warning', 'error'], hours: 'power-on hours', awake: 'Keep screen on', upd1: 'update available', upd: 'updates available', fw: 'Restricted:', alerts: 'Alerts', aOff: 'Alerts off', aBad: 'Alerts: not sent',
+    aTitle: 'Alerts to the administrators', aOn: 'Report errors', aHow: 'cs-team sends them by mail and chat to all global administrators. Every problem is reported once as soon as it has lasted two minutes, and once when it is solved.', aWhat: 'What is reported', aYellow: 'Warnings (yellow) too, not only errors', aWeek: 'Weekly report, on Mondays at 8',
+    aSpace: 'Space: report from', aTemp: 'Disks: report from', aAuto: 'automatic, depending on the type of disk', aWatch: 'Watch other computers', aWatchH: 'Name or address, separated by commas. Two media-studio should watch each other, because a computer that is down cannot report itself.',
+    aTest: 'Send a test alert', aSent: 'Sent. Please check mail and chat.', aSave: 'Save', aCancel: 'Cancel', aLast: 'Last one not sent: ', gr: {pool: 'Pools', disk: 'Disks (SMART, temperature)', space: 'Space', backup: 'Snapshots and replication: failed or overdue', service: 'Services (cs-team, napp-it cs ...)', system: 'CPU, memory, hardware', watch: 'Other computers'}}
 };
 let lang = navigator.language.startsWith('de') ? 'de' : 'en', last = null, bad = 0, peak = 200e6;
 try { lang = localStorage.getItem('lang') || lang; } catch (e) { /* private window */ }
 const q = new URLSearchParams(location.search).get('lang');
 if (q === 'de' || q === 'en') lang = q;
 const $ = id => document.getElementById(id);
+const KEY = location.hash.slice(1); // only the window Status has one, see cs-status-window
+const api = (p, body, signal) => fetch('/api/' + p, {method: body ? 'POST' : 'GET', headers: {'X-Key': KEY}, body: body && JSON.stringify(body), signal, cache: 'no-store'});
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const t = k => T[lang][k];
 const nf = (n, d) => n.toLocaleString(lang, {minimumFractionDigits: d, maximumFractionDigits: d});
@@ -53,6 +61,7 @@ function draw(s) {
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
   $('lang').textContent = lang === 'de' ? 'EN' : 'DE';
   $('awake').textContent = t('awake');
+  const al = s.alert || {}; $('alerts').hidden = !KEY; $('alerts').textContent = !al.on ? t('aOff') : al.last && al.last !== 'ok' ? t('aBad') : t('alerts'); $('alerts').className = al.on && al.last && al.last !== 'ok' ? 'warn' : '';
   const word = ['', 'ok', 'warn', 'bad'][s.level];
   $('lamp').className = 'lamp big l' + s.level;
   $('lamp').setAttribute('aria-label', t('lv')[s.level]);
@@ -96,7 +105,7 @@ function draw(s) {
 async function tick() {
   try {
     const c = new AbortController(), k = setTimeout(() => c.abort(), 8000);
-    const r = await fetch('status.json', {signal: c.signal, cache: 'no-store'});
+    const r = await (KEY ? api('status', undefined, c.signal) : fetch('status.json', {signal: c.signal, cache: 'no-store'}));
     clearTimeout(k);
     if (!r.ok) throw r.status;
     last = await r.json();
@@ -113,6 +122,28 @@ async function tick() {
   }
   setTimeout(tick, 2000);
 }
+// --- settings of the alerts, only in the window Status (it may ask for administrator rights), not in a browser
+function el(tag, attr, ...kids) {   // text is never read as HTML
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attr || {})) if (k.startsWith('on')) e[k] = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
+  e.append(...kids.filter(x => x != null && x !== false)); return e;
+}
+async function settings() {
+  const d = $('dlg'), f = d.querySelector('form'), note = el('p', {class: 'note', role: 'status'});
+  let c; try { c = await (await api('alerts')).json(); } catch (e) { return; }
+  const check = (on, text, id) => el('label', {class: 'check'}, el('input', {type: 'checkbox', checked: on, id}), text), box = Object.keys(T[lang].gr).map(g => [g, check(!c.off.includes(g), t('gr')[g])]);
+  const num = (id, v, lo, hi, ph) => el('input', {id, type: 'number', min: lo, max: hi, value: v || '', placeholder: ph || '', class: 'num'});
+  const say = (s, bad) => { note.textContent = s; note.className = bad ? 'note s3' : 'note s1'; }, lock = b => f.querySelectorAll('button').forEach(x => { x.disabled = b; });
+  const post = async (p, body) => { lock(true); say('\u2026'); try { const r = await api(p, body), j = await r.json(); if (!r.ok) throw new Error(j.error); return true; } catch (e) { say(e.message, true); return false; } finally { lock(false); } };
+  const values = () => ({on: $('aon').checked, off: box.filter(b => !b[1].firstChild.checked).map(b => b[0]), yellow: $('ayel').checked, weekly: $('aweek').checked, space: +$('aspace').value || 92, temp: +$('atemp').value || 0, watch: $('awatch').value.split(/[\s,;]+/).filter(Boolean), lang});
+  d.querySelector('h2').textContent = t('aTitle');
+  f.replaceChildren(check(c.on, t('aOn'), 'aon'), el('p', {class: 'sub'}, t('aHow')), last && last.alert.last && last.alert.last !== 'ok' && el('p', {class: 's3'}, t('aLast') + last.alert.last) || '', el('h3', {}, t('aWhat')), ...box.map(b => b[1]), el('hr'), check(c.yellow, t('aYellow'), 'ayel'), check(c.weekly, t('aWeek'), 'aweek'), el('hr'),
+    el('label', {class: 'line'}, t('aSpace') + ' ', num('aspace', c.space, 50, 99), ' %'), el('label', {class: 'line'}, t('aTemp') + ' ', num('atemp', c.temp, 40, 95, 'auto'), ' \u00b0C ', el('small', {}, t('aAuto'))),
+    el('label', {class: 'field'}, t('aWatch'), el('input', {id: 'awatch', type: 'text', value: c.watch.join(', '), placeholder: '192.168.2.20, nas.local', spellcheck: 'false'}), el('small', {}, t('aWatchH'))), note,
+    el('div', {class: 'end'}, el('button', {type: 'button', onclick: async () => { if (await post('alerttest', {})) say(t('aSent')); }}, t('aTest')), el('span', {class: 'gap'}), el('button', {type: 'button', onclick: () => d.close()}, t('aCancel')), el('button', {type: 'submit', class: 'go', onclick: async e => { e.preventDefault(); if (await post('alerts', values())) d.close(); }}, t('aSave'))));
+  d.showModal();
+}
+$('alerts').onclick = settings;
 // --- keep the screen on, as long as the page is visible
 let awake = false, lock = null;
 try { awake = localStorage.getItem('awake') === '1'; } catch (e) { /* private window */ }

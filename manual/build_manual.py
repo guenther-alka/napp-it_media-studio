@@ -87,12 +87,12 @@ def img(name):
 class Fig(Flowable):
     # picture with caption; shrinks to 78 % at most when it would just miss the page
     MIN=0.78
-    def __init__(self,f,cap):
+    def __init__(self,f,cap,size=1.0):   # size: part of the page width, for pictures of small dialogs
         Flowable.__init__(self); self.f=f; w,h=PI.open(f).size; self.r=h/w; self.cap=Paragraph(cap,st['cap'])
-        self.spaceBefore=8; self.spaceAfter=12
+        self.spaceBefore=8; self.spaceAfter=12; self.size=size; self.MIN=Fig.MIN*size
     def figh(self,k): return W*k*self.r+6+self.cap.wrap(W,1000)[1]
     def wrap(self,aw,ah):
-        self.k=1.0; h=self.figh(1.0)
+        self.k=self.size; h=self.figh(self.k)
         if h>ah:
             k=(ah-6-self.cap.wrap(W,1000)[1])/(W*self.r)
             if k>=self.MIN: self.k=k-0.001
@@ -127,7 +127,7 @@ for bi,b in enumerate(C.B):
     elif k=='pb': story.append(PageBreak())
     elif k=='img':
         f=BASE+'img/%s_%s.png'%(b[1],lang); own=os.path.exists(f)   # no picture in this language: the German one with a hint
-        story.append(Fig(f if own else BASE+'img/%s_de.png'%b[1],b[2]+('' if own else ' (German user interface)')))
+        story.append(Fig(f if own else BASE+'img/%s_de.png'%b[1],b[2]+('' if own else ' (German user interface)'),b[3] if len(b)>3 else 1.0))
     elif k=='img2':
         fs=[BASE+'img/%s_%s.png'%(n,lang) for n in (b[1],b[2])]
         ims=[]
@@ -170,10 +170,11 @@ def need(i,goal):
         tot+=g+h; last=f.getSpaceAfter() or 0; i+=1
     return tot
 def islead(i):
-    # short line that introduces the next block: ends with a colon or is all bold, or stands right before a table or picture
+    # short line that introduces the next block (a line all in bold also before text): ends with a colon or is all bold, or stands right before a table or picture
     f=story[i]
     if getattr(f,'_k',None)!='p' or i+1>=len(story): return False
     n_=story[i+1]; nk=getattr(n_,'_k',None); tx=f._txt.strip(); short=ht(f)<=3*13.6+1
+    if nk=='p' and tx.startswith('<b>') and tx.endswith('</b>') and tx.count('<b>')==1 and ht(f)<=13.6+1: return True
     return nk in ('table','img','img2','ul','ol','code','note') and short and (nk in ('table','img','img2') or tx.endswith((':',':</b>','</b>')) or (tx.startswith('<b>') and ht(f)<=13.6+1))
 new=[]
 for i,f in enumerate(story):
