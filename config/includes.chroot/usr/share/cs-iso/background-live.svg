@@ -8,8 +8,8 @@
 <g stroke="#ffffff" stroke-opacity="0.45"><ellipse cx="1920" cy="1560" rx="1500" ry="380"/><ellipse cx="1920" cy="1660" rx="1700" ry="430"/><ellipse cx="1920" cy="1760" rx="1900" ry="480"/></g>
 <g stroke="#ffffff" stroke-opacity="0.3"><ellipse cx="1920" cy="1860" rx="2100" ry="530"/><ellipse cx="1920" cy="1960" rx="2300" ry="580"/></g>
 </g>
-<text x="1920" y="900" text-anchor="middle" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="230" font-weight="bold" fill="#0c3a4a" fill-opacity="0.94">napp-it 4ai</text>
-<text x="1920" y="1090" text-anchor="middle" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="130" fill="#0c3a4a" fill-opacity="0.82" letter-spacing="10">@PROJECT@ <tspan font-weight="bold" fill="#0b7285" fill-opacity="1">live</tspan></text>
-<rect x="1660" y="1160" width="520" height="10" rx="5" fill="url(#t)" fill-opacity="0.95"/>
-<g font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="64" fill="#0c3a4a" fill-opacity="0.9" text-anchor="middle"><text x="1920" y="1290">Nothing is saved here. To install, open studio-imager.</text></g>
+<text x="1920" y="1060" text-anchor="middle" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="140" font-weight="600" fill="#0c3a4a" fill-opacity="0.94">napp-it 4ai</text>
+<text x="1920" y="1175" text-anchor="middle" font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="78" fill="#0c3a4a" fill-opacity="0.82" letter-spacing="6">@PROJECT@ <tspan font-weight="bold" fill="#0b7285" fill-opacity="1">live</tspan></text>
+<rect x="1765" y="1222" width="310" height="6" rx="3" fill="url(#t)" fill-opacity="0.95"/>
+<g font-family="Noto Sans, DejaVu Sans, sans-serif" font-size="50" fill="#0c3a4a" fill-opacity="0.9" text-anchor="middle"><text x="1920" y="1315">Nothing is saved here. To install, open studio-imager.</text></g>
 </svg>
