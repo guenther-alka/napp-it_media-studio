@@ -17,5 +17,7 @@ user_pref("browser.cache.disk.enable", false);
 user_pref("signon.rememberSignons", false);
 user_pref("places.history.enabled", false);
 E
-/usr/bin/firefox-esr $X --profile "$P" --name "$N" --class "$N" -width "${2:-1020}" -height "${3:-900}" "$U"
+w=${2:-1020}; h=${3:-900}; set -- $(xrandr --current 2>/dev/null | sed -n 's/.* current \([0-9]*\) x \([0-9]*\),.*/\1 \2/p')   # never larger than the screen: panel and title bar need 62
+[ -z "$2" ] || { [ "$w" -le "$1" ] || w=$1; [ "$h" -le $(($2 - 62)) ] || h=$(($2 - 62)); }
+/usr/bin/firefox-esr $X --profile "$P" --name "$N" --class "$N" -width "$w" -height "$h" "$U"
 [ -z "$F" ] || rm -f "$F"

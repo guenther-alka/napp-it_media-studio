@@ -116,7 +116,7 @@ A2. FIXED DECISIONS (media-studio)
   - PASSWORD OF THE INSTALLATION: checked when it is entered with the rules of cs-team (studio-imager/password.go; also no "|"), before that cs-team refused a simple one silently and the start password stayed.
     cs-install sets it for napp-it cs directly, cs-team-guest for cs-team at the first start (waits 10 minutes, keeps it if cs-team does not answer). The operator of napp-it cs has no password = cannot sign in (since 27.01.01.14).
   - zfs.progress = percent and seconds left while OpenZFS is built (studio-imager, cs-welcome, mediastudio-config).
-  - cs-team 0.91.0, napp-it cs 27.01.01.14, udev rule 90-cs-chelsio.rules.
+  - cs-team 0.91.0, napp-it cs 27.01.01.15, udev rule 90-cs-chelsio.rules.
   - ADD-ONS: field group = purpose (order of the window), level only named at the entry, mark "test" (MailCraft), repo/asset = package of a GitHub release, checked with its SHA256. NOT LibreOffice, GIMP, Blender: the ArtCraft apps are meant for that. No Wine.
     Names of Debian packages have to be checked for every new add-on (apt-cache policy on Debian 13): in 0.4.0 Kdenlive and digiKam could not be installed, qttranslations6-l10n does not exist (right: qt6-translations-l10n).
     Sunshine and Moonlight are ONE add-on. Moonlight = AppImage unpacked to /opt/cs-moonlight, no FUSE needed. Sunshine stays off after the installation. An update never adds Moonlight to a Sunshine of 0.4.

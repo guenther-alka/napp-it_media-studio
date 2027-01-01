@@ -52,7 +52,7 @@ a(('h2', '1.4 Was enthalten ist'))
 a(('table', [('Baustein', 'Version', 'Aufgabe'),
  ('Debian 13 mit XFCE', 'Kernel 6.12', 'Grundsystem und einfache grafische Oberfläche'),
  ('OpenZFS', '2.4.5', 'Datenpools, Snapshots, Replikation'),
- ('napp-it cs', 'rc 27.01.01.14', 'Web-Oberfläche für Pools, Dateisysteme, Snapshots und Jobs'),
+ ('napp-it cs', 'rc 27.01.01.15', 'Web-Oberfläche für Pools, Dateisysteme, Snapshots und Jobs'),
  ('cs-team', '0.91.0', 'SMB-Server mit SMB Direct, LDAP-Server, Team Cloud'),
  ('cs-Werkzeuge', '', 'cs-sync, cs-stream, cs-send, cs-freeze4snap, cs-sleeper, cs-console, cs-s3gateway, cs-imageindex und cs-aihelp (AI Helpdesk) für napp-it cs'),
  ('Medien-Apps', '', 'FilmCraft, EffectCraft und PhotoCraft als Symbole auf dem Desktop, werden beim ersten Start geladen'),
