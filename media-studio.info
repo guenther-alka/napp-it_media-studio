@@ -111,6 +111,8 @@ A2. FIXED DECISIONS (media-studio)
 - CHELSIO T5/T6 STALLS (found 2027-01-01): an unused function of the card (ex iSCSI x.5, bound to vfio-pci) sleeps in D3, the firmware tries to reset it every 10 ms and stops all traffic for 2 ms each time: p99 2 ms, 20% less bandwidth, with TCP, NFS and
   SMB Direct. Check: the last lines of /sys/kernel/debug/cxgb4/*/devlog, FLR messages with a growing number in the first column. Remedy: power/control=on for vendor 0x1425 (udev rule 90-cs-chelsio.rules, also for the event bind, because vfio-pci sets it back to auto; in the image from 0.5).
 - BUILT IN 0.5 (2027-01-01, tested in the VMs 115 and 116; details and decisions of Gea of 2026-12-31 and 2027-01-01):
+  - 0.4.0 WAS BROKEN: no mouse and keyboard on the desktop. xorgxrdp (remote desktop, new in 0.4) provides xorg-driver-input and xorg-driver-video, so apt left out the real drivers. They are named in desktop.list.chroot now, build.sh stops without them.
+    xdotool (XTEST) passes by the driver: the acceptance of every image has to use the mouse and keyboard of the VM (qm monitor: mouse_move / sendkey), best also one start in VMware or on a real PC.
   - cs-team 0.91.0, napp-it cs 27.01.01.02, udev rule 90-cs-chelsio.rules.
   - ADD-ONS: field group = purpose (order of the window), level only named at the entry, mark "test" (MailCraft), repo/asset = package of a GitHub release, checked with its SHA256. NOT LibreOffice, GIMP, Blender: the ArtCraft apps are meant for that. No Wine.
     Names of Debian packages have to be checked for every new add-on (apt-cache policy on Debian 13): in 0.4.0 Kdenlive and digiKam could not be installed, qttranslations6-l10n does not exist (right: qt6-translations-l10n).

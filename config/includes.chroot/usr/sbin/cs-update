@@ -117,7 +117,7 @@ def count(l):   # for Status
 def after():   # what a new version of these tools needs on a system that was installed with an older one, once per version
     v = open('/usr/share/cs-iso/version').read()
     if A.live() or have(AFTER) and open(AFTER).read() == v: return
-    p = [x for x in ('apparmor', 'nftables', 'wireguard-tools', 'qrencode', 'xfce4-screensaver', 'power-profiles-daemon') if not pkg(x)]
+    p = [x for x in ('xserver-xorg-input-all', 'xserver-xorg-input-libinput', 'xserver-xorg-video-all', 'apparmor', 'nftables', 'wireguard-tools', 'qrencode', 'xfce4-screensaver', 'power-profiles-daemon') if not pkg(x)]
     if p: A.apt_lists(); A.apt(['install'] + p, 1, 3)
     if not have('/var/lib/iscsi/nodes') or not os.listdir('/var/lib/iscsi/nodes'):   # iSCSI not used yet: this name was the same in every installation
         if have('/etc/iscsi') and subprocess.run(['systemctl', '-q', 'is-active', 'iscsid'], capture_output=True).returncode: open('/etc/iscsi/initiatorname.iscsi', 'w').write('GenerateName=yes\n')

@@ -36,6 +36,7 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 - **Firewall:** for each service *everybody*, *addresses only*, *local only* or *blocked*, with a warning if somebody who is connected now would be cut off. Settings of 0.4.0 are kept
 - **Alerts:** Status reports failed disks and pools, SMART warnings, little space, failed or overdue snapshots and replications, stopped services and other computers that are gone, by mail and chat to all administrators of cs-team 0.91.0
 - **Laptop:** with a battery the screen locks itself and the processor saves power
+- **Fixed:** the desktop of 0.4.0 took no input of mouse and keyboard: the driver for the X server was missing in the image. Installed systems get it with the update to 0.5.0
 - **Fixed:** the add-ons Kdenlive and digiKam could not be installed in 0.4.0 (wrong name of a Debian package). Chelsio cards stay awake, their ports for RDMA could stall after a power saving state
 
 ## New in 0.4.0

@@ -79,6 +79,7 @@ rm -f $OUT/*.deb $OUT/*.packages.txt; cp chroot/root/iso-out/*.deb $OUT/ 2>/dev/
 rm -f $OUT/*.tar $OUT/*.tgz $OUT/*.iso $OUT/*.usb $OUT/studio-imager* $OUT/*.zip $OUT/*.squashfs $OUT/*.sha256 $OUT/*.versions.txt; mv live-image-amd64.hybrid.iso $OUT/$NAME.iso; echo "napp-it $PROJECT $VER" > $OUT/$NAME.versions.txt; cat $W/versions.new >> $OUT/$NAME.versions.txt; rm $W/versions.new;
 chroot chroot dpkg-query -W -f '${Package} ${Version}\n' linux-image-amd64 zfs-dkms zfsutils-linux rdma-core firefox-esr xfce4 mesa-vulkan-drivers >> $OUT/$NAME.versions.txt
 chroot chroot dpkg-query -W -f '${Package} ${Version} ${source:Package} ${source:Version}\n' > $OUT/$NAME.packages.txt   # all packages with their Debian source
+for p in xserver-xorg-input-libinput xserver-xorg-video-all xfwm4 lightdm network-manager qemu-guest-agent spice-vdagent; do grep -q "^$p " $OUT/$NAME.packages.txt || { echo "MISSING in the image: $p"; exit 1; }; done   # 0.4.0 had no mouse and keyboard: xorgxrdp provides xorg-driver-input
 SI linux $OUT/studio-imager-linux-amd64; SI windows $OUT/studio-imager-windows-amd64.exe
 # source packages for the release (NO_SOURCES=1: not for a test)
 [ -n "$NO_SOURCES" ] && echo "NOTE: no source packages, only for tests, do not publish" || bash $SRC/build-sources.sh $W/chroot $OUT/$NAME
