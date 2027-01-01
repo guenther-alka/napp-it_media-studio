@@ -18,6 +18,7 @@ cp "$L" "$L.old"; while read -r n o; do   # an icon that is not in the list any 
 done < "$L.old"; rm -f "$L.old"
 /usr/lib/cs-iso/cs-laptop   # screen lock and power saving only with a battery
 [ -z "$XRDP_SESSION" ] || exit 0   # remote desktop: only the icons, no questions and no start page
+/usr/lib/cs-iso/cs-desktop-icons >/dev/null 2>&1   # fixed groups of our icons, once per monitor
 /usr/sbin/goose-config setup >/dev/null 2>&1 &   # AI assistant: first settings, present local model, newest rules
 busy() { for u in cs-zfs-setup napp-it_cs cs-firstboot cs-team-start; do case $(systemctl is-active $u) in activating) return 0 ;; esac; systemctl list-jobs --no-legend 2>/dev/null | grep -q "$u" && return 0; done; return 1; }
 LIVE=0; [ -d /run/live/medium ] && LIVE=1; DONE=$LIVE; [ -f /var/lib/cs-iso/config.done ] && DONE=1
