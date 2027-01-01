@@ -184,6 +184,15 @@ func zfsState() string {
 	return strings.TrimSpace(string(b))
 }
 
+// zfsProgress: percent and seconds left (-1: not known yet) while cs-zfs-setup builds the module
+func zfsProgress() (p, left int) {
+	b, _ := os.ReadFile("/run/cs-iso/zfs.progress")
+	if n, _ := fmt.Sscan(string(b), &p, &left); n != 2 {
+		return 0, -1
+	}
+	return p, left
+}
+
 type request struct {
 	Action    string   `json:"action"` // make, write, save, download
 	Kind      string   `json:"kind"`
@@ -241,8 +250,8 @@ func (q request) args() (string, []string, error) {
 			a = append(a, "--to="+q.File)
 		}
 		if q.User != "" {
-			if len(q.Password) < 8 {
-				return "", nil, errors.New(t("Passwort: bitte mindestens 8 Zeichen", "password: please use at least 8 characters"))
+			if err := checkPassword(q.Password); err != nil {
+				return "", nil, err
 			}
 			f, err := os.CreateTemp(privateDir(), "imager-")
 			if err != nil {
@@ -299,7 +308,8 @@ func serve(ready func(url string), alive <-chan struct{}) error {
 	}
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/info", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, map[string]any{"version": version, "de": de, "studio": inStudio(), "live": isLive(), "zfs": zfsState(), "dir": startDir()}, nil)
+		p, left := zfsProgress()
+		reply(w, map[string]any{"zfsPct": p, "zfsLeft": left, "version": version, "de": de, "studio": inStudio(), "live": isLive(), "zfs": zfsState(), "dir": startDir()}, nil)
 	})
 	api.HandleFunc("GET /api/disks", func(w http.ResponseWriter, r *http.Request) {
 		var l []Disk

@@ -219,8 +219,8 @@ if [ $LIVE = 1 ] || [ "$KIND" = master ]; then
     g=; for x in sudo audio video render plugdev netdev cdrom dip bluetooth scanner lpadmin; do grep -q "^$x:" $M/etc/group && g=$g,$x; done
     [ "$KIND" = master ] || [ "$NU" = "$OU" ] || [ ! -d "$M/home/$OU" ] || mv "$M/home/$OU" "$M/home/$NU"
     run chroot $M useradd -m -u 1000 -U -s /bin/bash -G "${g#,}" "$NU"; printf '%s:%s\n' "$NU" "$P1" | chroot $M chpasswd >> $L 2>&1 || fail chpasswd
-    # admin: the same password for napp-it cs and cs-team, set by cs-team-guest at the first start (file system without the snapshot of the system)
-    [ "$NU" = admin ] && [ "$KIND" != master ] && (umask 077; printf '%s\n' "$P1" > $M/opt/cs-team-data/.admin.new); rm -f $M$I/admin.same
+    # admin: the same password for napp-it cs (here) and cs-team (cs-team-guest at the first start; file system without the snapshot of the system)
+    [ "$NU" = admin ] && [ "$KIND" != master ] && { (umask 077; printf '%s\n' "$P1" > $M/opt/cs-team-data/.admin.new); CS_ROOT=$M /usr/lib/cs-iso/cs-firstpw $M/opt/cs-team-data/.admin.new >> $L 2>&1 || fail cs-firstpw; }; rm -f $M$I/admin.same
     chroot $M chown -R "$NU:$NU" "/home/$NU"
     [ $AL = 1 ] && { mkdir -p $M/etc/lightdm/lightdm.conf.d; printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\n' "$NU" > $M/etc/lightdm/lightdm.conf.d/50-cs-autologin.conf; }
 fi

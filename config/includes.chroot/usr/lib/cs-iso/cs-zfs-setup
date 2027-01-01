@@ -25,6 +25,18 @@ keep() {   # live system on a USB stick: the package on the stick, so that the n
     mkdir -p $S/pkg; mount $p $S/pkg && cp "$1" $S/pkg/; umount $S/pkg; sync
 }
 
+progress() {   # while dkms builds: "PERCENT SECONDS_LEFT" in zfs.progress. Measured shares: checks of the kernel 40 %, compiling 50 %, rest 10 %; the time comes from the speed so far
+    n() { find "$@" 2>/dev/null | wc -l; }; t0=$(cut -d. -f1 /proc/uptime)
+    while :; do
+        b=$(ls -d /var/lib/dkms/zfs/*/build 2>/dev/null | head -1); o=0; [ -z "$b" ] || o=$(n "$b/module" -name '*.o' ! -name '*.mod.o')
+        if [ -z "$b" ]; then p=95; [ $(( $(cut -d. -f1 /proc/uptime) - t0 )) -gt 10 ] || p=1
+        elif [ $o -gt 0 ]; then a=$(n "$b/module" '(' -name '*.c' -o -name '*.S' ')' ! -name '*.mod.c'); p=$(( 42 + 48 * o / (a > 0 ? a : 1) ))
+        else p=$(( 3 + 38 * $(n "$b/build" -name '*.o') / 300 )); [ $p -lt 41 ] || p=41; fi
+        [ $p -lt 95 ] || p=95; e=$(( $(cut -d. -f1 /proc/uptime) - t0 )); l=-1; [ $p -lt 8 ] || [ $e -lt 15 ] || l=$(( e * (100 - p) / p ))
+        echo "$p $l" > $S/zfs.progress.new; mv $S/zfs.progress.new $S/zfs.progress; sleep 3
+    done
+}
+
 W=module
 if ! have; then
     X=/run/cs-iso/pkg; if [ -d /run/live/medium ] && [ -e /dev/disk/by-label/CSPACKAGES ]; then mkdir -p $X; mount -o ro,nosuid,nodev /dev/disk/by-label/CSPACKAGES $X 2>> $L; fi
@@ -39,7 +51,7 @@ if ! have; then
 fi
 if ! have; then
     st build; W=build; log "build OpenZFS for $K, free RAM disk: $(df -h --output=avail /var/lib | tail -1)"
-    dkms autoinstall -k "$K" >> $L 2>&1; depmod "$K"
+    progress & Q=$!; dkms autoinstall -k "$K" >> $L 2>&1; depmod "$K"; kill $Q 2>/dev/null; rm -f $S/zfs.progress*
 fi
 if ! have; then
     cp /var/lib/dkms/zfs/*/build/make.log /var/log/cs-zfs-make.log 2>/dev/null

@@ -55,12 +55,18 @@ function fileRow(value, set, save, name) {
 
 const stamp = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 
+// progress of the OpenZFS module, its time depends on the computer
+function zfsText() {
+  const m = Math.ceil(info.zfsLeft / 60), p = info.zfsPct || 0;
+  return info.zfs !== 'build' || !p ? '' : p + ' %' + (info.zfsLeft < 0 ? '' : ', ' + (m <= 1 ? t('noch etwa eine Minute', 'about one minute left') : t('noch etwa ' + m + ' Minuten', 'about ' + m + ' minutes left')));
+}
+function zfsShow() { if ($('zfsPct')) { $('zfsPct').textContent = zfsText(); $('zfsBar').style.width = (info.zfs === 'build' ? info.zfsPct || 0 : 100) + '%'; } }
 // waits for OpenZFS without drawing the page again, so that typing is not disturbed
 function waitZfs() {
   clearTimeout(zfsTimer);
   zfsTimer = setTimeout(async () => {
-    let x = info.zfs; try { x = (await api('info')).zfs; } catch { }
-    if (x === info.zfs) { waitZfs(); return; }
+    let x = info.zfs; try { const n = await api('info'); x = n.zfs; info.zfsPct = n.zfsPct; info.zfsLeft = n.zfsLeft; } catch { }
+    if (x === info.zfs) { zfsShow(); waitZfs(); return; }
     info.zfs = x; if (tab === 'make' && !$('main').hidden) draw();
   }, 3000);
 }
@@ -91,8 +97,9 @@ function drawMake() {
   const wait = info.zfs !== 'ok';
   if (wait) {
     const stop = info.zfs === 'error' || info.zfs === 'secureboot';
-    r.push(card('OpenZFS', el('p', { class: 'warn' }, stop ? t('OpenZFS ist nicht bereit. Bitte im BIOS/UEFI Secure Boot ausschalten und neu starten.', 'OpenZFS is not ready. Please switch off Secure Boot in the BIOS/UEFI and restart.') : t('OpenZFS wird gerade für diesen Kernel eingerichtet, das dauert beim ersten Start 2 bis 5 Minuten. Alles kann schon ausgefüllt werden, danach geht es mit „Weiter“ los.', 'OpenZFS is being set up for this kernel, this takes 2 to 5 minutes at the first start. You can fill in everything now, then go on with “Continue”.'))));
-    if (!stop) waitZfs();
+    r.push(card('OpenZFS', el('p', { class: 'warn' }, stop ? t('OpenZFS ist nicht bereit. Bitte im BIOS/UEFI Secure Boot ausschalten und neu starten.', 'OpenZFS is not ready. Please switch off Secure Boot in the BIOS/UEFI and restart.') : t('OpenZFS wird gerade für diesen Kernel eingerichtet, das dauert beim ersten Start einige Minuten, mit 2 Kernen auch länger. Alles kann schon ausgefüllt werden, danach geht es mit „Weiter“ los.', 'OpenZFS is being set up for this kernel, this takes some minutes at the first start, with 2 cores also longer. You can fill in everything now, then go on with “Continue”.')),
+      stop ? '' : el('div', { class: 'bar' }, el('div', { id: 'zfsBar', class: 'fill' })), stop ? '' : el('p', { id: 'zfsPct', class: 'hint' })));
+    if (!stop) { waitZfs(); setTimeout(zfsShow); }
   }
   const ok = !wait && (img ? st.file : st.sel.size > 0 && st.sel.size <= max);
   r.push(el('div', { class: 'row end' }, el('button', { type: 'button', class: 'go', disabled: !ok, onclick: () => {

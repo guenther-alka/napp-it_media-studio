@@ -1,9 +1,9 @@
 #!/usr/bin/python3
 # cs-firstpw: password of the user admin in napp-it cs (_cfg/web-gui.cfg). Without it napp-it cs would accept admin without a password.
 #   without argument: before the first start of napp-it cs, one random start password (also used for cs-team, see cs-firstboot)
-#   with a file name: set the password in this file
+#   with a file name: set the password in this file (CS_ROOT: root folder of a system that is being installed)
 import base64, hashlib, os, secrets, sys
-CFG = '/opt/csweb-gui/_cfg/web-gui.cfg'; START = '/var/lib/cs-iso/start.pw'
+CFG = os.environ.get('CS_ROOT', '') + '/opt/csweb-gui/_cfg/web-gui.cfg'; START = '/var/lib/cs-iso/start.pw'
 os.umask(0o077)
 if len(sys.argv) > 1: pw = open(sys.argv[1]).read().rstrip('\n')
 else:

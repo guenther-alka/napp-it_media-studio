@@ -161,8 +161,11 @@ func askUser(p *plan) error {
 		return ask(d, e)
 	}
 	a := hidden("Passwort (ab 8 Zeichen): ", "Password (8 characters or more): ")
-	if len(a) < 8 || a != hidden("Wiederholen: ", "Repeat: ") {
-		return errors.New(t("zu kurz oder verschieden", "too short or different"))
+	if err := checkPassword(a); err != nil {
+		return err
+	}
+	if a != hidden("Wiederholen: ", "Repeat: ") {
+		return errors.New(t("die Passwörter sind verschieden", "the passwords are different"))
 	}
 	f, err := os.CreateTemp(privateDir(), "imager-")
 	if err != nil {

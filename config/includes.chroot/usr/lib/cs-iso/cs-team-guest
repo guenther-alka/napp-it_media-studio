@@ -6,7 +6,8 @@
 N=/run/cs-iso/admin.new; [ -s $N ] || N=/opt/cs-team-data/.admin.new; [ -s $N ] || exit 0
 B=/opt/csweb-gui; C=$B/_cfg/team/team.cfg; S=/var/lib/cs-iso; T=$S/cs-team-login.txt; U=https://localhost:9004; umask 077; J=$(mktemp); O=$(mktemp); X=$(mktemp)
 end() { rm -f $J $O $X $N; [ -z "$2" ] || echo "$2"; exit $1; }
-i=0; while [ $i -lt 60 ]; do curl -sk -o /dev/null $U/ && break; sleep 1; i=$((i+1)); done
+w=60; [ $N = /opt/cs-team-data/.admin.new ] && w=600   # first start on a slow computer
+i=0; while ! curl -sk -m 5 -o /dev/null $U/; do [ $i -lt $w ] || { rm -f $J $O $X; [ $w = 600 ] || rm -f $N; echo "cs-team does not answer"; exit 1; }; sleep 1; i=$((i+1)); done   # the password of the installation is kept for the next start
 api() { python3 -c 'import json,sys; a=sys.argv[1:]; d=dict(zip(a[::2],[open(v[1:]).read().rstrip("\n") if v[:1]=="@" else v for v in a[1::2]])); print(json.dumps(d))' "$@"; }
 login() { api name admin password "@$1" code "" 2>/dev/null | curl -sk -c $J -H "Origin: $U" -o /dev/null -w '%{http_code}' --data-binary @- $U/api/login; }
 change() { R=$(api old "@$O" new "@$N" | curl -sk -b $J -c $J -H "Origin: $U" -o $X -w '%{http_code}' --data-binary @- $U/api/me/password); [ "$R" = 200 ]; }

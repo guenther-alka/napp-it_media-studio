@@ -33,7 +33,7 @@ status() {
     done
     case $(cat /run/cs-iso/zfs.state 2>/dev/null) in
         ok) z="$(cat /sys/module/zfs/version 2>/dev/null)" ;;
-        build) z=$(t 'wird gerade gebaut (einige Minuten)' 'is being built (some minutes)') ;;
+        build) z="$(t 'wird gerade gebaut (einige Minuten)' 'is being built (some minutes)')$(sed -n 's/ .*/ %/; s/^/, /p' /run/cs-iso/zfs.progress 2>/dev/null)" ;;
         package) z=$(t 'wird installiert' 'is being installed') ;;
         secureboot) z=$(t 'von Secure Boot gesperrt' 'refused by Secure Boot') ;;
         error) z=$(t 'Fehler, siehe /var/log/cs-zfs-setup.log' 'error, see /var/log/cs-zfs-setup.log') ;;
@@ -66,6 +66,7 @@ new_pw() {   # $1 = what for, $2 = file; asks twice, returns 1 if empty
     local a c
     while :; do
         read -r -s -p "$1" a; echo; [ -z "$a" ] && return 1
+        case $a in *'|'*) t 'Das Zeichen | geht nicht.' 'The character | is not possible.'; continue ;; esac
         [ ${#a} -lt 8 ] && { t 'Bitte mindestens 8 Zeichen.' 'Please use at least 8 characters.'; continue; }
         read -r -s -p "$(t 'Wiederholen: ' 'Repeat: ')" c; echo; [ "$a" = "$c" ] && break; t 'Die Eingaben sind verschieden.' 'The entries differ.'
     done

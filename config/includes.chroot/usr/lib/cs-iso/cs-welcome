@@ -26,9 +26,12 @@ elif [ $DONE = 0 ]; then   # first start of the installed system: questions in a
     sleep 5; while [ ! -f /var/lib/cs-iso/config.done ] && pgrep -f 'mediastudio-config --first' >/dev/null; do sleep 2; done   # the start page must not cover the questions
 fi
 if busy && [ $DONE = 1 ]; then
+    left() {   # " 45 %, about 3 minutes left"
+        read -r p l < /run/cs-iso/zfs.progress || return; [ "$l" -ge 0 ] || { echo " $p %"; return; }; m=$(( (l + 59) / 60 )); echo " $p %, $([ $m -le 1 ] && t 'noch etwa eine Minute' 'about one minute left' || t "noch etwa $m Minuten" "about $m minutes left")"
+    } 2>/dev/null
     ( while busy; do
         case $(cat /run/cs-iso/zfs.state 2>/dev/null) in
-            build)   echo "# $(t 'OpenZFS wird einmalig für diesen Kernel gebaut, das dauert einige Minuten.' 'OpenZFS is being built for this kernel, this takes some minutes.')" ;;
+            build)   echo "# $(t 'OpenZFS wird einmalig für diesen Kernel gebaut, das dauert einige Minuten.' 'OpenZFS is being built for this kernel, this takes some minutes.')$(left)" ;;
             package) echo "# $(t 'OpenZFS wird installiert.' 'OpenZFS is being installed.')" ;;
             *)       echo "# $(t 'napp-it cs und cs-team werden gestartet.' 'napp-it cs and cs-team are starting.')" ;;
         esac; sleep 2
