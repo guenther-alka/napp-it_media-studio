@@ -138,9 +138,14 @@ def api():
     k = secret(old)
     if k is None: return
     k = k or old
+    for pre, n in (('sk-or-', '6'), ('sk-ant-', '1'), ('AIza', '5')):   # the key shows whose it is: never send it to another provider
+        if a in API and k.startswith(pre) and a != n:
+            print(t('Das ist ein Schluessel von ', 'This is a key of ') + API[n][1] + t('. Bitte diesen Anbieter waehlen: ', '. Please choose this provider: ') + n); return
     if not k and a != '7': return
     h = {'anthropic': {'x-api-key': k, 'anthropic-version': '2023-06-01'}, 'google': {'x-goog-api-key': k}}.get(prov, {'Authorization': 'Bearer ' + (k or 'none')})
-    try: j = json.load(urllib.request.urlopen(urllib.request.Request(url, headers=dict(h, **{'User-Agent': 'goose-config'})), timeout=20))
+    try:
+        if prov == 'openrouter': urllib.request.urlopen(urllib.request.Request('https://openrouter.ai/api/v1/key', headers=dict(h, **{'User-Agent': 'goose-config'})), timeout=20).close()   # its list of models needs no key, so a wrong one was noticed late
+        j = json.load(urllib.request.urlopen(urllib.request.Request(url, headers=dict(h, **{'User-Agent': 'goose-config'})), timeout=20))
     except urllib.error.HTTPError as e: print(t('Der Anbieter lehnt ab: ', 'The provider refuses: ') + str(e.code) + (t(' (Schluessel falsch?)', ' (wrong key?)') if e.code in (400, 401, 403) else '')); return
     except Exception as e: print(t('Keine Verbindung: ', 'No connection: ') + str(e)); return
     ids = [str(m.get('id') or m.get('name', '')).replace('models/', '') for m in j.get('data') or j.get('models') or []]
