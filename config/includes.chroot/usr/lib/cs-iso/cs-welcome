@@ -18,6 +18,9 @@ cp "$L" "$L.old"; while read -r n o; do   # an icon that is not in the list any 
     [ "$(sum "$D/$n.desktop")" = "$o" ] && rm -f "$D/$n.desktop"; sed -i "/^$n /d" "$L"
 done < "$L.old"; rm -f "$L.old"
 grep -qsx 'Exec=artcraft-launcher' "$D/artcraft-launcher.desktop" && rm -f "$D/artcraft-launcher.desktop"   # icon of version 0.3, now ArtCraft
+[ "$HOME" = /home/user ] || for p in $(xfconf-query -c xfce4-panel -l 2>/dev/null | grep '/base-directory$'); do   # folder button of the dock: still the home of the live system
+    [ "$(xfconf-query -c xfce4-panel -p "$p")" != /home/user ] || xfconf-query -c xfce4-panel -p "$p" -s "$HOME"
+done
 /usr/lib/cs-iso/cs-laptop   # screen lock and power saving only with a battery
 [ -z "$XRDP_SESSION" ] || exit 0   # remote desktop: only the icons, no questions and no start page
 /usr/lib/cs-iso/cs-desktop-icons >/dev/null 2>&1   # fixed groups of our icons, once per monitor
