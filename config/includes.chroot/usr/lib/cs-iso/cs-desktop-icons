@@ -5,10 +5,10 @@ user stay after that; reset sets them again. At most 5 rows: fits on a laptop to
 import json, os, subprocess, sys, time
 import yaml
 LAYOUT = 1
-GROUPS = [['HOME', '/', 'trash:///', 'readme', 'cs-team-login'],                                      # computer
-          ['artcraft', 'cs-team', 'goose', 'console'],                                               # work
-          ['napp-it', 'cs-status', 'cs-vms', 'cs-remote'],                                           # storage and server
-          ['cs-addon', 'mediastudio-config', 'goose-config', 'studio-imager']]                       # setup
+GROUPS = [['napp-it', 'cs-team', 'artcraft', 'cs-status', 'cs-team-login'],   # first: what is used every day (cs-team-login only until the password is set)
+          ['readme', 'mediastudio-config', 'goose-config', 'studio-imager'],   # setup
+          ['cs-remote', 'cs-vms', 'cs-addon', 'goose'],                        # more
+          ['HOME', '/', 'trash:///', 'console']]                               # computer
 H = os.path.expanduser('~'); F = H + '/.config/xfce4/desktop/icons.screen0.yaml'; M = H + '/.local/share/cs-iso/iconlayout.json'
 def run(*c): return subprocess.run(c, capture_output=True, text=True).stdout.strip()
 def load():
