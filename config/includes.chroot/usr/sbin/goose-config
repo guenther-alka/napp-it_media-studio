@@ -100,7 +100,7 @@ def test():
     p, m = current(load(CFG)); print(t('Frage an ', 'Question to ') + '%s/%s ...' % (p, m), flush=True)
     r = subprocess.run([CLI, 'run', '--no-session', '-q', '-t', 'Reply only with the word OK.'], env=dict(os.environ, GOOSE_MODE='chat'), capture_output=True, text=True, timeout=600, cwd=WORK)
     out = (r.stdout + r.stderr).strip(); ok = r.returncode == 0 and re.search(r'\bOK\b', out)
-    print(t('Verbindung ist in Ordnung.', 'The connection works.') if ok else t('Fehler: ', 'Error: ') + out[-500:]); return bool(ok)
+    print(t('Verbindung ist in Ordnung. Bitte Goose neu oeffnen und einen neuen Chat beginnen, ein alter Chat behaelt sein Modell.', 'The connection works. Please open Goose again and start a new chat, an old chat keeps its model.') if ok else t('Fehler: ', 'Error: ') + out[-500:]); return bool(ok)
 
 # --- menu
 def local():
