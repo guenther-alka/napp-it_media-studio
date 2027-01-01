@@ -190,6 +190,14 @@ A2. FIXED DECISIONS (media-studio)
   - The local Proxmox VM is no member of such a cluster (often off, its vote is missing; "take over" would affect VMs of other servers): file system of its own.
   - To test: NFS clients after the switch (stale file handles, hanging mounts on the Proxmox servers), sharenfs with several addresses.
   TEST FIRST: does Proxmox leave a renamed folder alone; does the NFS server listen on the internal address only; NFS over TCP and RDMA and a VM inside the Proxmox VM (throughput, latency, CPU, RAM); one file system per VM (images/ID, crossmnt).
+  TESTED 2027-01-02 (VM 116 = server with a pool, Proxmox host .112 as client, NFS 4.2 over TCP; a program set the same lock as QEMU, byte 100, OFD; Proxmox itself not yet):
+  - LOCK: the lock of a VM disk that is open over NFS is seen on the server and the other way round. So QEMU on media-studio should refuse to start a VM that runs in Proxmox, without asking Proxmox. To be tested with real VMs. Never switch the locking of QEMU off.
+  - RENAME of an ordinary folder images/ID while the VM runs: works, the client goes on writing, the lock stays. RENAME of a file system (one per VM) while it is in use: refused (busy). When it is closed: works, the client sees the new name at once.
+  - ONE FILE SYSTEM PER VM: with crossmnt a new one is visible to the client at once, no new mount.
+  - INTERNAL ADDRESS: [nfsd] host=ADDRESS[,ADDRESS] is kept (other addresses: connection refused). If no address exists, the NFS server does not start: the internal network has to be there first.
+  - sharenfs with several clients: rw=@10.77.0.0/24:@192.168.2.112,no_root_squash,no_subtree_check,crossmnt works.
+  - ONLY PORT 2049: vers3=n alone is not enough. Also: rpc.mountd with "-N 2 -N 3 -u -t 1" (drop-in of nfs-mountd) and rpcbind, rpc-statd masked; mount, file systems of the VMs and sharenfs still work. Debian has no nfsv4-server.service.
+  PROXMOX INSTALLATION: the official ISO can be installed without questions with an answer file (proxmox-auto-install-assistant prepare-iso, pve.proxmox.com/wiki/Automated_Installation). To be tested.
   OPEN: does the remote Proxmox have an RDMA card?
 - AFTER 0.5: VIRUS SCANNER (discussed with Gea 2026-12-31 22:47, he chose 1 and 3; nothing built). ClamAV from Debian as an add-on, for a NAS and a workstation, three switches instead of a question about the role.
   1. Add-on: right click in the file manager of the desktop (file, folder, stick); once a day only new and changed files (zfs diff of two snapshots, read from the snapshot, made up for after the computer was off, low priority);
