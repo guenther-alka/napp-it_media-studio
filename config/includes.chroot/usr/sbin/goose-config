@@ -137,7 +137,8 @@ def api():
     old = s.get(key, '') if (c.get('OPENAI_HOST') or '') == (re.match(r'https?://[^/]+', base)[0] if base else '') or prov != 'openai' else ''   # never send the key of one provider to another one
     k = secret(old)
     if k is None: return
-    k = k or old
+    k = ''.join(c for c in re.sub(r'\x1b\[20[01]~', '', k) if '!' <= c <= '~') or old   # Ctrl+V in a terminal adds a control character, the provider then answers 400
+    print(t('%d Zeichen erhalten.', '%d characters received.') % len(k))
     for pre, n in (('sk-or-', '6'), ('sk-ant-', '1'), ('AIza', '5')):   # the key shows whose it is: never send it to another provider
         if a in API and k.startswith(pre) and a != n:
             print(t('Das ist ein Schluessel von ', 'This is a key of ') + API[n][1] + t('. Bitte diesen Anbieter waehlen: ', '. Please choose this provider: ') + n); return
