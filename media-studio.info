@@ -4,7 +4,7 @@ Words: Boot-Stick, installieren, Installation, Festplatte, Backup, Master, Image
 Two boot media: BOOT STICK = live system from media-studio-<version>.iso, for installation, trying out, emergency, saves NOTHING.
  ZFS BOOT DISK or second stick = normal use, saves everything, boot menu with boot environments, UEFI and BIOS.
 Start: write the .iso to a stick (studio-imager, balenaEtcher, Rufus in DD mode; 4 GB or more), Secure Boot off, start, choose
- "Install", target disk or second stick (16 GB or more, USB SSD is best), user and password; switch off, remove the boot stick, start
+ "Install", target disk or second stick (16 GB or more, USB SSD is best), user and password; "Restart now", remove the boot stick, start
  from the new disk. First setup there: passwords; Enter loads FilmCraft, EffectCraft, PhotoCraft, web apps and the local AI.
 studio-imager (desktop icon, terminal: studio-imager --text): copies the RUNNING system to a disk, mirror (2 disks), stick or image
  file .img.gz as installation, backup (everything stays) or master (no passwords, users, data; for more computers of the same
@@ -70,9 +70,11 @@ A2. FIXED DECISIONS (media-studio)
 - The OpenZFS module is NOT shipped as a finished file (license question GPL/CDDL), it is built at the first start.
 - napp-it cs comes from napp-it.org, cs-team and the cs tools from their GitHub releases, checked with SHA256.
 - ArtCraft: only the launcher is in the image, unchanged original packages. Apps and web apps are loaded later.
-- Boot menu of the image: English (default), English basic graphics, Deutsch.
+- Boot menu of the image: GRUB for UEFI and BIOS (since 0.5, before isolinux for BIOS). If a media-studio is installed on a disk (file /EFI/ZBM/VMLINUZ.EFI), "Start the installed system"
+  is the first entry and starts after 15 s. Else English (default), English basic graphics, German.
 - All desktop icons have English names in every language (Home, File System, Trash, Console, Login data, Read me ...).
-- Desktop background: "napp-it 4ai", "media-studio", below it the subtitle in small type.
+- Desktop background: "napp-it 4ai", "media-studio", below it the subtitle in small type. LIVE system: light turquoise, "media-studio live", dark names of the icons (Gea 2027-01-01);
+  the image has the light one (background-live.svg, /etc/skel gtk.css), cs-install switches to the dark one.
 - AI assistant is Goose. AionUi was removed (newer versions need an account of the manufacturer), do not bring it back.
 - Add-ons (decision 2026-12-31): optional programs are not in the image, cs-addon loads them. List: usr/share/cs-iso/addons/addons.json, sorted by setup complexity
   (base, simple, medium, complex), every entry has a use case. No add-on may write to media folders without need; data of servers go to the data pool, not to the system.
@@ -117,6 +119,10 @@ A2. FIXED DECISIONS (media-studio)
     cs-install sets it for napp-it cs directly, cs-team-guest for cs-team at the first start (waits 10 minutes, keeps it if cs-team does not answer). The operator of napp-it cs has no password = cannot sign in (since 27.01.01.14).
   - KEYBOARD: the live system started in English has a US keyboard, so the password was stored with it. studio-imager has a choice of the keyboard above the password (live system and installation at once). sudo shows stars (sudoers.d/cs-pwfeedback).
   - open-vm-tools in the image. "Install VMware Tools" replaces the CD under a running live system: Input/output error.
+  - END OF THE INSTALLATION: button "Restart now", no way back. cs-install writes the medium to /run/cs-iso/installed, system-shutdown/cs-eject ejects the CD last. A user had installed and then started the live system again without noticing.
+    GRUB on BIOS needs insmod part_gpt and fat before search, otherwise it does not see the installed system.
+  - cs-status asks /proc/net/tcp whether a service listens, no connections (each was an error line in team.log).
+  - Save/restore of the settings (item 14) tested with VPN, firewall and alerts.
   - zfs.progress = percent and seconds left while OpenZFS is built (studio-imager, cs-welcome, mediastudio-config).
   - cs-team 0.91.0, napp-it cs 27.01.01.15, udev rule 90-cs-chelsio.rules.
   - ADD-ONS: field group = purpose (order of the window), level only named at the entry, mark "test" (MailCraft), repo/asset = package of a GitHub release, checked with its SHA256. NOT LibreOffice, GIMP, Blender: the ArtCraft apps are meant for that. No Wine.
@@ -256,7 +262,7 @@ B1. USUAL WAY (media-studio; Ablauf, Erste Schritte, Installieren)
 2. Start the computer from it, Secure Boot off. OpenZFS is built once at the first start (2 to 5 minutes), the stick keeps the module.
 3. First window: "Install". Target: disk, SSD, two disks as mirror, or a second stick (16 GB or more, 32 GB or a USB SSD is better).
    Enter user and password, type the name of the disk to confirm. All data on the target are deleted. Takes 1 to 3 minutes.
-4. Switch off, remove the boot stick, start from the new disk. First setup: time zone (a city is enough), root password, SSH, admin password, "load programs"
+4. Click "Restart now", remove the boot stick when the screen turns black (a CD is ejected). First setup: time zone (a city is enough), root password, SSH, admin password, "load programs"
    (Enter = everything, about 4.5 GB), local AI model (Enter = the marked one). All questions come first, then everything is loaded.
    With an NVIDIA card the driver is offered too. Restart afterwards.
 5. Recommended: a backup with studio-imager on a stick or as an image file, and again after larger changes.
@@ -361,7 +367,8 @@ B10. PROBLEMS AND ANSWERS (media-studio; Fehler, Hilfe)
 Q: No picture or black screen at the start?     A: Boot menu, entry "English, basic graphics".
 Q: OpenZFS does not work after the start?       A: Secure Boot off, or: sudo mokutil --import /var/lib/dkms/mok.pub
    and restart. The first build takes 2 to 5 minutes, see /var/log/cs-zfs-setup.log.
-Q: All settings are gone after a restart?       A: Started from the boot stick, it saves nothing. Install first.
+Q: All settings are gone after a restart?       A: Started from the boot stick, it saves nothing. Install first. Light desktop "media-studio live" = live system.
+Q: Password is refused in napp-it cs or cs-team? A: In the live system (light desktop) it is random: icon Login data. The password of the installation is valid after the start from the disk.
 Q: Goose answers slowly or wrongly?             A: Small local model without graphics card. Use goose-config 2.
 Q: Goose says it cannot use sudo?               A: This is intended. Run the command in the console or allow
    administrator rights for a while in goose-config 3, and switch them off again.

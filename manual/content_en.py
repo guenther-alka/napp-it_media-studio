@@ -138,7 +138,7 @@ a(('ul', ['<b>studio-imager</b> (Windows, Linux): start it and choose <b>Write a
  '<b>Linux, command line</b>: with dd. Check the name of the stick with lsblk before, a wrong name overwrites another disk.']))
 a(('code', 'lsblk -d -o NAME,SIZE,TRAN,MODEL          # find the stick (TRAN = usb)\ndd if=media-studio.iso of=/dev/sdX bs=4M oflag=direct conv=fsync status=progress'))
 a(('h2', '3.4 Start from the boot stick'))
-a(('p', 'Choose the stick in the start menu of the computer (usually F8, F11 or F12). UEFI and the old BIOS are supported. Select the <b>language</b> in the boot menu, without a choice the English version starts after 15 seconds. The entry <b>basic graphics</b> helps if the screen stays black. All menus before the desktop are in English.'))
+a(('p', 'Choose the stick in the start menu of the computer (usually F8, F11 or F12). UEFI and the old BIOS are supported. Select the <b>language</b> in the boot menu, without a choice the English version starts after 15 seconds. If a media-studio is already installed on the computer, <b>Start the installed system</b> is the first entry and starts by itself. The entry <b>basic graphics</b> helps if the screen stays black. All menus before the desktop are in English.'))
 a(('note', '<b>Login of the live system: user user, password live.</b> Desktop and text console open without a login, you need it with a locked screen or after logging out. It is also shown at the top right of the login window and at the text console. In the live system <b>admin</b> is only the login of the web pages of napp-it cs and cs-team. Its password is random and new at every start, see <b>Login data</b> on the desktop.'))
 a(('img', 'boot', 'The boot menu of the boot stick'))
 a(('note', '<b>Secure Boot</b> has to be off. Debian itself starts with it, but the OpenZFS module is built on this computer and therefore has no signature that Secure Boot knows.'))
@@ -146,12 +146,13 @@ a(('note', '<b>Secure Boot</b> has to be off. Debian itself starts with it, but 
 a(('h1', '4. Installation and first start'))
 a(('h2', '4.1 Install'))
 a(('p', 'After the start from the boot stick you can choose. <b>Install</b> opens studio-imager, <b>Live / emergency</b> the desktop of the live system. studio-imager is also an icon on the desktop.'))
+a(('p', '<b>Light or dark:</b> the live system has a light turquoise desktop with the words <b>media-studio live</b>, the installed system a dark one. The live system has passwords of its own (3.4), the one chosen for the installation is valid after the start from the new disk.'))
 a(('img', 'welcome', 'The choice after the start from the boot stick'))
 a(('ol', ['<b>Installation</b> is already selected.',
  '<b>Choose the target:</b> disk, SSD or second stick. Two disks make a mirror. Only free disks are shown, never the boot stick itself and never disks of an imported pool.',
  '<b>User and password</b>: the user is called admin, its password is valid for everything (4.2). Above it is the <b>keyboard</b>: choose the right one first, then type the password. Passwords that are too common like 12345678 are refused. It replaces the user of the live system. Another name is possible, then it is only for Debian and admin gets a password of its own for napp-it cs and cs-team.',
  '<b>All data on the target are deleted.</b> For safety you have to type the name of the disk.',
- 'After one to three minutes: switch off the computer, <b>remove the boot stick</b>, start from the new disk.']))
+ 'After one to three minutes: click <b>Restart now</b> and remove the boot stick as soon as the screen turns black. A CD is ejected by itself. If the stick stays plugged in, its menu starts the installed system.']))
 a(('img', 'install', 'studio-imager: installation to a disk'))
 a(('ul', ['<b>Store everything twice (copies=2):</b> option for single disks and sticks. ZFS writes every block two times and repairs single bad sectors with it. This needs about twice the space and does not replace a mirror. AI models are stored only once.',
  '<b>Internet:</b> the boot manager ZFSBootMenu (about 80 MB) is not in the image, studio-imager loads it. Without internet put the file zfsbootmenu-release-x86_64-...EFI on the area CSPACKAGES of the boot stick or on another stick with this name before.',
@@ -499,7 +500,8 @@ a(('table', [('Port', 'Service'), ('80, 443', 'napp-it cs and web apps'), ('9004
 a(('h1', '13. Troubleshooting'))
 a(('table', [('Problem', 'Solution'),
  ('The boot stick does not start', 'Switch Secure Boot off, try another USB port, write the image again, in Rufus in DD mode.'),
- ('Settings are gone after a restart', 'The computer was started from the boot stick, it saves nothing. Install first (4.1), then remove the boot stick.'),
+ ('Settings are gone after a restart', 'The computer was started from the boot stick (light desktop with “media-studio live”), it saves nothing. Install first (4.1), then remove the boot stick.'),
+ ('napp-it cs or cs-team refuses the password', 'Light desktop: the live system is running, there the password in <b>Login data</b> is valid. In the installed system check the keyboard (mediastudio-config, item 4), set the password again with item 8.'),
  ('The screen stays black', 'Select the entry <b>basic graphics</b> in the boot menu.'),
  ('OpenZFS does not get ready', 'Look at the log: /var/log/cs-zfs-setup.log. If there is not enough memory, use at least 4 GB RAM.'),
  ('napp-it cs reports a wrong password', 'mediastudio-config, item 8, set a new password for admin. It is valid everywhere after that.'),

@@ -37,6 +37,7 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 - **Alerts:** Status reports failed disks and pools, SMART warnings, little space, failed or overdue snapshots and replications, stopped services and other computers that are gone, by mail and chat to all administrators of cs-team 0.91.0
 - **Laptop:** with a battery the screen locks itself and the processor saves power
 - **Fixed:** the desktop of 0.4.0 took no input of mouse and keyboard: the driver for the X server was missing in the image. Installed systems get it with the update to 0.5.0
+- **Installation:** it ends with the button "Restart now", a CD is ejected. If the boot stick or the CD is still there, its menu starts the installed system by itself. The live system has a light desktop of its own with "media-studio live", so that the two cannot be mixed up
 - **VMware:** open-vm-tools are in the image, please do not use "Install VMware Tools"
 - **Fixed:** the add-ons Kdenlive and digiKam could not be installed in 0.4.0 (wrong name of a Debian package). Chelsio cards stay awake, their ports for RDMA could stall after a power saving state
 
@@ -143,7 +144,7 @@ Keep the boot stick: it is always clean and starts every PC in an emergency, for
    In the live system `admin` is only the login of the web pages of napp-it cs and cs-team. Its password is random and new at every start, see "Login data" on the desktop, in a console `sudo cat /var/lib/cs-iso/cs-team-login.txt`.
 
 3. **Install** in the first window. Choose a disk, an SSD or a second stick (16 GB or more, 32 GB recommended, a USB SSD is best; two disks make a mirror) and enter a user and a password. This takes 1 to 3 minutes. **All data on the target are lost.**
-4. **Switch off, remove the boot stick, start from the new disk.** Now the first setup asks for time zone, passwords and SSH and loads the programs, Enter is enough: FilmCraft, EffectCraft, PhotoCraft, the web apps and the local AI, about 6.5 GB.
+4. **Click "Restart now"** and remove the boot stick as soon as the screen turns black (a CD is ejected). If it stays plugged in, the boot menu starts the installed system by itself. Now the first setup asks for time zone, passwords and SSH and loads the programs, Enter is enough: FilmCraft, EffectCraft, PhotoCraft, the web apps and the local AI, about 6.5 GB.
 5. **Recommended: enter a large cloud model** with your own API key (`goose-config`, item 2) and let the AI help with special setup steps, for example pools, shares, network, RDMA, VMs or replication.
 
 User `admin` with the password of the installation: desktop, SSH, napp-it cs, cs-team and Portainer. Change it with `mediastudio-config`, item 8, then it is valid everywhere. If none was set, the random start password is on the desktop in "Login data". The live user is `user`, password `live`; for remote access it gets a random password (desktop icon "Remote Access").

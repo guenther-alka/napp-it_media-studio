@@ -1,0 +1,4 @@
+#!/bin/sh
+# live system: after an installation the CD is ejected at the restart, so that the new system starts. Runs last, all programs are stopped
+read -r d 2>/dev/null < /run/cs-iso/installed || exit 0
+case $d in /dev/sr*) eject -i off $d; eject -m -s $d ;; esac

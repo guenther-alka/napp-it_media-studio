@@ -222,7 +222,7 @@ set_sys() {
     case $a in de) a=de_DE ;; en) a=en_US ;; fr) a=fr_FR ;; it) a=it_IT ;; es) a=es_ES ;; *) a= ;; esac
     [ -n "$a" ] && { update-locale LANG=$a.UTF-8 && t 'Sprache gilt ab der naechsten Anmeldung.' 'The language is used from the next sign-in.'; }
     a=$(ask "$(t 'Tastatur' 'Keyboard') de/ch/at/us/gb/fr/it/es [$(. /etc/default/keyboard; echo $XKBLAYOUT)]: ")
-    [[ $a =~ ^[a-z]{2}$ ]] && { sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"$a\"/" /etc/default/keyboard; setupcon -k --force 2>/dev/null; t 'Tastatur geaendert (Desktop: nach der naechsten Anmeldung).' 'Keyboard changed (desktop: after the next sign-in).'; }
+    [[ $a =~ ^[a-z]{2}$ ]] && { sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"$a\"/" /etc/default/keyboard; setupcon -k --force 2>/dev/null; x=$(getent passwd 1000 | cut -d: -f6); DISPLAY=:0 XAUTHORITY=$x/.Xauthority setxkbmap "$a" 2>/dev/null; t 'Tastatur geaendert.' 'Keyboard changed.'; }
     set_tz
 }
 

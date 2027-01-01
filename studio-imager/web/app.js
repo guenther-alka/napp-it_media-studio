@@ -216,14 +216,22 @@ async function poll() {
   const f = $('fill'); f.className = j.error ? 'bad' : j.done ? 'ok' : j.percent < 0 ? 'wait' : ''; f.style.width = j.error || j.done ? '100%' : j.percent < 0 ? '' : j.percent + '%';
   $('jobLine').textContent = j.error || j.line; $('jobLine').className = j.error ? 'err' : '';
   const p = $('log'), end = p.scrollTop + p.clientHeight >= p.scrollHeight - 8; p.textContent = (j.log || []).join('\n'); if (end) p.scrollTop = p.scrollHeight;
-  $('stop').hidden = !j.running; $('back').hidden = j.running;
+  const last = j.done && !!j.restart;   // installed from the live system: the only way on is the restart
+  $('stop').hidden = !j.running; $('back').hidden = j.running || last; $('restart').hidden = !last; $('log').hidden = last;
+  if (last) {
+    $('jobTitle').textContent = t('Installation fertig', 'Installation finished');
+    $('jobLine').textContent = [st.kind !== 'master' && t('Nach dem Neustart mit „' + st.user + '“ und dem eben gewählten Passwort anmelden.', 'After the restart sign in with “' + st.user + '” and the password you have just chosen.'),
+      j.restart === 'cd' ? t('Die CD wird dabei ausgeworfen.', 'The CD is ejected by this.') : t('Den USB-Stick abziehen, sobald der Bildschirm schwarz wird.', 'Remove the USB stick as soon as the screen turns black.')].filter(Boolean).join(' ');
+    $('restart').focus();
+  }
   if (j.running) timer = setTimeout(poll, 700);
 }
 
 (async () => {
   try { info = await api('info'); } catch { document.body.textContent = 'studio-imager: open it with its icon'; return; }
   document.documentElement.lang = info.de ? 'de' : 'en'; $('ver').textContent = info.version;
-  $('stop').textContent = t('Abbrechen', 'Stop'); $('back').textContent = t('Zurück', 'Back');
+  $('stop').textContent = t('Abbrechen', 'Stop'); $('back').textContent = t('Zurück', 'Back'); $('restart').textContent = t('Jetzt neu starten', 'Restart now');
+  $('restart').onclick = async () => { $('restart').disabled = true; $('jobLine').textContent = t('Der Rechner startet neu ...', 'The computer restarts ...'); try { await api('restart', {}); } catch (e) { $('restart').disabled = false; tell(e.message); } };
   $('stop').onclick = () => dialog(t('Wirklich abbrechen?', 'Really stop?'), [el('p', {}, t('Ein angefangener Datenträger startet dann nicht und muss neu beschrieben werden.', 'A disk that is not finished does not start and has to be written again.'))], t('Aufgabe abbrechen', 'Stop the job'), () => api('stop', {}), true);
   $('back').onclick = () => { $('job').hidden = true; $('main').hidden = $('tabs').hidden = false; st.sel.clear(); load(); };
   tab = tabs()[0][0]; await load(); poll();

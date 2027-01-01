@@ -138,7 +138,7 @@ a(('ul', ['<b>studio-imager</b> (Windows, Linux): starten, <b>Image auf Stick sc
  '<b>Linux, Kommandozeile</b>: mit dd. Den Namen des Sticks vorher mit lsblk prüfen, ein falscher Name überschreibt eine andere Platte.']))
 a(('code', 'lsblk -d -o NAME,SIZE,TRAN,MODEL          # Stick suchen (TRAN = usb)\ndd if=media-studio.iso of=/dev/sdX bs=4M oflag=direct conv=fsync status=progress'))
 a(('h2', '3.4 Vom Boot-Stick starten'))
-a(('p', 'Im Startmenü des Rechners (meist F8, F11 oder F12) den Stick wählen. UEFI und das alte BIOS werden unterstützt. Im Bootmenü die <b>Sprache</b> wählen, ohne Eingabe startet nach 15 Sekunden die englische Fassung. Der Eintrag <b>basic graphics</b> hilft, wenn der Bildschirm schwarz bleibt. Alle Menüs vor dem Desktop sind englisch.'))
+a(('p', 'Im Startmenü des Rechners (meist F8, F11 oder F12) den Stick wählen. UEFI und das alte BIOS werden unterstützt. Im Bootmenü die <b>Sprache</b> wählen, ohne Eingabe startet nach 15 Sekunden die englische Fassung. Ist auf dem Rechner schon ein media-studio installiert, steht <b>Start the installed system</b> oben und startet von selbst. Der Eintrag <b>basic graphics</b> hilft, wenn der Bildschirm schwarz bleibt. Alle Menüs vor dem Desktop sind englisch.'))
 a(('note', '<b>Anmeldung im Live-System: Benutzer user, Passwort live.</b> Desktop und Textkonsole öffnen sich ohne Anmeldung, gebraucht wird es bei gesperrtem Bildschirm oder nach dem Abmelden. Es steht auch im Anmeldefenster oben rechts und an der Textkonsole. <b>admin</b> ist im Live-System nur die Anmeldung der Webseiten von napp-it cs und cs-team. Sein Passwort ist zufällig und bei jedem Start neu, siehe <b>Login data</b> auf dem Desktop.'))
 a(('img', 'boot', 'Das Bootmenü des Boot-Sticks'))
 a(('note', '<b>Secure Boot</b> muss ausgeschaltet sein. Debian selbst startet zwar damit, das OpenZFS-Modul wird aber erst auf diesem Rechner gebaut und trägt deshalb keine Signatur, die Secure Boot kennt.'))
@@ -146,12 +146,13 @@ a(('note', '<b>Secure Boot</b> muss ausgeschaltet sein. Debian selbst startet zw
 a(('h1', '4. Installation und erster Start'))
 a(('h2', '4.1 Installieren'))
 a(('p', 'Nach dem Start vom Boot-Stick erscheint die Auswahl. <b>Installieren</b> öffnet studio-imager, <b>Live / Notfall</b> den Desktop des Live-Systems. studio-imager liegt auch als Symbol auf dem Desktop.'))
+a(('p', '<b>Hell oder dunkel:</b> Das Live-System hat einen hellen, türkisfarbenen Desktop mit dem Schriftzug <b>media-studio live</b>, das installierte System einen dunklen. Im Live-System gelten eigene Passwörter (3.4), das bei der Installation gewählte erst nach dem Start vom neuen Datenträger.'))
 a(('img', 'welcome', 'Auswahl nach dem Start vom Boot-Stick'))
 a(('ol', ['<b>Installation</b> ist schon gewählt.',
  '<b>Ziel wählen:</b> Platte, SSD oder zweiter Stick. Zwei Platten ergeben einen Mirror. Angezeigt werden nur freie Datenträger, nie der Boot-Stick selbst und nie Platten eines importierten Pools.',
  '<b>Benutzer und Passwort</b>: Der Benutzer heißt admin, sein Passwort gilt für alles (4.2). Darüber steht die <b>Tastatur</b>: erst die richtige wählen, dann das Passwort tippen. Zu einfache Passwörter wie 12345678 werden abgelehnt. Er ersetzt den Benutzer des Live-Systems. Ein anderer Name ist möglich, dann ist er nur für Debian zuständig und admin bekommt ein eigenes Passwort für napp-it cs und cs-team.',
  '<b>Alle Daten auf dem Ziel werden gelöscht.</b> Zur Sicherheit muss der Name der Platte eingetippt werden.',
- 'Nach ein bis drei Minuten: Rechner ausschalten, <b>Boot-Stick abziehen</b>, vom neuen Datenträger starten.']))
+ 'Nach ein bis drei Minuten: <b>Jetzt neu starten</b> anklicken und den Boot-Stick abziehen, sobald der Bildschirm schwarz wird. Eine CD wird von selbst ausgeworfen. Bleibt der Stick stecken, startet sein Menü das installierte System.']))
 a(('img', 'install', 'studio-imager: Installation auf eine Platte'))
 a(('ul', ['<b>Alles doppelt speichern (copies=2):</b> Option für einzelne Platten und Sticks. ZFS speichert jeden Block zweimal und repariert damit einzelne defekte Sektoren. Das braucht etwa doppelt so viel Platz und ersetzt keinen Mirror. KI-Modelle werden nur einmal gespeichert.',
  '<b>Internet:</b> Der Bootmanager ZFSBootMenu (etwa 80 MB) ist nicht im Image, studio-imager lädt ihn. Ohne Internet legt man die Datei zfsbootmenu-release-x86_64-...EFI vorher auf den Bereich CSPACKAGES des Boot-Sticks oder auf einen anderen Stick mit diesem Namen.',
@@ -499,7 +500,8 @@ a(('table', [('Port', 'Dienst'), ('80, 443', 'napp-it cs und Web-Apps'), ('9004'
 a(('h1', '13. Fehlersuche'))
 a(('table', [('Problem', 'Lösung'),
  ('Der Boot-Stick startet nicht', 'Secure Boot ausschalten, anderen USB-Anschluss probieren, Image neu schreiben, in Rufus im DD-Modus.'),
- ('Einstellungen sind nach dem Neustart weg', 'Der Rechner ist vom Boot-Stick gestartet, er speichert nichts. Erst installieren (4.1), danach den Boot-Stick abziehen.'),
+ ('Einstellungen sind nach dem Neustart weg', 'Der Rechner ist vom Boot-Stick gestartet (heller Desktop mit „media-studio live“), er speichert nichts. Erst installieren (4.1), danach den Boot-Stick abziehen.'),
+ ('napp-it cs oder cs-team lehnt das Passwort ab', 'Heller Desktop: Es läuft das Live-System, dort gilt das Passwort aus <b>Login data</b>. Im installierten System die Tastatur prüfen (mediastudio-config, Punkt 4), das Passwort neu setzen mit Punkt 8.'),
  ('Der Bildschirm bleibt schwarz', 'Im Bootmenü den Eintrag <b>basic graphics</b> wählen.'),
  ('OpenZFS wird nicht bereit', 'Protokoll ansehen: /var/log/cs-zfs-setup.log. Bei zu wenig Speicher mindestens 4 GB RAM verwenden.'),
  ('napp-it cs meldet ein falsches Passwort', 'mediastudio-config, Punkt 8, neues Passwort für admin setzen. Es gilt danach überall.'),

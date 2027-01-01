@@ -1,7 +1,7 @@
 #!/bin/sh
 # cs-iso: services, OpenZFS module out of the image (kept as package), no shared keys
 set -e
-chmod 755 /usr/lib/cs-iso/* /usr/sbin/mediastudio-config /usr/sbin/goose-config /usr/sbin/cs-install /usr/sbin/cs-vm /usr/bin/studio-imager /opt/csweb-gui/_my/tools/*/linux.amd64/* /opt/csweb-gui/data/cs_server/proxy/linux.amd64/* 2>/dev/null || true
+chmod 755 /usr/lib/cs-iso/* /usr/lib/systemd/system-shutdown/cs-eject /usr/sbin/mediastudio-config /usr/sbin/goose-config /usr/sbin/cs-install /usr/sbin/cs-vm /usr/bin/studio-imager /opt/csweb-gui/_my/tools/*/linux.amd64/* /opt/csweb-gui/data/cs_server/proxy/linux.amd64/* 2>/dev/null || true
 /usr/lib/cs-iso/cs-icon-names -v | wc -l   # desktop icons with English names in every language
 chmod 700 /opt/csweb-gui/_cfg
 cs-login-hint on   # user / live at the console and in the login window
@@ -30,7 +30,7 @@ mkdir -p /usr/share/cs-iso/debs; cd /usr/share/cs-iso/debs; apt-get download get
 getent passwd ollama >/dev/null || useradd --system --uid 970 --user-group --home-dir /var/lib/ollama --shell /usr/sbin/nologin ollama
 usermod -aG video,render ollama
 # own background instead of the default one of Xfce (diverted: an update of the package does not bring the old one back)
-BG=/usr/share/backgrounds/xfce/xfce-x.svg; dpkg-divert --local --rename --divert $BG.xfce --add $BG; ln -s /usr/share/cs-iso/background.svg $BG
+BG=/usr/share/backgrounds/xfce/xfce-x.svg; dpkg-divert --local --rename --divert $BG.xfce --add $BG; ln -s /usr/share/cs-iso/background-live.svg $BG   # cs-install takes background.svg
 # smaller image: 5 languages, no documentation except licenses
 find /usr/share/locale -mindepth 1 -maxdepth 1 -type d ! -name 'de*' ! -name 'en*' ! -name 'fr*' ! -name 'it*' ! -name 'es*' -exec rm -rf {} +
 find /usr/share/doc -type f ! -iname 'copyright*' ! -iname '*licen*' -delete; rm -rf /usr/share/man/* /usr/share/info/* /var/cache/man/*

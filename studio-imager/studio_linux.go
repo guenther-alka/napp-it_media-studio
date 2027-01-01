@@ -25,6 +25,15 @@ func inStudio() bool {
 
 func isLive() bool { _, err := os.Stat("/run/live/medium"); return err == nil }
 
+// liveMedium: what the live system was started from
+func liveMedium() string {
+	b, _ := exec.Command("findmnt", "-no", "SOURCE", "/run/live/medium").Output()
+	if strings.HasPrefix(string(b), "/dev/sr") {
+		return "cd"
+	}
+	return "usb"
+}
+
 const keyboardFile = "/etc/default/keyboard"
 
 var layoutLine = regexp.MustCompile(`(?m)^XKBLAYOUT=.*$`)

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -793,13 +792,15 @@ func (c *Collector) smartAll() {
 }
 
 // --- every 30 seconds: services and errors of the system
+// port: a program listens there. Without a connection, each one would be an error line in the log of cs-team
 func port(p string) bool {
-	n, err := net.DialTimeout("tcp", "127.0.0.1:"+p, time.Second)
-	if err != nil {
-		return false
+	h := fmt.Sprintf(":%04X", num(p))
+	for _, l := range strings.Split(read("/proc/net/tcp")+"\n"+read("/proc/net/tcp6"), "\n") {
+		if f := strings.Fields(l); len(f) > 3 && f[3] == "0A" && strings.HasSuffix(f[1], h) {
+			return true
+		}
 	}
-	n.Close()
-	return true
+	return false
 }
 
 func (c *Collector) services() {

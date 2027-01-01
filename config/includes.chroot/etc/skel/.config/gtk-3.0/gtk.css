@@ -1,0 +1,2 @@
+/* live system: dark names of the icons on the light background, removed by cs-install */
+XfdesktopIconView.view.label:not(:selected) { color: #0c3a4a; text-shadow: none; }

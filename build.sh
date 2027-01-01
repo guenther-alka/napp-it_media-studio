@@ -11,13 +11,12 @@ mkdir -p $W $DL $OUT; cd $W; lb clean >/dev/null 2>&1 || true; rm -rf config aut
 lb config noauto --mode debian --distribution trixie --architecture amd64 \
   --archive-areas "main contrib non-free non-free-firmware" --backports true --security true --updates true \
   --binary-images iso-hybrid --linux-flavours amd64 --linux-packages "linux-image linux-headers" \
-  --debian-installer none --memtest none --chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level 19 --apt-recommends false --firmware-chroot false --firmware-binary false \
+  --bootloaders "grub-pc grub-efi" --debian-installer none --memtest none --chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level 19 --apt-recommends false --firmware-chroot false --firmware-binary false \
   --bootappend-live "boot=live components quiet hostname=$PROJECT" \
   --iso-application "napp-it $PROJECT" --iso-publisher "napp-it.org" --iso-volume "NAPPIT_$(echo $PROJECT | tr a-z- A-Z_)" --checksums sha256
 mkdir -p config/bootloaders
-cp -a /usr/share/live/build/bootloaders/{grub-pc,isolinux,syslinux_common} config/bootloaders/
+cp -a /usr/share/live/build/bootloaders/grub-pc config/bootloaders/
 cp -a $SRC/config/. config/
-sed -i "s/^menu title .*/menu title napp-it $PROJECT/" config/bootloaders/syslinux_common/menu.cfg
 mkdir -p config/includes.binary config/includes.chroot/usr/share/cs-iso; cp $SRC/README.md config/includes.binary/README.md; cp $SRC/README.md config/includes.chroot/usr/share/cs-iso/README.md
 
 # --- ArtCraft: unchanged original packages, checked with SHA256SUMS of the release

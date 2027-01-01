@@ -12,7 +12,10 @@ type plan struct {
 }
 
 func inStudio() bool { return false }
-func isLive() bool   { return false }
+
+func liveMedium() string { return "" }
+
+func isLive() bool { return false }
 
 func keyboard() string { return "" }
 

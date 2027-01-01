@@ -211,6 +211,7 @@ if [ $LIVE = 1 ]; then
     for f in $(grep -rls '/run/live/medium' $M/etc/apt); do sed -i '\|/run/live/medium|d' $f; case $f in *.sources) rm -f $f ;; esac; done   # package source on the stick
     rm -rf $M/etc/sudoers.d/live $M/usr/share/polkit-1/rules.d/sudo_on_live.rules $M/var/lib/live $M/etc/live $M/etc/calamares $I/first; sed -i -E 's/^(autologin-user=).*/#\1/' $M/etc/lightdm/lightdm.conf 2>/dev/null
     [ -f $M/etc/ssh/sshd_config.d/10-cs-config.conf ] && sed -i '/^DenyUsers/d' $M/etc/ssh/sshd_config.d/10-cs-config.conf
+    ln -sfn /usr/share/cs-iso/background.svg $M/usr/share/backgrounds/xfce/xfce-x.svg; rm -f $M/etc/skel/.config/gtk-3.0/gtk.css $M/home/*/.config/gtk-3.0/gtk.css   # light desktop only in the live system
     [ "$KIND" = master ] || { chroot $M userdel -f "$OU" >> $L 2>&1; chroot $M groupdel "$OU" >> $L 2>&1; }
 fi
 if [ $LIVE = 1 ] || [ "$KIND" = master ]; then
@@ -254,6 +255,7 @@ rm -f $M/usr/sbin/policy-rc.d $M.efi $M.kcl $M.k $M.i; [ "$KIND" = master ] || c
 run zfs snapshot $BE@install
 x=$POOL; cleanup; [ -n "$x" ] && zpool list -H -o name 2>/dev/null | grep -qx "$x" && { t 'Hinweis: der neue Pool ist noch importiert, bitte vor dem Neustart exportieren:' 'Note: the new pool is still imported, please export it before the restart:'; echo "  zpool export $x"; }
 title "$(t 'Fertig nach' 'Done after') $(( ($(date +%s)-T0)/60 )) min $(( ($(date +%s)-T0)%60 )) s"
+[ $LIVE = 1 ] && [ $IMG = 0 ] && findmnt -no SOURCE /run/live/medium > /run/cs-iso/installed   # cs-eject
 [ $IMG = 1 ] || t 'Von diesem Datentraeger starten: Rechner ausschalten, den Boot-Stick entfernen, einschalten. Secure Boot muss ausgeschaltet sein.' 'Start from this disk: switch off the computer, remove the boot stick, switch on. Secure Boot has to be off.'
 [ "$NOTE" = 1 ] && t 'Datenpools im neuen System einmal importieren: mediastudio-config, Punkt 5.' 'Import data pools once in the new system: mediastudio-config, item 5.'
 exit 0

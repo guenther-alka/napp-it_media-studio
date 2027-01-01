@@ -39,6 +39,7 @@ type job struct {
 	Log     []string `json:"log"`
 	Error   string   `json:"error"`
 	Done    bool     `json:"done"`
+	Restart string   `json:"restart"` // installation from the live system: its medium, cd or usb
 	cmd     *exec.Cmd
 	stopped bool
 }
@@ -343,6 +344,13 @@ func serve(ready func(url string), alive <-chan struct{}) error {
 		if err == nil {
 			err = j.start(title, a...)
 		}
+		if err == nil {
+			j.Lock()
+			if j.Restart = ""; q.Action == "make" && len(q.Disks) > 0 && isLive() {
+				j.Restart = liveMedium()
+			}
+			j.Unlock()
+		}
 		reply(w, map[string]bool{"ok": true}, err)
 	})
 	api.HandleFunc("POST /api/keyboard", func(w http.ResponseWriter, r *http.Request) {
@@ -354,6 +362,16 @@ func serve(ready func(url string), alive <-chan struct{}) error {
 			err = setKeyboard(q.Layout)
 		}
 		reply(w, map[string]bool{"ok": true}, err)
+	})
+	api.HandleFunc("POST /api/restart", func(w http.ResponseWriter, r *http.Request) {
+		j.Lock()
+		ok := j.Done && j.Restart != ""
+		j.Unlock()
+		if !ok {
+			reply(w, nil, errors.New("restart"))
+			return
+		}
+		reply(w, map[string]bool{"ok": true}, exec.Command("systemctl", "reboot").Run())
 	})
 	api.HandleFunc("POST /api/stop", func(w http.ResponseWriter, r *http.Request) { j.stop(); reply(w, map[string]bool{"ok": true}, nil) })
 	s := &http.Server{ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16384}
