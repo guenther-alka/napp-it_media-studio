@@ -1,0 +1,4 @@
+# Chelsio T5/T6: an unused function of the card (ex iSCSI, bound to vfio-pci) must not sleep in D3. The firmware tries to
+# reset it every 10 ms and stops all traffic for 2 ms each time (p99 latency 2 ms, 20% less bandwidth, NFS and SMB Direct).
+# bind: vfio-pci sets it back to auto when it takes the function
+ACTION=="add|change|bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x1425", ATTR{power/control}="on"
