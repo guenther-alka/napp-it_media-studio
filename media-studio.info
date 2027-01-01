@@ -145,6 +145,12 @@ A2. FIXED DECISIONS (media-studio)
   - NFS in media-studio for two uses: the internal Proxmox VM, and storage for other Proxmox servers (storage only, their VMs do not appear here).
   - The share is always sharenfs, with other ZFS properties if wanted (recordsize 16K, measured 2027-01-01, sync, refquota, compression, atime). The user or the firewall decides whether it is for the internal or an external Proxmox.
   - The VMs start in media-studio also while Proxmox is off. "Take over" = the original, by renaming the folder images/ID (for example 105.studio), "give back" renames it again.
+  DECIDED (Gea 2027-01-01 19:26, goes before older lines):
+  - Scope of 0.6: NFS and an own Proxmox VM. Order: tests first, NFS, install Proxmox, start its VMs in media-studio, manual.
+  - Taking over VMs from a replication (0.4) STAYS, as a side way for the emergency "Proxmox server is dead".
+  - NFS failover with two media-studio: 0.7.
+  - Proxmox needs 16 GB RAM (4 GB for its VM); with less a note instead of the button.
+  - Before 0.6: test on a real laptop (Lenovo T490 of Gea) and alert by mail, findings become 0.5.1.
   PROPOSALS:
   - File system POOL/media-studio/proxmox: disks as raw files (images/ID/), containers as raw images, copy of the configs of /etc/pve (VMs, containers, storage.cfg, never priv): one snapshot has disks and configs.
   - media-studio is the host: every minute it reads the configs over the QEMU guest agent, one direction only; nothing but the agent is installed in Proxmox (SSH key as reserve).
