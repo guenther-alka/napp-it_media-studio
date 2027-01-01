@@ -24,6 +24,7 @@ done < "$L.old"; rm -f "$L.old"
 busy() { for u in cs-zfs-setup napp-it_cs cs-firstboot cs-team-start; do case $(systemctl is-active $u) in activating) return 0 ;; esac; systemctl list-jobs --no-legend 2>/dev/null | grep -q "$u" && return 0; done; return 1; }
 LIVE=0; [ -d /run/live/medium ] && LIVE=1; DONE=$LIVE; [ -f /var/lib/cs-iso/config.done ] && DONE=1
 if [ $LIVE = 1 ]; then   # boot stick: install the system, or only look around / emergency
+    xfconf-query -c xfwm4 -p /general/placement_ratio -n -t int -s 70 2>/dev/null   # new windows in the middle, not on top of the icons
     zenity --question --icon-name=drive-harddisk --width=560 --title="napp-it @PROJECT@" \
         --ok-label="$(t 'Installieren (empfohlen)' 'Install (recommended)')" --cancel-label="$(t 'Live / Notfall' 'Live / emergency')" \
         --text="$(t '<b>Willkommen bei napp-it @PROJECT@</b>\n\nDas ist das Live-System. Es speichert nichts und dient zum Ausprobieren, für Notfälle und zum Installieren.\n\n<b>Installieren:</b> auf eine Platte, SSD oder einen zweiten Stick, mit ZFS und Bootmenü. Dauert wenige Minuten. Passwörter und Programme kommen danach, beim ersten Start von dort.' '<b>Welcome to napp-it @PROJECT@</b>\n\nThis is the live system. It saves nothing and is made for trying it out, for emergencies and for the installation.\n\n<b>Install:</b> to a disk, SSD or a second stick, with ZFS and a boot menu. Takes a few minutes. Passwords and programs follow afterwards, at the first start from there.')" && exec studio-imager

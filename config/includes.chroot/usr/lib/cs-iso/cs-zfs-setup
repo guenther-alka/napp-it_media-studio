@@ -37,6 +37,11 @@ progress() {   # while dkms builds: "PERCENT SECONDS_LEFT" in zfs.progress. Meas
     done
 }
 
+# live system: with Windows on the computer its clock is in local time, so this system starts some hours wrong until the network has the right time. Wait for it
+# (45 s at most, 12 s without a network), certificates are made after this
+if [ -d /run/live/medium ]; then i=0
+    while [ ! -e /run/systemd/timesync/synchronized ] && [ $i -lt 45 ]; do [ $i -lt 12 ] || ip route show default | grep -q . || break; sleep 1; i=$((i+1)); done; log "time: $([ -e /run/systemd/timesync/synchronized ] && echo ok || echo 'not checked, no network'), waited $i s"
+fi
 W=module
 if ! have; then
     X=/run/cs-iso/pkg; if [ -d /run/live/medium ] && [ -e /dev/disk/by-label/CSPACKAGES ]; then mkdir -p $X; mount -o ro,nosuid,nodev /dev/disk/by-label/CSPACKAGES $X 2>> $L; fi
@@ -51,7 +56,8 @@ if ! have; then
 fi
 if ! have; then
     st build; W=build; log "build OpenZFS for $K, free RAM disk: $(df -h --output=avail /var/lib | tail -1)"
-    progress & Q=$!; dkms autoinstall -k "$K" >> $L 2>&1; depmod "$K"; kill $Q 2>/dev/null; rm -f $S/zfs.progress*
+    systemctl stop systemd-timesyncd 2>/dev/null   # a clock that is set back during the build lets it fail (files out of the future)
+    progress & Q=$!; dkms autoinstall -k "$K" >> $L 2>&1; depmod "$K"; kill $Q 2>/dev/null; systemctl start --no-block systemd-timesyncd 2>/dev/null; rm -f $S/zfs.progress*
 fi
 if ! have; then
     cp /var/lib/dkms/zfs/*/build/make.log /var/log/cs-zfs-make.log 2>/dev/null

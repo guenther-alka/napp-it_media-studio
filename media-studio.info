@@ -161,6 +161,8 @@ A2. FIXED DECISIONS (media-studio)
     No keyboard and mouse at the login (VMware VM of Gea, 2027-01-01, kernel: "i8042: No controller found"): ZFSBootMenu left the PS/2 mouse switched on, mouse movements during its start of Debian filled the controller (3616 bytes read out).
     Fix: i8042.noaux in the command line of ZFSBootMenu (cs-install). By hand with BIOS: add it in /boot/efi/grub/grub.cfg. Installed systems get it with the update to 0.5.1: cs-bootfix (BIOS grub.cfg, UEFI .cmdline of VMLINUZ.EFI and BOOTX64.EFI, both disks of a mirror).
     Clock: the live system wrote UTC into the clock of the computer (timesyncd), Windows was wrong by its time zone afterwards. Fix: /etc/adjtime LOCAL in the live system, then timesyncd never writes it; cs-install sets UTC.
+    Such a computer starts some hours ahead. If timesyncd set the clock back during the build of OpenZFS, the build failed (sched_rt_header not detected). cs-zfs-setup waits for the time in the live system and stops timesyncd during the build.
+    Test the live system always with a VM with "localtime: 1".
   PROPOSALS:
   - File system POOL/media-studio/proxmox: disks as raw files (images/ID/), containers as raw images, copy of the configs of /etc/pve (VMs, containers, storage.cfg, never priv): one snapshot has disks and configs.
   - media-studio is the host: every minute it reads the configs over the QEMU guest agent, one direction only; nothing but the agent is installed in Proxmox (SSH key as reserve).
