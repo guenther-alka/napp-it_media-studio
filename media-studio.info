@@ -36,7 +36,7 @@ Local model by graphics card (all understand pictures): none = Qwen 3.5 4B, only
  projects = large cloud LLM (DeepSeek 4, Claude 5, Mistral Large 4, directly or over OpenRouter). Others: by name in 1.
 Web: napp-it cs https://localhost/  cs-team https://localhost:9004/  status http://localhost:9010/ (only this computer)
 Login: user admin (Debian, napp-it cs, cs-team, Portainer), one password, set at the installation. Change it only with mediastudio-config item 8: it sets all of them.
-Live system, locked screen or after logging out: user "user", password "live" (Debian user). In the live system admin is only the login of the web pages.
+Live system, only after logging out (the screen never locks, from 0.5.1): user "user", password "live" (Debian user). In the live system admin is only the login of the web pages.
 Update: Add-ons & Updates, tab Updates, makes a boot environment before (way back in the boot menu). Status shows once a week whether there are updates. Boot stick: write the new .iso.
 Problems: black screen = boot menu "basic graphics" | OpenZFS missing = Secure Boot off, see /var/log/cs-zfs-setup.log |
  settings lost = started from the boot stick (live), install first | Goose slow or wrong = small model, use goose-config 2 |
@@ -151,6 +151,8 @@ A2. FIXED DECISIONS (media-studio)
   - NFS failover with two media-studio: 0.7.
   - Proxmox needs 16 GB RAM (4 GB for its VM); with less a note instead of the button.
   - Before 0.6: test on a real laptop (Lenovo T490 of Gea) and alert by mail, findings become 0.5.1.
+    Laptop test by Gea 2027-01-01 with the live stick 0.5.0: ok, WLAN and closed lid too. Finding: the live system asked for the Debian password.
+    Cause: cs-laptop only ended xfce4-screensaver, D-Bus started it again with its default = lock. Corrected in cs-laptop (settings off too, kind live | desk | laptop), tested in a VM with suspend. In the image from 0.5.1.
   PROPOSALS:
   - File system POOL/media-studio/proxmox: disks as raw files (images/ID/), containers as raw images, copy of the configs of /etc/pve (VMs, containers, storage.cfg, never priv): one snapshot has disks and configs.
   - media-studio is the host: every minute it reads the configs over the QEMU guest agent, one direction only; nothing but the agent is installed in Proxmox (SSH key as reserve).

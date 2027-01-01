@@ -3,13 +3,17 @@
 # Set once per user, later changes of the user in the settings of Xfce stay. cs-laptop is = only asks (exit code 0: laptop)
 is() { for b in /sys/class/power_supply/BAT*; do [ -e "$b" ] && return 0; done; [ -n "$CS_LAPTOP" ]; }
 [ "$1" = is ] && { is; exit; }
-A=$HOME/.config/autostart/xfce4-screensaver.desktop; M=$HOME/.local/share/cs-iso; K=laptop; is && [ ! -d /run/live/medium ] || K=desk   # the live system has a public password, a lock would be of no use
+A=$HOME/.config/autostart/xfce4-screensaver.desktop; M=$HOME/.local/share/cs-iso; K=laptop; is || K=desk; [ ! -d /run/live/medium ] || K=live   # the live system has a public password, a lock would be of no use
 [ "$(cat "$M/kind" 2>/dev/null)" = $K ] && exit 0
 mkdir -p "$M" "${A%/*}"; set_() { xfconf-query -c "$1" -p "$2" -n -t "$3" -s "$4" 2>/dev/null; }
-if [ $K = desk ]; then   # no lock: a workstation or server shows its screen
+S=xfce4-screensaver; P=xfce4-power-manager
+if [ $K != laptop ]; then   # no lock: a workstation or server shows its screen. Ending the program is not enough: D-Bus starts it again, so its settings have to be off too
+    set_ $S /saver/enabled bool false; set_ $S /saver/idle-activation/enabled bool false; set_ $S /lock/saver-activation/enabled bool false; set_ $S /lock/sleep-activation bool false
+    set_ $S /lock/enabled bool $([ $K = live ] && echo false || echo true)   # installed system: Ctrl+Alt+L still locks. Live system: never a password
+    set_ $P /$P/lock-screen-suspend-hibernate bool false
     printf '[Desktop Entry]\nType=Application\nName=Xfce Screensaver\nHidden=true\n' > "$A"; pkill -x xfce4-screensav 2>/dev/null
 else
-    rm -f "$A"; S=xfce4-screensaver; P=xfce4-power-manager
+    rm -f "$A"
     set_ $S /saver/enabled bool true; set_ $S /saver/mode int 0; set_ $S /saver/idle-activation/enabled bool true; set_ $S /saver/idle-activation/delay int 10
     set_ $S /lock/enabled bool true; set_ $S /lock/saver-activation/enabled bool true; set_ $S /lock/saver-activation/delay int 0; set_ $S /lock/sleep-activation bool true
     set_ $P /$P/lock-screen-suspend-hibernate bool true; set_ $P /$P/lid-action-on-battery uint 1; set_ $P /$P/lid-action-on-ac uint 1   # closed lid: suspend, then locked
