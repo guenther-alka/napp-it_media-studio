@@ -94,7 +94,8 @@ def start():
         subprocess.run(['zenity', '--info', '--width=460', '--title=Goose', '--text=' + t('Goose braucht noch ein Modell. Im naechsten Fenster eine grosse LLM mit API-Schluessel eintragen (empfohlen) oder ein lokales Modell waehlen.', 'Goose needs a model. Enter a large LLM with an API key in the next window (recommended) or select a local model.')], stderr=subprocess.DEVNULL)
         os.execvp('xfce4-terminal', ['xfce4-terminal', '--geometry=112x34', '--title=goose-config', '-x', '/usr/sbin/goose-config'])
     os.chdir(WORK)
-    os.execvp(*(lambda a: (a[0], a))(([] if os.path.exists(ROOT) else ['setpriv', '--no-new-privs']) + [APP]))
+    own = ['--user-data-dir=' + os.path.expanduser('~/.config/cs-iso/goose-remote')] if os.environ.get('XRDP_SESSION') else []   # remote desktop: Goose may be open at the screen too, and it allows only one window per folder
+    os.execvp(*(lambda a: (a[0], a))(([] if os.path.exists(ROOT) else ['setpriv', '--no-new-privs']) + [APP] + own))
 
 def test():
     p, m = current(load(CFG)); print(t('Frage an ', 'Question to ') + '%s/%s ...' % (p, m), flush=True)
