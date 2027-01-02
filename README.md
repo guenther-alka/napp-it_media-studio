@@ -29,6 +29,8 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 - Debian, OpenZFS, SMB server and cs-team: open source, free to use
 - napp-it cs web GUI: free for a single server, also for commercial use. For noncommercial home use also free for a cluster of up to three servers
 
+![Desktop of napp-it media-studio](docs/desktop.png)
+
 ## New in 0.5.1
 
 - **ArtCraft Launcher:** one desktop icon for all ArtCraft apps instead of three. It shows what is installed and what is available: 18 apps for Linux, 17 of them also as web apps for the browser (the same ones as in cs-team), and more than 4000 free fonts for your user. WordCraft, GridCraft and PDFCraft are now loaded by the first setup too
