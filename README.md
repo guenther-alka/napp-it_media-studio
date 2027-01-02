@@ -31,6 +31,8 @@ Start a Debian 13 live system from a USB stick and install it from there to a di
 
 ![Desktop of napp-it media-studio](docs/desktop.png)
 
+<p><a href="docs/napp-it_cs.png"><img src="docs/napp-it_cs.png" width="24%" alt="napp-it cs: ZFS file systems" title="napp-it cs: ZFS file systems"></a> <a href="docs/cs-team.png"><img src="docs/cs-team.png" width="24%" alt="cs-team" title="cs-team"></a> <a href="docs/artcraft.png"><img src="docs/artcraft.png" width="24%" alt="ArtCraft Launcher" title="ArtCraft Launcher"></a> <a href="docs/goose.png"><img src="docs/goose.png" width="24%" alt="AI assistant Goose" title="AI assistant Goose"></a></p>
+
 ## New in 0.5.1
 
 - **ArtCraft Launcher:** one desktop icon for all ArtCraft apps instead of three. It shows what is installed and what is available: 18 apps for Linux, 17 of them also as web apps for the browser (the same ones as in cs-team), and more than 4000 free fonts for your user. WordCraft, GridCraft and PDFCraft are now loaded by the first setup too
